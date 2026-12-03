@@ -1,5 +1,7 @@
+use super::course::VariantRow;
 use super::{
-  DayType, DirectionInfo, Route, RouteSchedule, RouteShape, RouteStop, RouteTimes, ScheduleDeparture, ScheduleHour,
+  DayType, DirectionInfo, LineCourse, Route, RouteSchedule, RouteShape, RouteStop, RouteTimes, ScheduleDeparture,
+  ScheduleHour,
 };
 use crate::scope::Scope;
 
@@ -351,6 +353,29 @@ impl RouteSchedule {
   }
 }
 
+impl LineCourse {
+  pub async fn get(db: &crate::Db, scope: &Scope, line: &str, stop: Option<&str>) -> crate::Result<Vec<Self>> {
+    let q = r#"
+      SELECT t.provider || '-' || t.route_id AS route_id, r.route_long_name,
+             COALESCE(t.direction_id, 0)::int2 AS direction_id, t.shape_id,
+             t.trip_headsign AS destination, t.trip_origin AS origin,
+             COUNT(DISTINCT t.trip_id) AS trips, bool_or(st.trip_id IS NOT NULL) AS serves
+      FROM routes r
+      JOIN trips t ON t.region = r.region AND t.provider = r.provider AND t.route_id = r.route_id
+      LEFT JOIN stop_times st ON st.region = t.region AND st.provider = t.provider AND st.trip_id = t.trip_id
+        AND st.stop_id = $4
+      WHERE r.region = $1 AND r.provider = $2 AND r.route_short_name = $3
+      GROUP BY t.provider, t.route_id, r.route_long_name, t.direction_id, t.shape_id, t.trip_headsign, t.trip_origin
+    "#;
+    let rows: Vec<VariantRow> =
+      sqlx::query_as(q).bind(scope.region.id()).bind(scope.provider).bind(line).bind(stop).fetch_all(db).await?;
+    if rows.is_empty() {
+      return Err(crate::Error::NotFound(format!("no trips found for line {line}")));
+    }
+    Ok(Self::assemble(rows))
+  }
+}
+
 //- cache
 impl Route {
   fn search_key(q: &str) -> String {
@@ -360,6 +385,15 @@ impl Route {
   pub async fn load_search(state: &crate::Transit, q: &str) -> crate::Result<Vec<Self>> {
     let cache = &state.cache;
     cache.get_or_load(&Self::search_key(q), cache.until_sync(), Self::search(&state.db, q)).await
+  }
+}
+
+impl LineCourse {
+  pub async fn load(state: &crate::Transit, scope: &Scope, line: &str, stop: Option<&str>) -> crate::Result<Vec<Self>> {
+    let cache = &state.cache;
+    let rest = format!("routes:courses:{}:{line}:{}", scope.provider, stop.unwrap_or(""));
+    let key = crate::cache::Cache::key(scope.region.id(), &rest);
+    cache.get_or_load(&key, cache.until_sync(), Self::get(&state.db, scope, line, stop)).await
   }
 }
 

@@ -134,6 +134,7 @@ CREATE TABLE trips (
     shape_id      TEXT,
     direction_id  SMALLINT,
     trip_headsign TEXT,
+    trip_origin   TEXT,
     starts        INTERVAL,
     ends          INTERVAL,
     PRIMARY KEY (region, provider, trip_id)

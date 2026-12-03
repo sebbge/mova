@@ -1,6 +1,6 @@
 use super::*;
 
-use entities::line::{DayType, Route, RouteSchedule, RouteShape, RouteTimes};
+use entities::line::{DayType, LineCourse, Route, RouteSchedule, RouteShape, RouteTimes};
 
 ///# GET <MOVA>/routes
 pub async fn list(State(state): State<crate::State>) -> crate::Res<Vec<Route>> {
@@ -29,6 +29,18 @@ pub async fn shape(
   let shape = RouteShape::load(&state.transit, &scope, &route_id, direction).await?;
   tracing::info!(provider, route_id, dir = direction, "GET 200 /route/shape/:provider/:id");
   Ok(Json(shape))
+}
+
+///# GET <MOVA>/line/courses/:provider/:id?stop=<id>
+pub async fn courses(
+  State(state): State<crate::State>,
+  Scoped { scope, provider, id: line }: Scoped,
+  Query(params): Query<CoursesQuery>,
+) -> crate::Res<Vec<LineCourse>> {
+  let stop = params.stop.as_deref();
+  let courses = LineCourse::load(&state.transit, &scope, &line, stop).await?;
+  tracing::info!(provider, line, stop, courses = courses.len(), "GET 200 /line/courses/:provider/:id");
+  Ok(Json(courses))
 }
 
 ///# GET <MOVA>/shape/:provider/:id
@@ -79,6 +91,12 @@ pub struct ScheduleQuery {
 #[derive(Debug, serde::Deserialize)]
 pub struct ShapeQuery {
   pub direction_id: Option<i16>,
+}
+
+#[derive(Debug, serde::Deserialize)]
+pub struct CoursesQuery {
+  /// Marks the sides through it
+  pub stop: Option<String>,
 }
 
 #[derive(Debug, serde::Deserialize)]

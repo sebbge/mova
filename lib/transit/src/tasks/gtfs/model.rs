@@ -46,7 +46,7 @@ impl LocalGtfs {
     Self::insert_routes(&mut tx, gtfs, provider, region, names, &mut loaded).await?;
     Self::insert_shapes(&mut tx, gtfs, provider, region, &mut loaded).await?;
     Self::insert_calendar(&mut tx, gtfs, provider, region, &mut loaded).await?;
-    Self::insert_trips(&mut tx, gtfs, provider, region, names, extras.headsigns.as_ref(), &mut loaded).await?;
+    Self::insert_trips(&mut tx, gtfs, provider, region, names, extras.ends.as_ref(), &mut loaded).await?;
     Self::insert_stop_times(&mut tx, gtfs, provider, region, &loaded).await?;
 
     Self::analyze(&mut tx).await?;
@@ -397,7 +397,7 @@ impl LocalGtfs {
     provider: &str,
     region: &str,
     names: &dyn Feed,
-    shape_headsigns: Option<&crate::sdk::feed::HeadsignsByShape>,
+    shape_ends: Option<&crate::sdk::feed::EndsByShape>,
     loaded: &mut Loaded<'g>,
   ) -> crate::Result<()> {
     tracing::info!("[gtfs] syncing trips");
@@ -413,6 +413,7 @@ impl LocalGtfs {
       let mut shape_ids: Vec<Option<String>> = Vec::with_capacity(chunk.len());
       let mut direction_ids: Vec<Option<i16>> = Vec::with_capacity(chunk.len());
       let mut headsigns: Vec<Option<String>> = Vec::with_capacity(chunk.len());
+      let mut origins: Vec<Option<String>> = Vec::with_capacity(chunk.len());
       let mut starts: Vec<Option<i32>> = Vec::with_capacity(chunk.len());
       let mut ends: Vec<Option<i32>> = Vec::with_capacity(chunk.len());
 
@@ -443,7 +444,8 @@ impl LocalGtfs {
           }
           id => id,
         };
-        let headsign = shape_id.as_ref().and_then(|s| shape_headsigns?.get(s)).or(trip.trip_headsign.as_ref());
+        let named = shape_id.as_ref().and_then(|s| shape_ends?.get(s));
+        let headsign = named.map(|e| &e.destination).or(trip.trip_headsign.as_ref());
 
         loaded.trips.insert(trip_id);
         trip_ids.push(trip_id.to_string());
@@ -455,18 +457,21 @@ impl LocalGtfs {
           gtfs_structures::DirectionType::Inbound => 1,
         }));
         headsigns.push(headsign.map(|n| names.place(n)));
+        origins.push(named.and_then(|e| e.origin.as_deref()).map(|n| names.place(n)));
         let times = trip.stop_times.iter();
         starts.push(times.clone().filter_map(|st| st.departure_time.or(st.arrival_time)).min().map(|t| t as i32));
         ends.push(times.filter_map(|st| st.arrival_time.or(st.departure_time)).max().map(|t| t as i32));
       }
 
       let q = r#"
-        INSERT INTO trips(region, provider, trip_id, route_id, service_id, shape_id, direction_id, trip_headsign, starts, ends)
-        SELECT $7, $8, t.trip_id, t.route_id, t.service_id, t.shape_id, t.direction_id, t.trip_headsign,
+        INSERT INTO trips(region, provider, trip_id, route_id, service_id, shape_id, direction_id, trip_headsign, trip_origin,
+          starts, ends)
+        SELECT $7, $8, t.trip_id, t.route_id, t.service_id, t.shape_id, t.direction_id, t.trip_headsign, t.trip_origin,
           CASE WHEN t.starts IS NOT NULL THEN make_interval(secs => t.starts::float8) END,
           CASE WHEN t.ends IS NOT NULL THEN make_interval(secs => t.ends::float8) END
-        FROM UNNEST($1::text[], $2::text[], $3::text[], $4::text[], $5::int2[], $6::text[], $9::int4[], $10::int4[])
-          AS t(trip_id, route_id, service_id, shape_id, direction_id, trip_headsign, starts, ends)
+        FROM UNNEST($1::text[], $2::text[], $3::text[], $4::text[], $5::int2[], $6::text[], $11::text[], $9::int4[],
+            $10::int4[])
+          AS t(trip_id, route_id, service_id, shape_id, direction_id, trip_headsign, trip_origin, starts, ends)
         ON CONFLICT (region, provider, trip_id) DO NOTHING
         "#;
       sqlx::query(q)
@@ -480,6 +485,7 @@ impl LocalGtfs {
         .bind(provider)
         .bind(&starts)
         .bind(&ends)
+        .bind(&origins)
         .execute(tx.as_mut())
         .await?;
     }

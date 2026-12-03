@@ -1,0 +1,248 @@
+use super::{CourseSide, LineCourse};
+
+use std::cmp::Reverse;
+use std::collections::HashMap;
+
+/// One (route, direction, shape, headsign) of a line
+#[derive(sqlx::FromRow)]
+pub(super) struct VariantRow {
+  pub route_id: String,
+  pub route_long_name: Option<String>,
+  pub direction_id: i16,
+  pub shape_id: Option<String>,
+  pub destination: Option<String>,
+  pub origin: Option<String>,
+  pub trips: i64,
+  pub serves: bool,
+}
+
+struct Variant {
+  route_id: String,
+  long_name: Option<String>,
+  direction_id: i16,
+  shape_id: Option<String>,
+  destination: Option<String>,
+  origin: Option<String>,
+  trips: i64,
+  serves: bool,
+}
+
+impl Variant {
+  fn merge(rows: Vec<VariantRow>) -> Option<Self> {
+    let trips = rows.iter().map(|r| r.trips).sum();
+    let serves = rows.iter().any(|r| r.serves);
+    let origin = rows.iter().filter(|r| r.origin.is_some()).max_by_key(|r| r.trips).and_then(|r| r.origin.clone());
+    let main = rows.into_iter().max_by_key(|r| r.trips)?;
+    Some(Self {
+      route_id: main.route_id,
+      long_name: main.route_long_name,
+      direction_id: main.direction_id,
+      shape_id: main.shape_id,
+      destination: main.destination,
+      origin,
+      trips,
+      serves,
+    })
+  }
+
+  fn infer_origin(&self, line: &[Variant]) -> Option<String> {
+    if let (Some((a, b)), Some(destination)) = (self.long_name.as_deref().and_then(ends), self.destination.as_deref()) {
+      if key(b) == key(destination) {
+        return Some(a.to_owned());
+      }
+      if key(a) == key(destination) {
+        return Some(b.to_owned());
+      }
+    }
+    let main = |same_route: bool| {
+      line
+        .iter()
+        .filter(|v| v.direction_id != self.direction_id && (!same_route || v.route_id == self.route_id))
+        .max_by_key(|v| v.trips)
+        .and_then(|v| v.destination.clone())
+    };
+    main(true).or_else(|| main(false))
+  }
+}
+
+struct Side {
+  long_name: Option<String>,
+  side: CourseSide,
+}
+
+impl Side {
+  fn new(v: Variant) -> Self {
+    let side = CourseSide {
+      route_id: v.route_id,
+      direction_id: v.direction_id,
+      shapes: v.shape_id.iter().cloned().collect(),
+      shape_id: v.shape_id,
+      origin: v.origin,
+      destination: v.destination,
+      trips: v.trips,
+      serves: v.serves,
+    };
+    Self { long_name: v.long_name, side }
+  }
+
+  fn ends(&self, key: fn(&str) -> String) -> (String, String) {
+    let side = &self.side;
+    (side.origin.as_deref().map(key).unwrap_or_default(), side.destination.as_deref().map(key).unwrap_or_default())
+  }
+
+  fn absorbs(&self, v: &Variant) -> bool {
+    let named = |name: &Option<String>| name.as_deref().map(key).unwrap_or_default();
+    self.side.direction_id == v.direction_id && self.ends(key) == (named(&v.origin), named(&v.destination))
+  }
+
+  // "(por …)" names the way, not the end
+  fn swapped(&self, other: &Side) -> bool {
+    let place = |name: &str| key(name.split_once('(').map_or(name, |(place, _)| place));
+    let (origin, destination) = self.ends(place);
+    !origin.is_empty() && !destination.is_empty() && other.ends(place) == (destination, origin)
+  }
+
+  // "A - B" and "B - A", a route per direction
+  fn reversed(&self, other: &Side) -> bool {
+    match (self.long_name.as_deref().and_then(ends), other.long_name.as_deref().and_then(ends)) {
+      (Some((a, b)), Some((c, d))) => key(a) != key(b) && key(a) == key(d) && key(b) == key(c),
+      _ => false,
+    }
+  }
+}
+
+impl LineCourse {
+  pub(super) fn assemble(rows: Vec<VariantRow>) -> Vec<Self> {
+    let mut groups: HashMap<(String, i16, Option<String>), Vec<VariantRow>> = HashMap::new();
+    for row in rows {
+      groups.entry((row.route_id.clone(), row.direction_id, row.shape_id.clone())).or_default().push(row);
+    }
+    let mut variants: Vec<Variant> = groups.into_values().filter_map(Variant::merge).collect();
+    let inferred: Vec<Option<String>> = variants.iter().map(|v| v.infer_origin(&variants)).collect();
+    for (v, inferred) in variants.iter_mut().zip(inferred) {
+      v.origin = v.origin.take().or(inferred);
+    }
+
+    // one-way streets
+    variants.sort_by_key(|v| Reverse(v.trips));
+    let mut sides: Vec<Side> = Vec::new();
+    for v in variants {
+      match sides.iter_mut().find(|s| s.absorbs(&v)) {
+        Some(s) => {
+          s.side.shapes.extend(v.shape_id);
+          s.side.trips += v.trips;
+          s.side.serves |= v.serves;
+        }
+        None => sides.push(Side::new(v)),
+      }
+    }
+    sides.sort_by_key(|s| Reverse(s.side.trips));
+
+    let mut pool: Vec<Option<Side>> = sides.into_iter().map(Some).collect();
+    let mut courses = Vec::new();
+    for i in 0..pool.len() {
+      let Some(side) = pool[i].take() else { continue };
+      let open = || {
+        pool
+          .iter()
+          .enumerate()
+          .filter_map(|(j, s)| Some((j, s.as_ref()?)))
+          .filter(|(_, s)| s.side.direction_id != side.side.direction_id)
+      };
+      let partner = open().find(|(_, s)| side.swapped(s)).or_else(|| open().find(|(_, s)| side.reversed(s)));
+      let partner = partner.map(|(j, _)| j).and_then(|j| pool[j].take());
+      courses.push(Self::of(side.side, partner.map(|s| s.side)));
+    }
+    courses.sort_by_key(|c| Reverse(c.trips()));
+    courses
+  }
+
+  fn of(a: CourseSide, b: Option<CourseSide>) -> Self {
+    let (mut outbound, mut inbound) = (None, None);
+    for side in std::iter::once(a).chain(b) {
+      match side.direction_id {
+        1 => inbound = Some(side),
+        _ => outbound = Some(side),
+      }
+    }
+    Self { outbound, inbound }
+  }
+
+  fn trips(&self) -> i64 {
+    self.outbound.iter().chain(&self.inbound).map(|s| s.trips).sum()
+  }
+}
+
+fn ends(long_name: &str) -> Option<(&str, &str)> {
+  let (a, b) = long_name.split_once(" - ")?;
+  Some((a.trim(), b.trim()))
+}
+
+fn key(name: &str) -> String {
+  name.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_uppercase).collect()
+}
+
+#[cfg(test)]
+mod tests {
+  use super::{LineCourse, VariantRow};
+
+  fn row(route: &str, long_name: &str, dir: i16, shape: &str, to: &str, from: Option<&str>, trips: i64) -> VariantRow {
+    VariantRow {
+      route_id: route.into(),
+      route_long_name: Some(long_name.into()),
+      direction_id: dir,
+      shape_id: Some(shape.into()),
+      destination: Some(to.into()),
+      origin: from.map(Into::into),
+      trips,
+      serves: false,
+    }
+  }
+
+  fn shape(side: &Option<super::CourseSide>) -> Option<&str> {
+    side.as_ref().and_then(|s| s.shape_id.as_deref())
+  }
+
+  fn ends(courses: &[LineCourse]) -> Vec<(Option<&str>, Option<&str>)> {
+    courses.iter().map(|c| (shape(&c.outbound), shape(&c.inbound))).collect()
+  }
+
+  #[test]
+  fn pairs_swapped_ends() {
+    let vp = "Verdisol - Portones";
+    let courses = LineCourse::assemble(vec![
+      row("a", vp, 0, "9007", "Verdisol", Some("Portones"), 163),
+      row("a", vp, 1, "9006", "Portones", Some("Verdisol"), 150),
+      row("a", vp, 1, "9006b", "Portones", Some("Verdisol"), 5),
+      row("a", vp, 1, "9010", "Malvín Alto", Some("Verdisol"), 6),
+      row("a", vp, 0, "9018", "Verdisol", Some("Malvín Alto"), 4),
+      row("a", vp, 1, "9014", "Hospital de Clínicas", Some("Verdisol"), 7),
+      row("b", "Complejo America - Portones", 0, "9009", "Complejo América", Some("Portones"), 39),
+      row("b", "Complejo America - Portones", 1, "9008", "Portones", Some("Complejo América"), 38),
+      row("c", "Iguá - Playa del Cerro", 0, "9252", "Playa del Cerro", Some("Iguá"), 3),
+      row("c", "Iguá - Playa del Cerro", 1, "4858", "Iguá (por Utu Cerro)", Some("Playa del Cerro"), 2),
+    ]);
+    let expected = [
+      (Some("9007"), Some("9006")),
+      (Some("9009"), Some("9008")),
+      (Some("9018"), Some("9010")),
+      (None, Some("9014")),
+      (Some("9252"), Some("4858")),
+    ];
+    assert_eq!(ends(&courses), expected);
+    assert_eq!(courses[0].inbound.as_ref().map(|s| s.shapes.len()), Some(2));
+  }
+
+  #[test]
+  fn infers_missing_origins() {
+    let courses = LineCourse::assemble(vec![
+      row("5091", "P.del Plata - Mdeo.", 0, "5091", "Mdeo.", None, 134),
+      row("5092", "Mdeo. - P.del Plata", 1, "5092", "Pque.plata", None, 129),
+      row("5095", "Est.atlantida - Mdeo.", 0, "5095", "Mdeo.", None, 20),
+      row("5096", "Mdeo. - Est.atlantida", 1, "5096", "Est.atlantida", None, 16),
+    ]);
+    assert_eq!(ends(&courses), [(Some("5091"), Some("5092")), (Some("5095"), Some("5096"))]);
+    let origin = courses[1].outbound.as_ref().and_then(|s| s.origin.as_deref());
+    assert_eq!(origin, Some("Est.atlantida"));
+  }
+}

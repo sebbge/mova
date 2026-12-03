@@ -12,6 +12,7 @@ use serde::{Deserialize, Deserializer};
 #[serde(rename_all = "camelCase")]
 pub struct StmLineVariant {
   pub line_variant_id: u32,
+  pub origin: Option<String>,
   pub destination: Option<String>,
 }
 

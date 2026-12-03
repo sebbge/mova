@@ -38,6 +38,7 @@ impl Server {
       .route("/routes/search", get(handlers::routes::search))
       .route("/route/shape/{provider}/{id}", get(handlers::routes::shape))
       .route("/shape/{provider}/{id}", get(handlers::routes::variant))
+      .route("/line/courses/{provider}/{id}", get(handlers::routes::courses))
       .layer(axum::middleware::from_fn_with_state(state.clone(), middleware::gtfs_cache));
 
     // GTFS

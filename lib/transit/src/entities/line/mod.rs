@@ -1,6 +1,29 @@
 use serde::{Deserialize, Serialize};
 
+mod course;
 mod repository;
+
+///# GET <MOVA>/line/courses/{provider}/{line}?stop=
+#[derive(Debug, Serialize, Deserialize)]
+pub struct LineCourse {
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub outbound: Option<CourseSide>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub inbound: Option<CourseSide>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CourseSide {
+  pub route_id: String,
+  pub direction_id: i16,
+  /// Most frequent of `shapes`
+  pub shape_id: Option<String>,
+  pub shapes: Vec<String>,
+  pub origin: Option<String>,
+  pub destination: Option<String>,
+  pub trips: i64,
+  pub serves: bool,
+}
 
 ///# GET <MOVA>/routes/search?q={term}
 #[derive(Debug, Serialize, Deserialize, sqlx::FromRow)]

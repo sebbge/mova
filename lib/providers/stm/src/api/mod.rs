@@ -4,7 +4,7 @@ pub mod models;
 use self::auth::StmAuth;
 use self::models::{StmLineBus, StmLineVariant, StmUpcomingBus, Subsystem};
 use crate::StmConfig;
-use crate::sdk::feed::HeadsignsByShape;
+use crate::sdk::feed::{Ends, EndsByShape};
 use crate::sdk::limiter::{Limiter, Priority};
 use crate::sdk::vehicles::BusEntry;
 use crate::sdk::{Error, Result, http};
@@ -306,13 +306,18 @@ impl StmApi {
   }
 
   /// IM variant names, finer than the GTFS ones
-  pub async fn headsigns(&self) -> Result<HeadsignsByShape> {
+  pub async fn ends(&self) -> Result<EndsByShape> {
     let url = format!("{}/buses/linevariants", self.url);
     let res = http::ok(self.get(&url, "[stm/linevariants]", Priority::Background).await?, "[stm/linevariants]").await?;
     let bytes = http::bytes(res, "[stm/linevariants]").await?;
     let variants: Vec<StmLineVariant> = decode_each(&bytes, &url, "[stm/linevariants]")?;
 
     tracing::info!(variants = variants.len(), "[stm/linevariants] OK");
-    Ok(variants.into_iter().filter_map(|v| Some((v.line_variant_id.to_string(), v.destination?))).collect())
+    Ok(
+      variants
+        .into_iter()
+        .filter_map(|v| Some((v.line_variant_id.to_string(), Ends { origin: v.origin, destination: v.destination? })))
+        .collect(),
+    )
   }
 }
