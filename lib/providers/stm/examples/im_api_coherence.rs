@@ -1,7 +1,7 @@
 //! cargo run --example im_api_coherence (IM_CLIENT_ID + IM_CLIENT_SECRET in .env)
 use std::collections::{HashMap, HashSet};
 
-// Montevideo bbox
+// montevideo bbox
 const LAT_MIN: f64 = -35.0;
 const LAT_MAX: f64 = -34.5;
 const LNG_MIN: f64 = -56.5;
@@ -78,8 +78,8 @@ async fn buses_response_is_coherent() {
     let ctx = format!("bus[{i}]");
 
     // bus_id
-    let bus_id = bus["busId"].as_u64().unwrap_or(0);
-    assert!(bus_id > 0, "{ctx}: busId missing or zero");
+    let bus_id = bus["busId"].as_str().unwrap_or("");
+    assert!(!bus_id.is_empty(), "{ctx}: busId missing");
 
     // line matches request
     let line = bus["line"].as_str().unwrap_or("");
@@ -143,8 +143,8 @@ async fn upcomingbuses_response_is_coherent() {
     let ctx = format!("upcoming[{i}]");
 
     // bus_id
-    let bus_id = bus["busId"].as_u64().unwrap_or(0);
-    assert!(bus_id > 0, "{ctx}: busId missing or zero");
+    let bus_id = bus["busId"].as_str().unwrap_or("");
+    assert!(!bus_id.is_empty(), "{ctx}: busId missing");
 
     // line matches request
     let line = bus["line"].as_str().unwrap_or("");
@@ -224,14 +224,16 @@ async fn cross_endpoint_coherence() {
 
   eprintln!("  /buses: {} buses — /upcomingbuses: {} entries", buses.len(), upcoming.len());
 
-  let buses_by_id: HashMap<u64, &serde_json::Value> =
-    buses.iter().filter_map(|b| b["busId"].as_u64().map(|id| (id, b))).collect();
+  // `bus:50:680` in /buses, `50:680` in upcomingbuses
+  let unit = |b: &serde_json::Value| b["busId"].as_str().map(|id| id.trim_start_matches("bus:").to_owned());
+  let buses_by_id: HashMap<String, &serde_json::Value> =
+    buses.iter().filter_map(|b| unit(b).map(|id| (id, b))).collect();
 
   let mut matched = 0u32;
   let mut diffs = Vec::<String>::new();
 
   for ub in &upcoming {
-    let bus_id = match ub["busId"].as_u64() {
+    let bus_id = match unit(ub) {
       Some(id) => id,
       None => continue,
     };
@@ -319,7 +321,7 @@ async fn cross_endpoint_coherence() {
     }
   }
 
-  // Report
+  // report
   eprintln!("  matched {matched} buses across both endpoints");
 
   if diffs.is_empty() {

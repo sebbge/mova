@@ -1,5 +1,5 @@
-use crate::StmConfig;
 use crate::api::StmApi;
+use crate::api::models::Subsystem;
 use crate::sdk::prelude::*;
 
 use std::sync::Arc;
@@ -9,8 +9,10 @@ pub struct Stm {
   api: Arc<StmApi>,
 }
 impl Stm {
-  pub fn new(config: StmConfig) -> Result<Self> {
-    Ok(Self { api: Arc::new(StmApi::new(config)?) })
+  const SUBSYSTEMS: &[Subsystem] = &[Subsystem::Montevideo];
+
+  pub fn new(api: Arc<StmApi>) -> Self {
+    Self { api }
   }
 }
 
@@ -39,21 +41,7 @@ impl Feed for Stm {
 #[async_trait::async_trait]
 impl Fleet for Stm {
   async fn fleet(&self) -> Result<Vec<BusEntry>> {
-    let (fleet, online) = tokio::join!(self.api.fleet(), self.api.online());
-    match fleet {
-      Ok(fleet) => {
-        let mut buses: Vec<BusEntry> = fleet.into_iter().map(BusEntry::from).collect();
-        let known: std::collections::HashSet<String> = buses.iter().map(|b| b.id.clone()).collect();
-        let now = chrono::Utc::now();
-        let missing = online.unwrap_or_default().into_iter().map(BusEntry::from).filter(|b| !known.contains(&b.id));
-        buses.extend(missing.map(|b| BusEntry { timestamp: Some(now), ..b }));
-        Ok(buses)
-      }
-      Err(e) => {
-        tracing::warn!(error = ?e, "[stm/online] fleet fallback");
-        Ok(online?.into_iter().map(BusEntry::from).collect())
-      }
-    }
+    self.api.buses(Self::SUBSYSTEMS).await
   }
 }
 

@@ -512,7 +512,6 @@ impl Stop {
     Ok(sqlx::query_as(q).bind(term).bind(near.map(|p| p.lat)).bind(near.map(|p| p.lng)).fetch_all(&transit.db).await?)
   }
 
-  /// Terminal outline to its "Terminal …" or "Intercambiador …" stop nearest the center, returns the count
   pub async fn rebuild_terminals(db: &crate::Db, reach_m: f64) -> crate::Result<u64> {
     sqlx::query("UPDATE terminals SET region = NULL, provider = NULL, stop_id = NULL").execute(db).await?;
 

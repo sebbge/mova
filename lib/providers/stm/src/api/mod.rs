@@ -1,12 +1,12 @@
 // https://api.montevideo.gub.uy/apidocs/publictransport
 mod auth;
 pub mod models;
-pub mod online;
 use self::auth::StmAuth;
-use self::models::{StmLineBus, StmLineVariant, StmUpcomingBus};
+use self::models::{StmLineBus, StmLineVariant, StmUpcomingBus, Subsystem};
 use crate::StmConfig;
 use crate::sdk::feed::HeadsignsByShape;
 use crate::sdk::limiter::{Limiter, Priority};
+use crate::sdk::vehicles::BusEntry;
 use crate::sdk::{Error, Result, http};
 
 use reqwest::{RequestBuilder, Response, StatusCode};
@@ -68,10 +68,11 @@ pub struct StmApi {
   limiter: Limiter,
   upcoming: Mutex<HashMap<String, (Instant, UpcomingCell)>>,
   rejected: Mutex<HashMap<(String, String), Instant>>,
+  fleet: Mutex<Option<(Instant, FleetCell)>>,
 }
 impl StmApi {
-  const CAPACITY: u32 = 6;
-  const REFILL: Duration = Duration::from_secs(5);
+  const CAPACITY: u32 = 20;
+  const REFILL: Duration = Duration::from_secs(2);
   const RETRY_AFTER: Duration = Duration::from_secs(30);
 
   pub fn new(config: StmConfig) -> Result<Self> {
@@ -90,7 +91,15 @@ impl StmApi {
     let http = http::client(Duration::from_secs(12))?;
     let auth = StmAuth::new(auth_url, client_id, client_secret);
     let limiter = Limiter::new(Self::CAPACITY, Self::REFILL);
-    Ok(Self { http, url, auth, limiter, upcoming: Mutex::default(), rejected: Mutex::default() })
+    Ok(Self {
+      http,
+      url,
+      auth,
+      limiter,
+      upcoming: Mutex::default(),
+      rejected: Mutex::default(),
+      fleet: Mutex::default(),
+    })
   }
 
   async fn send(&self, req: RequestBuilder, tag: &str, priority: Priority) -> Result<Response> {
@@ -226,20 +235,54 @@ impl StmApi {
 }
 
 //# GET <MVD>/buses
-// - whole fleet for realtime location
+
+type FleetCell = Arc<OnceCell<Arc<[StmLineBus]>>>;
 impl StmApi {
-  pub async fn fleet(&self) -> Result<Vec<StmLineBus>> {
+  const FLEET_TTL: Duration = Duration::from_secs(8);
+
+  pub async fn buses(&self, subsystems: &[Subsystem]) -> Result<Vec<BusEntry>> {
+    let cell = self.fleet_cell();
+    let fleet = match cell.get_or_try_init(|| self.fetch_fleet()).await {
+      Ok(fleet) => fleet.clone(),
+      Err(e) => {
+        self.forget_fleet(&cell);
+        return Err(e);
+      }
+    };
+    Ok(fleet.iter().filter(|b| subsystems.contains(&b.subsystem)).cloned().map(BusEntry::from).collect())
+  }
+
+  fn fleet_cell(&self) -> FleetCell {
+    let Ok(mut fleet) = self.fleet.lock() else {
+      return Arc::default();
+    };
+    match fleet.as_ref() {
+      Some((at, cell)) if at.elapsed() < Self::FLEET_TTL => cell.clone(),
+      _ => fleet.insert((Instant::now(), Arc::default())).1.clone(),
+    }
+  }
+
+  fn forget_fleet(&self, cell: &FleetCell) {
+    if let Ok(mut fleet) = self.fleet.lock()
+      && fleet.as_ref().is_some_and(|(_, c)| Arc::ptr_eq(c, cell))
+    {
+      *fleet = None;
+    }
+  }
+
+  async fn fetch_fleet(&self) -> Result<Arc<[StmLineBus]>> {
     let url = format!("{}/buses", self.url);
     let res = http::ok(self.get(&url, "[stm/buses]", Priority::Background).await?, "[stm/buses]").await?;
     let bytes = http::bytes(res, "[stm/buses]").await?;
-    let fleet: Vec<StmLineBus> = decode_each(&bytes, &url, "[stm/buses]")?;
+    let mut fleet: Vec<StmLineBus> = decode_each(&bytes, &url, "[stm/buses]")?;
+
+    // repeated unit: last is current
+    let mut seen = HashSet::new();
+    fleet.reverse();
+    fleet.retain(|b| seen.insert(b.bus.id));
 
     tracing::info!(buses = fleet.len(), "[stm/buses] OK");
-    Ok(fleet)
-  }
-
-  pub async fn online(&self) -> Result<Vec<online::OnlineBus>> {
-    online::buses(&self.http).await
+    Ok(fleet.into())
   }
 }
 

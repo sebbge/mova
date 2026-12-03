@@ -5,6 +5,9 @@ mod api;
 mod names;
 mod provider;
 
+use mova_provider_stm::StmApi;
+use std::sync::Arc;
+
 const URUGUAY: &[Region] = &[
   Region::UyAr,
   Region::UyCa,
@@ -27,8 +30,8 @@ const URUGUAY: &[Region] = &[
   Region::UyTt,
 ];
 
-pub fn metropolitan() -> Result<Provider> {
-  let dnt = provider::Dnt::new()?;
+pub fn metropolitan(im: Arc<StmApi>) -> Result<Provider> {
+  let dnt = provider::Dnt::new(im)?;
   Ok(
     Provider::new("dnt", Region::UyMo, &[Region::UyMo, Region::UyCa, Region::UySj, Region::UyFd])
       .feed(dnt.clone())

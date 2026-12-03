@@ -90,17 +90,19 @@ impl Server {
     use provider::{busmatick, dnt, stm};
 
     let var = |key: &str| std::env::var(key).unwrap_or_default();
-    let stm = stm::StmConfig {
+    let im = stm::StmConfig {
       api_url: var("IM_API_URL"),
       auth_url: var("IM_AUTH_URL"),
       client_id: var("IM_CLIENT_ID"),
       client_secret: var("IM_CLIENT_SECRET"),
     };
+    // stm and dnt share its quota
+    let im = Arc::new(stm::StmApi::new(im).unwrap_or_else(|e| panic!("im: invalid config: {e:?}")));
     let base = |key: &str| busmatick::BusmatickConfig { base: var(key) };
 
     [
-      ("stm", stm::provider(stm)),
-      ("dnt", dnt::metropolitan()),
+      ("stm", stm::provider(im.clone())),
+      ("dnt", dnt::metropolitan(im)),
       ("inter", dnt::interdepartmental()),
       ("codesa", busmatick::codesa(base("CODESA_URL"))),
       ("mdoturismo", busmatick::mdoturismo(base("MDOTURISMO_URL"))),

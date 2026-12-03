@@ -590,7 +590,6 @@ impl LocalGtfs {
   }
 }
 
-// components, to avoid depending on jiff
 fn naive_date(year: i16, month: i8, day: i8) -> crate::Result<chrono::NaiveDate> {
   chrono::NaiveDate::from_ymd_opt(year as i32, month as u32, day as u32)
     .ok_or_else(|| crate::Error::External(format!("invalid date in calendar.txt: {year}-{month}-{day}")))

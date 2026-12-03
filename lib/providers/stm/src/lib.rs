@@ -6,6 +6,11 @@ mod fares;
 mod names;
 mod provider;
 
+pub use api::StmApi;
+pub use api::models::Subsystem;
+
+use std::sync::Arc;
+
 pub struct StmConfig {
   pub api_url: String,
   pub auth_url: String,
@@ -13,8 +18,8 @@ pub struct StmConfig {
   pub client_secret: String,
 }
 
-pub fn provider(config: StmConfig) -> Result<Provider> {
-  let stm = provider::Stm::new(config)?;
+pub fn provider(api: Arc<StmApi>) -> Result<Provider> {
+  let stm = provider::Stm::new(api);
   Ok(
     Provider::new("stm", Region::UyMo, &[Region::UyMo, Region::UyCa, Region::UySj])
       .feed(stm.clone())

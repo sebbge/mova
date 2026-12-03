@@ -1,16 +1,20 @@
 use crate::api::{DntApi, Index, corridors, places, synthesize};
 use crate::sdk::prelude::*;
 
+use mova_provider_stm::{StmApi, Subsystem};
 use std::sync::Arc;
 use tokio::sync::RwLock;
 
 #[derive(Clone)]
 pub struct Dnt {
   api: DntApi,
+  im: Arc<StmApi>,
 }
 impl Dnt {
-  pub fn new() -> Result<Self> {
-    Ok(Self { api: DntApi::new()? })
+  const SUBSYSTEMS: &[Subsystem] = &[Subsystem::SanJose, Subsystem::Metropolitan];
+
+  pub fn new(im: Arc<StmApi>) -> Result<Self> {
+    Ok(Self { api: DntApi::new()?, im })
   }
 }
 
@@ -36,7 +40,7 @@ impl Feed for Dnt {
 #[async_trait::async_trait]
 impl Fleet for Dnt {
   async fn fleet(&self) -> Result<Vec<BusEntry>> {
-    Ok(self.api.buses().await?.into_iter().map(BusEntry::from).collect())
+    self.im.buses(Self::SUBSYSTEMS).await
   }
 }
 

@@ -15,14 +15,55 @@ pub struct StmLineVariant {
   pub destination: Option<String>,
 }
 
+// `bus:50:680` in /buses, `50:680` in upcomingbuses
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize)]
+#[serde(try_from = "String")]
+pub struct StmBusId {
+  pub company: u32,
+  pub unit: u32,
+}
+
+impl TryFrom<String> for StmBusId {
+  type Error = String;
+
+  fn try_from(raw: String) -> Result<Self, Self::Error> {
+    let mut parts = raw.rsplit(':').map(str::parse);
+    match (parts.next(), parts.next()) {
+      (Some(Ok(unit)), Some(Ok(company))) => Ok(Self { company, unit }),
+      _ => Err(format!("invalid busId {raw:?}")),
+    }
+  }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(try_from = "u8")]
+pub enum Subsystem {
+  Montevideo,
+  Canelones,
+  SanJose,
+  Metropolitan,
+}
+
+impl TryFrom<u8> for Subsystem {
+  type Error = String;
+
+  fn try_from(code: u8) -> Result<Self, Self::Error> {
+    match code {
+      1 => Ok(Self::Montevideo),
+      2 => Ok(Self::Canelones),
+      3 => Ok(Self::SanJose),
+      4 => Ok(Self::Metropolitan),
+      _ => Err(format!("unknown subsystem {code}")),
+    }
+  }
+}
+
 // common bus fields
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StmBus {
-  pub bus_id: u32,
-
-  #[serde(alias = "companyName", default, deserialize_with = "deser_nullable")]
-  pub company: String,
+  #[serde(rename = "busId")]
+  pub id: StmBusId,
 
   #[serde(default, deserialize_with = "deser_line")]
   pub line: String,
@@ -31,7 +72,9 @@ pub struct StmBus {
   pub location: Point,
 
   pub line_variant_id: Option<u32>,
+  #[serde(default, deserialize_with = "deser_place")]
   pub origin: Option<String>,
+  #[serde(default, deserialize_with = "deser_place")]
   pub destination: Option<String>,
 
   #[serde(default, deserialize_with = "deser_label")]
@@ -46,16 +89,18 @@ pub struct StmBus {
 
 impl From<StmBus> for BusEntry {
   fn from(bus: StmBus) -> Self {
+    let company = crate::names::company_name(bus.id.company);
+    let unit = bus.id.unit.to_string();
     BusEntry {
-      id: BusEntry::identity(&bus.company, &bus.bus_id.to_string()),
-      unit: bus.bus_id.to_string(),
+      id: BusEntry::identity(&company, &unit),
+      unit,
       line: bus.line,
-      company: bus.company,
+      company,
       location: bus.location,
       speed: None,
       shape_id: bus.line_variant_id.map(|v| v.to_string()),
-      origin: bus.origin.as_deref().map(format::place_name),
-      destination: bus.destination.as_deref().map(format::place_name),
+      origin: bus.origin,
+      destination: bus.destination,
       timestamp: None,
       access: bus.access,
       emissions: bus.emissions,
@@ -85,13 +130,15 @@ impl From<StmUpcomingBus> for UpcomingArrival {
   }
 }
 
-///# GET <MVD>/buses?lines={lines}
-#[derive(Debug, Deserialize)]
+///# GET <MVD>/buses
+#[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StmLineBus {
   #[serde(flatten)]
   pub bus: StmBus,
 
+  #[serde(rename = "subsystemId")]
+  pub subsystem: Subsystem,
   #[serde(deserialize_with = "deser_timestamp")]
   pub timestamp: Option<DateTime<Utc>>,
   pub speed: Option<f64>,
@@ -136,8 +183,9 @@ fn deser_label<'de, D: Deserializer<'de>>(d: D) -> Result<Option<String>, D::Err
   )
 }
 
-fn deser_nullable<'de, D: Deserializer<'de>, T: Deserialize<'de> + Default>(d: D) -> Result<T, D::Error> {
-  Ok(Option::<T>::deserialize(d)?.unwrap_or_default())
+fn deser_place<'de, D: Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+  let raw = Option::<String>::deserialize(d)?;
+  Ok(raw.filter(|s| !matches!(s.trim().to_lowercase().as_str(), "" | "sin datos")).map(|s| format::place_name(&s)))
 }
 
 fn deser_point<'de, D: Deserializer<'de>>(d: D) -> Result<Point, D::Error> {
@@ -145,8 +193,42 @@ fn deser_point<'de, D: Deserializer<'de>>(d: D) -> Result<Point, D::Error> {
 
   let geo = StmGeo::deserialize(d)?;
   match (geo.geo_type.as_deref(), geo.coordinates.as_slice()) {
-    (Some("Point"), &[lng, lat]) => Ok(Point { lat, lng }),
+    (Some("Point"), &[lng, lat]) if lat.abs() <= 90.0 && lng.abs() <= 180.0 => Ok(Point { lat, lng }),
+    (Some("Point"), &[_, _]) => Err(D::Error::custom("coordinates out of range")),
     (Some("Point"), _) => Err(D::Error::custom("invalid coordinates, expected [lng, lat]")),
     _ => Err(D::Error::custom("unsupported geometry type")),
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::{StmLineBus, StmUpcomingBus, Subsystem};
+  use crate::sdk::vehicles::BusEntry;
+
+  fn fleet_bus(id: &str, origin: &str, coordinates: [f64; 2]) -> serde_json::Value {
+    serde_json::json!({
+      "busId": id, "line": "137", "lineVariantId": 819, "subsystem": "Montevideo", "subsystemId": 1, "speed": 30,
+      "timestamp": "2026-12-03T12:37:07-03", "origin": origin, "destination": "PLAZA ESPAÑA",
+      "location": { "type": "Point", "coordinates": coordinates },
+    })
+  }
+
+  #[test]
+  fn both_id_formats_name_the_same_bus() {
+    let fleet: StmLineBus =
+      serde_json::from_value(fleet_bus("bus:50:569", "PASO DE LA ARENA", [-56.18, -34.89])).unwrap();
+    let mut upcoming = fleet_bus("50:569", "PASO DE LA ARENA", [-56.18, -34.89]);
+    upcoming["eta"] = 26.into();
+    let upcoming: StmUpcomingBus = serde_json::from_value(upcoming).unwrap();
+
+    assert_eq!(fleet.subsystem, Subsystem::Montevideo);
+    assert_eq!(BusEntry::from(fleet).id, BusEntry::from(upcoming.bus).id);
+  }
+
+  #[test]
+  fn drops_placeholders() {
+    let bus: StmLineBus = serde_json::from_value(fleet_bus("bus:18:156", "Sin datos", [-56.18, -34.89])).unwrap();
+    assert!(bus.bus.origin.is_none());
+    assert!(serde_json::from_value::<StmLineBus>(fleet_bus("bus:50:1", "", [-258.02588, -258.02588])).is_err());
   }
 }
