@@ -379,60 +379,51 @@ impl StopLine {
       .filter(|a| a.live)
       .filter_map(|a| a.bus.as_ref().map(|b| b.seen.id.clone()))
       .collect();
-    let mut non_rt_ids: Vec<String> =
-      lines.iter().filter(|(k, _)| !covered.contains(*k)).map(|(_, l)| l.line.clone()).collect();
-    non_rt_ids.sort();
-    non_rt_ids.dedup();
+    let line_ids: Vec<String> = live.keys().cloned().collect();
+    let all_buses = Line::collect_deduped(&line_ids, live);
 
-    if !non_rt_ids.is_empty() {
-      let all_buses = Line::collect_deduped(&non_rt_ids, live);
-      if !all_buses.is_empty() {
-        let bus_meta: HashMap<String, &Bus> = all_buses.iter().map(|b| (b.seen.id.clone(), b)).collect();
+    if !all_buses.is_empty()
+      && let Ok(rows) = StopArrival::query_approaching(&state.db, scope, stop_id, &all_buses).await
+    {
+      use crate::cache::BusTracker;
+      let bus_meta: HashMap<String, &Bus> = all_buses.iter().map(|b| (b.seen.id.clone(), b)).collect();
+      let ghosts = state.cache.tracker().stop_ghosts(scope.region.id(), stop_id).await;
+      let mut computed: HashMap<ServiceKey, (String, Option<String>, Vec<StopArrival>)> = HashMap::new();
+      for row in rows {
+        let Some(bus) = bus_meta.get(&row.bus_id).filter(|_| !claimed.contains(&row.bus_id)) else {
+          continue;
+        };
+        let destination = row.headsign.clone().or_else(|| bus.seen.destination.clone());
+        let key = ServiceKey::new(&row.line, destination.as_deref());
+        if covered.contains(&key) {
+          continue;
+        }
+        let observed = match (stop_at, row.shape_id.as_deref()) {
+          (Some(stop), Some(shape)) => corridor::eta_secs(state, scope, shape, &bus.seen.location, stop).await,
+          _ => None,
+        };
+        let had_eta = ghosts.contains_key(&BusTracker::key(scope.provider, &row.bus_id));
+        let arrival = StopArrival::from_approaching_bus(bus, &row, had_eta, observed);
+        computed.entry(key).or_insert_with(|| (row.line.clone(), destination, vec![])).2.push(arrival);
+      }
 
-        if let Ok(rows) = StopArrival::query_approaching(&state.db, scope, stop_id, &all_buses).await {
-          use crate::cache::BusTracker;
-          let ghosts = state.cache.tracker().stop_ghosts(scope.region.id(), stop_id).await;
-          let mut computed: HashMap<ServiceKey, (String, Option<String>, Vec<StopArrival>)> = HashMap::new();
-          for row in rows {
-            let Some(bus) = bus_meta.get(&row.bus_id).filter(|_| !claimed.contains(&row.bus_id)) else {
-              continue;
-            };
-            let destination = row.headsign.clone().or_else(|| bus.seen.destination.clone());
-            let observed = match (stop_at, row.shape_id.as_deref()) {
-              (Some(stop), Some(shape)) => corridor::eta_secs(state, scope, shape, &bus.seen.location, stop).await,
-              _ => None,
-            };
-            let had_eta = ghosts.contains_key(&BusTracker::key(scope.provider, &row.bus_id));
-            let arrival = StopArrival::from_approaching_bus(bus, &row, had_eta, observed);
-            computed
-              .entry(ServiceKey::new(&row.line, destination.as_deref()))
-              .or_insert_with(|| (row.line.clone(), destination, vec![]))
-              .2
-              .push(arrival);
-          }
+      for (line_id, destination, mut live_arrivals) in computed.into_values() {
+        StopArrival::merge(&mut live_arrivals);
+        if live_arrivals.is_empty() {
+          continue;
+        }
 
-          for (key, (line_id, destination, mut live_arrivals)) in computed {
-            if covered.contains(&key) {
-              continue;
-            }
-            StopArrival::merge(&mut live_arrivals);
-            if live_arrivals.is_empty() {
-              continue;
-            }
+        let stop_line = Self::slot(&mut lines, &line_id, destination.as_deref());
+        let has_rt = live_arrivals.first().is_some_and(|a| a.live);
 
-            let stop_line = Self::slot(&mut lines, &line_id, destination.as_deref());
-            let has_rt = live_arrivals.first().is_some_and(|a| a.live);
-
-            if has_rt {
-              live_arrivals.extend(stop_line.arrivals.iter().cloned());
-              StopArrival::merge(&mut live_arrivals);
-              stop_line.arrivals = live_arrivals;
-            } else if let (Some(first_gtfs), Some(first_live)) =
-              (stop_line.arrivals.first_mut(), live_arrivals.into_iter().next())
-            {
-              first_gtfs.bus = first_live.bus;
-            }
-          }
+        if has_rt {
+          live_arrivals.extend(stop_line.arrivals.iter().cloned());
+          StopArrival::merge(&mut live_arrivals);
+          stop_line.arrivals = live_arrivals;
+        } else if let (Some(first_gtfs), Some(first_live)) =
+          (stop_line.arrivals.first_mut(), live_arrivals.into_iter().next())
+        {
+          first_gtfs.bus = first_live.bus;
         }
       }
     }
@@ -761,22 +752,27 @@ fn match_key(raw: &str) -> String {
 }
 impl StopDetail {
   pub async fn assemble(state: &crate::Transit, scope: &Scope, stop_id: &str) -> crate::Result<Self> {
-    // gtfs departures
-    let static_lines = StopLine::get(&state.db, scope, stop_id).await?;
-    let mut line_ids: Vec<String> = static_lines.values().map(|l| l.line.clone()).collect();
-    line_ids.sort();
-    line_ids.dedup();
+    // gtfs departures, every line serving the stop
+    let (static_lines, stop) =
+      tokio::join!(StopLine::get(&state.db, scope, stop_id), Stop::load(state, scope, stop_id));
+    let (static_lines, stop) = (static_lines?, stop.ok());
+    let mut scheduled: Vec<String> = static_lines.values().map(|l| l.line.clone()).collect();
+    scheduled.sort();
+    scheduled.dedup();
+    let mut served: Vec<String> =
+      stop.iter().flat_map(|s| &s.lines).map(|l| l.line.clone()).chain(scheduled.iter().cloned()).collect();
+    served.sort();
+    served.dedup();
 
-    // provider arrivals + line buses
+    // provider arrivals for scheduled lines, buses of all
     let upcoming = async {
       match scope.arrivals() {
-        Some(arrivals) => arrivals.upcoming(stop_id, &line_ids).await.unwrap_or_default(),
+        Some(arrivals) => arrivals.upcoming(stop_id, &scheduled).await.unwrap_or_default(),
         None => Default::default(),
       }
     };
-    let (mut upcoming_lines, live_lines, stop) =
-      tokio::join!(upcoming, Line::fetch(state, scope, &line_ids), Stop::load(state, scope, stop_id));
-    let at = stop.ok().map(|s| crate::sdk::geo::Point { lat: s.lat, lng: s.lng });
+    let (mut upcoming_lines, live_lines) = tokio::join!(upcoming, Line::fetch(state, scope, &served));
+    let at = stop.map(|s| crate::sdk::geo::Point { lat: s.lat, lng: s.lng });
     if let Some(at) = &at {
       Line::observe_upcoming(state, scope, at, &mut upcoming_lines).await;
     }
