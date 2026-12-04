@@ -50,6 +50,10 @@ impl Raptor {
       .map_err(|e| crate::Error::Internal(format!("search panicked: {e}")))
   }
 
+  pub async fn ready(&self) -> bool {
+    self.cache.read().await.contains_key(&Local::now().date_naive())
+  }
+
   async fn refresh(&self, date: NaiveDate) -> crate::Result<()> {
     let _building = self.building.lock().await;
     let timetable = self.build(date).await?;

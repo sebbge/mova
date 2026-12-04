@@ -694,7 +694,6 @@ impl StopLine {
 
 use super::bus::Lines;
 use crate::scope::Scope;
-use crate::sdk::vehicles::Vehicles;
 
 impl StopLine {
   /// Same-authority buses placed here by their operator, name checked against code
@@ -702,7 +701,7 @@ impl StopLine {
     let others: Vec<Scope> = state
       .scopes()
       .filter(|s| s.region == scope.region && s.provider != scope.provider)
-      .filter(|s| matches!(s.vehicles(), Some(Vehicles::Fleet(_))))
+      .filter(|s| s.fleet().is_some())
       .collect();
     if others.is_empty() {
       return;
@@ -766,10 +765,10 @@ impl StopDetail {
 
     // provider arrivals for scheduled lines, buses of all
     let upcoming = async {
-      match scope.arrivals() {
-        Some(arrivals) => arrivals.upcoming(stop_id, &scheduled).await.unwrap_or_default(),
-        None => Default::default(),
-      }
+      let Some(arrivals) = scope.arrivals() else { return Default::default() };
+      let upcoming = arrivals.upcoming(stop_id, &scheduled).await.map_err(crate::Error::from);
+      state.health.observe(scope.provider, &upcoming);
+      upcoming.unwrap_or_default()
     };
     let (mut upcoming_lines, live_lines) = tokio::join!(upcoming, Line::fetch(state, scope, &served));
     let at = stop.map(|s| crate::sdk::geo::Point { lat: s.lat, lng: s.lng });

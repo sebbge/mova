@@ -10,15 +10,15 @@ enum SyncStatus {
   Synced(String),
 }
 
-async fn check_and_sync(state: &crate::Transit, handle: &crate::sdk::provider::Provider) -> crate::Result<SyncStatus> {
+async fn check_and_sync(
+  state: &crate::Transit,
+  handle: &crate::sdk::provider::Provider,
+  feed: &dyn crate::sdk::feed::Feed,
+) -> crate::Result<SyncStatus> {
   use gtfs_structures::Gtfs;
   use std::io::Cursor;
 
   let provider = handle.id;
-  let Some(feed) = handle.feed.as_deref() else {
-    tracing::info!(provider, "[gtfs] provider has no feed");
-    return Ok(SyncStatus::UpToDate);
-  };
 
   let new_version = feed.version().await?;
   let current_version = LocalGtfs::version(&state.tasks_db, provider).await?;
@@ -88,12 +88,14 @@ pub fn spawn_scheduler(state: crate::Transit) {
 
 /// Feeds sync independently
 async fn run_once(state: &crate::Transit) {
+  state.health.begin_sync();
   let mut synced = false;
 
   for handle in state.handles() {
+    let Some(feed) = handle.feed.as_deref() else { continue };
     let provider = handle.id.to_string();
 
-    match check_and_sync(state, &handle).await {
+    match check_and_sync(state, &handle, feed).await {
       Ok(SyncStatus::Synced(version)) => {
         state.cache.flush_region(handle.authority).await;
         state.gtfs_versions.write().await.insert(provider.clone(), version);
@@ -116,6 +118,7 @@ async fn run_once(state: &crate::Transit) {
   // every time, outlines come from migrations
   assign_terminals(state).await;
   warm_stop_lists(state).await;
+  state.health.end_sync();
 }
 
 /// Same shelter across providers (m)

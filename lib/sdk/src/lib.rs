@@ -19,6 +19,6 @@ pub mod prelude {
   pub use crate::geo::Point;
   pub use crate::provider::Provider;
   pub use crate::region::Region;
-  pub use crate::vehicles::{BusEntry, BusesByLine, Fleet, LineBuses, StopRef, Vehicles};
+  pub use crate::vehicles::{BusEntry, Fleet, StopRef};
   pub use crate::{Error, Result, format, http};
 }

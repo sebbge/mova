@@ -44,7 +44,7 @@ impl BusFreshness {
 use crate::cache::Tracked;
 use crate::sdk::arrivals::UpcomingByLine;
 use crate::sdk::geo::Point;
-use crate::sdk::vehicles::{BusEntry, StopRef, Vehicles};
+use crate::sdk::vehicles::{BusEntry, StopRef};
 
 use std::time::Duration;
 
@@ -140,7 +140,7 @@ impl Line {
 
   pub async fn fetch(state: &crate::Transit, scope: &Scope, line_ids: &[String]) -> crate::Result<Lines> {
     let tracker = state.cache.tracker();
-    if let Some(Vehicles::Fleet(_)) = scope.vehicles() {
+    if scope.fleet().is_some() {
       tracker.touch(scope.provider);
     }
 
@@ -159,24 +159,13 @@ impl Line {
       return Ok(lines);
     }
 
-    match scope.vehicles() {
-      None => {}
-      Some(Vehicles::Lines(vehicles)) => {
-        let mut by_line = vehicles.buses(&uncached).await?;
-        for line_id in &uncached {
-          let observations = by_line.remove(line_id).unwrap_or_default();
-          let line = Line::build(state, scope, line_id, observations).await;
-          lines.insert(line_id.clone(), line);
-        }
-      }
-      Some(Vehicles::Fleet(_)) => {
-        let view =
-          tracker.wait_view(scope.provider, Self::FLEET_STALE, Self::FLEET_WAIT).await.ok_or(crate::Error::Timeout)?;
-        for line_id in &uncached {
-          let buses = view.by_line.get(line_id).cloned().unwrap_or_default();
-          let line = Line::enrich(state, scope, line_id, buses).await;
-          lines.insert(line_id.clone(), line);
-        }
+    if scope.fleet().is_some() {
+      let view =
+        tracker.wait_view(scope.provider, Self::FLEET_STALE, Self::FLEET_WAIT).await.ok_or(crate::Error::Timeout)?;
+      for line_id in &uncached {
+        let buses = view.by_line.get(line_id).cloned().unwrap_or_default();
+        let line = Line::enrich(state, scope, line_id, buses).await;
+        lines.insert(line_id.clone(), line);
       }
     }
 
@@ -235,7 +224,7 @@ impl Line {
     }
 
     let mut views = tokio::task::JoinSet::new();
-    for scope in scopes.into_iter().filter(|s| matches!(s.vehicles(), Some(Vehicles::Fleet(_)))) {
+    for scope in scopes.into_iter().filter(|s| s.fleet().is_some()) {
       let state = state.clone();
       views.spawn(async move {
         let tracker = state.cache.tracker();
@@ -275,7 +264,7 @@ impl Line {
       by_line.entry(bus.seen.line.clone()).or_default().push(bus);
     }
 
-    let ghosts = Self::ghosts(tracker, provider, None, &seen_ids).await;
+    let ghosts = Self::ghosts(tracker, provider, &seen_ids).await;
     tracing::debug!(provider, live = seen_ids.len(), ghosts = ghosts.len(), "[fleet] observed");
     for ghost in ghosts {
       by_line.entry(ghost.seen.line.clone()).or_default().push(ghost);
@@ -285,30 +274,9 @@ impl Line {
     tracker.publish(provider, by_line).await;
   }
 
-  async fn build(state: &crate::Transit, scope: &Scope, line: &str, observations: Vec<BusEntry>) -> Self {
-    let tracker = state.cache.tracker();
-    let provider = scope.provider;
-
-    let mut buses = Vec::new();
-    let mut seen_ids = HashSet::new();
-    for obs in observations {
-      seen_ids.insert(obs.id.clone());
-      buses.push(tracker.observe(provider, obs).await);
-    }
-    Self::remember_companies(&state.db, scope, buses.iter()).await;
-    buses.extend(Self::ghosts(tracker, provider, Some(line), &seen_ids).await);
-
-    Self::enrich(state, scope, line, buses).await
-  }
-
-  async fn ghosts(
-    tracker: &crate::cache::BusTracker,
-    provider: &str,
-    line: Option<&str>,
-    seen_ids: &HashSet<String>,
-  ) -> Vec<Bus> {
+  async fn ghosts(tracker: &crate::cache::BusTracker, provider: &str, seen_ids: &HashSet<String>) -> Vec<Bus> {
     let mut ghosts = Vec::new();
-    for id in tracker.missing_ids(provider, line, seen_ids).await {
+    for id in tracker.missing_ids(provider, seen_ids).await {
       let Some((freshness, _)) = tracker.missing(provider, &id).await else {
         continue;
       };

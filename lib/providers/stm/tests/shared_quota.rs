@@ -1,7 +1,6 @@
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
 use mova_provider_stm::{StmApi, StmConfig, provider};
-use mova_sdk::vehicles::Vehicles;
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -25,7 +24,7 @@ fn config() -> StmConfig {
 #[ignore = "network: hits the IM"]
 async fn one_request_brings_the_whole_fleet() {
   let stm = provider(Arc::new(StmApi::new(config()).unwrap())).unwrap();
-  let Some(Vehicles::Fleet(fleet)) = stm.vehicles.clone() else { panic!("stm should declare Fleet") };
+  let Some(fleet) = stm.fleet.clone() else { panic!("stm should declare Fleet") };
 
   let buses = fleet.fleet().await.expect("fleet");
   let ids: HashSet<&str> = buses.iter().map(|b| b.id.as_str()).collect();

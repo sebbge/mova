@@ -37,6 +37,10 @@ impl Planner {
     Self { raptor }
   }
 
+  pub async fn ready(&self) -> bool {
+    self.raptor.ready().await
+  }
+
   pub async fn plan(&self, query: Query) -> Result<Vec<Itinerary>> {
     self.raptor.plan(query).await.inspect_err(|e| tracing::warn!(error = ?e, "[planner/plan] raptor failed"))
   }

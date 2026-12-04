@@ -1,5 +1,5 @@
 use crate::sdk::region::Region;
-use crate::sdk::{arrivals::Arrivals, provider::Provider, vehicles::Vehicles};
+use crate::sdk::{arrivals::Arrivals, provider::Provider, vehicles::Fleet};
 
 use std::sync::Arc;
 
@@ -20,8 +20,8 @@ impl Scope {
     format!("{provider}-{id}")
   }
 
-  pub fn vehicles(&self) -> Option<&Vehicles> {
-    self.handle.vehicles.as_ref()
+  pub fn fleet(&self) -> Option<&dyn Fleet> {
+    self.handle.fleet.as_deref()
   }
 
   pub fn arrivals(&self) -> Option<&dyn Arrivals> {

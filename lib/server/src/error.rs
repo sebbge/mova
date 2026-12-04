@@ -23,13 +23,14 @@ impl IntoResponse for Error {
         tracing::error!(error = %e, "[api] database error");
         Self::internal()
       }
-      Self::Transit(Transit::External(msg)) => {
+      Self::Transit(ref e @ Transit::External(ref msg)) => {
         tracing::error!(error = %msg, "[api] external source error");
-        (StatusCode::BAD_GATEWAY, serde_json::json!({ "error": "service unavailable" }))
+        (StatusCode::BAD_GATEWAY, serde_json::json!({ "error": "service unavailable", "reason": e.reason() }))
       }
-      Self::Transit(Transit::Timeout | Transit::RateLimited) => {
-        (StatusCode::SERVICE_UNAVAILABLE, serde_json::json!({ "error": "realtime data unavailable" }))
-      }
+      Self::Transit(e @ (Transit::Timeout | Transit::Unreachable | Transit::RateLimited)) => (
+        StatusCode::SERVICE_UNAVAILABLE,
+        serde_json::json!({ "error": "realtime data unavailable", "reason": e.reason() }),
+      ),
       Self::Transit(Transit::NotFound(msg)) => (StatusCode::NOT_FOUND, serde_json::json!({ "error": msg })),
       Self::Planner(Planner::Transit(e)) => return Self::Transit(e).into_response(),
       Self::Planner(Planner::NotReady) => {

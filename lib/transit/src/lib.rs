@@ -3,14 +3,17 @@ use mova_sdk as sdk;
 mod cache;
 pub mod entities;
 mod error;
+mod health;
 pub mod scope;
 mod tasks;
 
 use self::cache::Cache;
 pub use self::cache::Encoding;
 pub use self::error::{Error, Result};
+use self::health::Health;
+pub use self::health::{Reason, Snapshot, Stage};
 use self::scope::Scope;
-use self::sdk::{provider::Provider, vehicles::Vehicles};
+use self::sdk::provider::Provider;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -32,6 +35,7 @@ pub struct Network {
   tasks_db: Db,
   cache: Cache,
   gtfs_versions: GtfsVersions,
+  health: Health,
   rebuild_webhook: Option<String>,
   synced: tokio::sync::watch::Sender<u64>,
 }
@@ -77,7 +81,16 @@ impl Transit {
     }
 
     let (synced, _) = tokio::sync::watch::channel(0);
-    Ok(Self(Arc::new(Network { providers, db: postgres, tasks_db, cache, gtfs_versions, rebuild_webhook, synced })))
+    Ok(Self(Arc::new(Network {
+      providers,
+      db: postgres,
+      tasks_db,
+      cache,
+      gtfs_versions,
+      health: Health::default(),
+      rebuild_webhook,
+      synced,
+    })))
   }
 
   pub fn spawn_tasks(&self) {
@@ -137,21 +150,8 @@ impl Transit {
     self.cache.until_sync()
   }
 
-  pub async fn realtime(&self) -> BTreeMap<String, bool> {
-    use self::entities::bus::Line;
-
-    let mut realtime = BTreeMap::new();
-    for scope in self.scopes() {
-      let up = match scope.vehicles() {
-        Some(Vehicles::Lines(vehicles)) => vehicles.probe().await,
-        Some(Vehicles::Fleet(fleet)) => {
-          self.cache.tracker().view(scope.provider, Line::FLEET_STALE).await.is_some() || fleet.fleet().await.is_ok()
-        }
-        None => false,
-      };
-      realtime.insert(scope.provider.to_string(), up);
-    }
-    realtime
+  pub async fn health(&self) -> Snapshot {
+    self.health.snapshot(&self.providers, &*self.gtfs_versions.read().await)
   }
 
   pub async fn web_rebuild(&self) {
