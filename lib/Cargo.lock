@@ -1567,6 +1567,7 @@ dependencies = [
  "serde_with",
  "tokio",
  "tracing",
+ "zip",
 ]
 
 [[package]]

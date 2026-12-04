@@ -2,6 +2,7 @@ pub mod arrivals;
 pub mod fares;
 pub mod feed;
 pub mod format;
+pub mod gtfs;
 pub mod http;
 pub mod limiter;
 pub mod provider;

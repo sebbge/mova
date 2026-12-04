@@ -1,5 +1,6 @@
 use crate::BusmatickConfig;
 use crate::api::{Source, codesa, colonia};
+use crate::sdk::gtfs;
 use crate::sdk::prelude::*;
 
 use std::sync::Arc;
@@ -44,6 +45,8 @@ pub struct Codesa {
   base: String,
 }
 impl Codesa {
+  const AGENCY: gtfs::Agency<'static> = gtfs::Agency { id: "codesa", name: "CODESA", url: "https://www.codesa.com.uy" };
+
   pub fn new(config: &BusmatickConfig) -> Result<Self> {
     Ok(Self { http: http::client(Duration::from_secs(60))?, base: config.base.clone() })
   }
@@ -58,7 +61,7 @@ impl Feed for Codesa {
     let trips = codesa::parse_sheet(&codesa::sheet(&self.http).await?)?;
     let variants = codesa::variants(&self.http, &self.base, &trips).await;
 
-    let gtfs = tokio::task::spawn_blocking(move || codesa::synthesize(&trips, &variants))
+    let gtfs = tokio::task::spawn_blocking(move || codesa::synthesize(&trips, &variants, Self::AGENCY))
       .await
       .map_err(|e| Error::External(format!("feed synthesis panicked: {e}")))??;
     Ok(Static { gtfs, lines_by_stop: None, ends: None })
