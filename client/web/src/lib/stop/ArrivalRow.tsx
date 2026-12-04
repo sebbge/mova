@@ -21,6 +21,7 @@ export default function ArrivalRow(props: {
   split?: boolean; // company glued to the number
   href?: string;
   onClick?: () => void;
+  onHover?: () => void; // mouse only
 }) {
   const label = () => (props.split ? splitCompanyLine(props.line.line) : {line: props.line.line, company: undefined});
   const first = () => props.line.arrivals[0];
@@ -68,7 +69,11 @@ export default function ArrivalRow(props: {
     <Show
       when={props.href}
       fallback={
-        <button class={styles.row} type='button' onClick={() => props.onClick?.()}>
+        <button
+          class={styles.row}
+          type='button'
+          onClick={() => props.onClick?.()}
+          onPointerEnter={(e) => e.pointerType === 'mouse' && props.onHover?.()}>
           {content()}
         </button>
       }>

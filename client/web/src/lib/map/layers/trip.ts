@@ -1,13 +1,25 @@
 import type {FeatureCollection} from 'geojson';
 import {LngLatBounds, type ExpressionSpecification, type GeoJSONSource, type Map as MapLibreMap} from 'maplibre-gl';
 import {outline, serviceColor, tripColor} from '~/lib/map/paint';
+import {sheetPadding} from '~/lib/map/viewport';
+import {Fader} from './fade';
 
 const SOURCE = 'trip';
 const EMPTY: FeatureCollection = {type: 'FeatureCollection', features: []};
 const ENDPOINTS: ExpressionSpecification = ['in', ['get', 'kind'], ['literal', ['origin', 'destination']]];
 const FIT_MAX_ZOOM = 16;
 const FIT_MS = 500;
-const WIDE = 768; // px
+
+const fader = new Fader([
+  ['trip-walk', 'line-opacity'],
+  ['trip-bus', 'line-opacity'],
+  ['trip-stops', 'circle-opacity'],
+  ['trip-stops', 'circle-stroke-opacity'],
+  ['trip-points', 'circle-opacity'],
+  ['trip-points', 'circle-stroke-opacity'],
+  ['trip-labels', 'text-opacity'],
+]);
+let drawn = false;
 
 export const tripLayer = {
   add(map: MapLibreMap) {
@@ -76,7 +88,15 @@ export const tripLayer = {
   },
 
   set(map: MapLibreMap, trip: FeatureCollection | null) {
-    (map.getSource(SOURCE) as GeoJSONSource | undefined)?.setData(trip ?? EMPTY);
+    const source = map.getSource(SOURCE) as GeoJSONSource | undefined;
+    const had = drawn;
+    drawn = trip !== null;
+    if (!trip) {
+      if (had) fader.out(map, () => source?.setData(EMPTY));
+      return;
+    }
+    source?.setData(trip);
+    if (!had) fader.in(map, [SOURCE]);
   },
 
   // clear of the sheet
@@ -88,11 +108,6 @@ export const tripLayer = {
       if (g.type === 'LineString') for (const c of g.coordinates) bounds.extend(c as [number, number]);
     }
     if (bounds.isEmpty()) return;
-    const {width, height} = map.getCanvas().getBoundingClientRect();
-    const padding =
-      width >= WIDE
-        ? {top: 56, right: 56, bottom: 56, left: 420}
-        : {top: 48, right: 32, bottom: Math.round(height * 0.55) + 24, left: 32};
-    map.fitBounds(bounds, {padding, duration: FIT_MS, maxZoom: FIT_MAX_ZOOM});
+    map.fitBounds(bounds, {padding: sheetPadding(map), duration: FIT_MS, maxZoom: FIT_MAX_ZOOM});
   },
 };

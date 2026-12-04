@@ -27,7 +27,7 @@ const PROVIDERS: Record<string, ProviderInfo> = {
   stm: {service: 'urban', letter: 'U', label: 'Urbanos', only: 'Solo urbano'},
   dnt: {service: 'suburban', letter: 'S', label: 'Suburbanos', only: 'Solo suburbano'},
   inter: {service: 'inter', letter: 'I', label: 'Interdepartamentales', only: 'Solo interdepartamental'},
-  codesa: {service: 'neutral', letter: 'P', label: 'Paradas'}, // Maldonado has no urban/suburban split
+  codesa: {service: 'neutral', letter: 'P', label: 'Paradas'}, // maldonado has no urban/suburban split
   solantigua: {
     service: 'urban',
     letter: 'U',

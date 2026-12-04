@@ -1,4 +1,4 @@
-import {createEffect, Match, Show, Switch} from 'solid-js';
+import {createEffect, createSignal, Match, onCleanup, Show, Switch, untrack} from 'solid-js';
 import BusSheet from '~/lib/bus/BusSheet';
 import {mapCameraFor} from '~/lib/domain/regions';
 import LineSheet from '~/lib/line/LineSheet';
@@ -18,9 +18,22 @@ export default function Explore() {
   const selection = new MapSelection(url);
   const trip = selection.planner;
 
+  const BOOT_MAX_MS = 5000;
+  const [booting, setBooting] = createSignal(true);
+  const boot = untrack(() => ({
+    line: selection.lineId !== null,
+    locate: !selection.stopId && !selection.lineId && !selection.busId && !trip.active,
+  }));
+  const timer = setTimeout(() => setBooting(false), BOOT_MAX_MS);
+  onCleanup(() => clearTimeout(timer));
+
   createEffect(() => {
-    const what = selection.lineId ? `Línea ${selection.lineId} en el mapa` : trip.active ? 'Cómo llegar' : 'Mapa';
-    document.title = `${what} | Bondi`;
+    const what = selection.lineId
+      ? `Línea ${selection.lineId} en el mapa`
+      : trip.active
+        ? 'Cómo llegar - Bondi'
+        : 'Bondi';
+    document.title = `${what}`;
   });
 
   return (
@@ -38,18 +51,28 @@ export default function Explore() {
           selectedStop={selection.stops.stop}
           selectedBusId={selection.busId}
           followBusId={selection.followBusId}
+          onUnfollow={() => selection.unfollow()}
           onSelectStop={(id, name) => selection.selectMapStop(id, name)}
+          onPressStop={(id) => selection.stops.prefetch(id)}
           onSelectBus={(bus) => selection.tapBus(bus)}
+          onHoverBus={(bus) => selection.warmBus(bus)}
           onBackground={() => selection.deselectBus()}
           onView={(center, km2) => selection.onView(center, km2)}
           trip={trip.drawing}
           tripFitKey={trip.fitKey}
+          boot={boot}
+          onReady={() => setBooting(false)}
           picking={trip.picking !== null}
           onPick={(p) => {
             const field = trip.picking;
             if (field) trip.setPoint(field, {kind: 'point', lat: p.lat, lng: p.lng});
           }}
         />
+
+        <div class={styles.boot} classList={{[styles.booted]: !booting()}} role='status' aria-hidden={!booting()}>
+          <span class={styles.spinner} />
+          <span class='sr-only'>Cargando el mapa</span>
+        </div>
 
         <Show when={trip.searching}>
           <TripSearch
@@ -102,7 +125,8 @@ export default function Explore() {
               {(line) => (
                 <LineSheet
                   line={line()}
-                  variants={selection.line.variants}
+                  courses={selection.line.courses}
+                  course={selection.line.course}
                   shape={selection.line.shape}
                   routeId={selection.routeId}
                   direction={selection.line.shape?.direction_id ?? 0}
@@ -114,7 +138,7 @@ export default function Explore() {
                   buses={selection.line.buses}
                   arrivals={selection.stops.arrivals}
                   arrivalsLoading={selection.stops.loading}
-                  onSelect={(routeId, direction) => selection.selectVariant(routeId, direction)}
+                  onSelectSide={(side) => selection.selectSide(side)}
                   onSelectStop={(id) => selection.pickLineStop(id)}
                   onOpenStop={(id, name) => selection.openStopFromLine(id, name)}
                   onSchedule={() => selection.openSchedule()}
@@ -131,7 +155,9 @@ export default function Explore() {
                   loading={selection.stops.loading}
                   failed={selection.stops.failed}
                   waitingLive={selection.stops.waitingLive}
+                  refreshing={selection.stops.refreshing}
                   onSelectLine={(line, destination, company) => selection.openArrival(line, destination, company)}
+                  onHoverLine={(line, destination) => selection.warmArrival(line, destination)}
                   onSelectService={(ref) => selection.switchService(ref)}
                 />
               )}

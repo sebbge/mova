@@ -1,6 +1,7 @@
-import {createEffect, createSignal, onCleanup, untrack, type Accessor, type Setter} from 'solid-js';
-import type {Bus, BusLeg, DayType, RouteStop} from '~/lib/api/types';
+import {createEffect, createMemo, createSignal, onCleanup, untrack, type Accessor, type Setter} from 'solid-js';
+import type {Bus, BusLeg, CourseSide, DayType, RouteStop} from '~/lib/api/types';
 import {follows} from '~/lib/domain/buses';
+import {mainSide, sideTo} from '~/lib/domain/courses';
 import {hasLines, providerOf} from '~/lib/domain/providers';
 import {LineFeed} from '~/lib/line/LineFeed';
 import {StopFeed} from '~/lib/stop/StopFeed';
@@ -46,6 +47,8 @@ interface SheetStep {
 
 // self-corrections use replace, or back loops
 export class MapSelection {
+  static readonly WARM_MAX = 10;
+
   readonly stops = new StopFeed();
   readonly line = new LineFeed();
   readonly fleet: Fleet;
@@ -102,6 +105,14 @@ export class MapSelection {
     });
 
     createEffect(() => this.stops.follow(this.stopId));
+    createEffect(() => {
+      const near = this.stops.arrivals
+        .flatMap((l) => l.arrivals)
+        .filter((a) => a.live && a.eta != null && a.bus)
+        .sort((a, b) => (a.eta ?? 0) - (b.eta ?? 0));
+      const refs = [...new Set(near.map((a) => a.bus && this.#busShapeRef(a.bus)).filter((r) => r != null))];
+      untrack(() => this.line.warm(refs.slice(0, MapSelection.WARM_MAX)));
+    });
     onCleanup(() => this.stops.close());
     createEffect(() => onCleanup(this.line.followVariants(this.lineId) ?? (() => {})));
     createEffect(() => onCleanup(this.line.followBuses(this.#lineProvider(), this.lineId) ?? (() => {})));
@@ -131,24 +142,35 @@ export class MapSelection {
       this.url.select({[P.variant]: shape.route_id, [P.direction]: String(shape.direction_id)}, true);
     });
 
-    // stop's provider variant, else first
+    const lineProvider = createMemo(() => this.#lineProvider());
     createEffect(() => {
-      const variants = this.line.variants;
-      if (!this.lineId || this.routeId || this.shapeRef || variants.length === 0) return;
-      const stopProvider = this.stopId ? providerOf(this.stopId) : null;
-      const same = variants.find((v) => providerOf(v.route_id) === stopProvider);
-      this.url.select({[P.variant]: (same ?? variants[0]).route_id}, true);
+      const [provider, line] = [lineProvider(), this.lineId];
+      const stop = untrack(() => this.stopId);
+      onCleanup(this.line.followCourses(provider, line, stop) ?? (() => {}));
     });
 
     createEffect(() => {
-      const shape = this.line.shape;
-      const hint = this.#directionHint()?.toUpperCase();
-      if (!hint || !shape || !this.routeId) return;
+      const hint = this.#directionHint();
+      const courses = this.line.courses;
+      if (!hint || !courses) return;
       this.#setDirectionHint(null);
-      const match = shape.available_directions.find((d) => d.headsign?.toUpperCase() === hint);
-      if (match && match.direction_id !== shape.direction_id) {
-        this.url.select({[P.direction]: String(match.direction_id)}, true);
+      const side = sideTo(courses, hint, this.routeId);
+      if (side) this.selectSide(side, true);
+    });
+
+    // through the stop, else the busiest, fb stop's provider route
+    createEffect(() => {
+      const courses = this.line.courses;
+      if (!this.lineId || this.routeId || this.shapeRef || this.#directionHint() !== null || !courses) return;
+      const side = mainSide(courses);
+      if (side) {
+        this.selectSide(side, true);
+        return;
       }
+      const variants = this.line.variants;
+      const stopProvider = this.stopId ? providerOf(this.stopId) : null;
+      const same = variants.find((v) => providerOf(v.route_id) === stopProvider) ?? variants[0];
+      if (same) this.url.select({[P.variant]: same.route_id}, true);
     });
   }
 
@@ -213,10 +235,11 @@ export class MapSelection {
     return this.#lineCompany() ?? this.line.buses[0]?.company;
   }
 
-  // avoids flashing the other direction
   get settlingLine(): boolean {
     const shape = this.line.shape;
     if (!shape || this.#directionHint() !== null) return true;
+    const ref = this.shapeRef;
+    if (ref && shape.shape_id && `${providerOf(shape.route_id)}-${shape.shape_id}` !== ref) return true;
     const requested = this.requestedDirection;
     if (requested === undefined) return false;
     const exists = shape.available_directions.some((d) => d.direction_id === requested);
@@ -337,6 +360,10 @@ export class MapSelection {
     this.#setPinnedBus((pinned) => (pinned === bus.id ? null : bus.id));
   }
 
+  unfollow() {
+    this.#setPinnedBus(null);
+  }
+
   // brings its line
   openBus(bus: Bus) {
     // fb line's provider, or the bus list empties
@@ -387,6 +414,18 @@ export class MapSelection {
     this.url.select({...LINE_CLEARED, [P.line]: line, [P.bus]: null});
   }
 
+  warmBus(bus: Bus) {
+    const ref = this.#busShapeRef(bus);
+    if (ref) this.line.warm([ref]);
+  }
+
+  warmArrival(line: string, destination?: string) {
+    const bus = this.stops.arrivals
+      .find((l) => l.line === line && (l.destination ?? undefined) === destination)
+      ?.arrivals.find((a) => a.live && a.bus)?.bus;
+    if (bus) this.warmBus(bus);
+  }
+
   // live -> bus, scheduled -> line
   openArrival(line: string, destination?: string, company?: string) {
     const arrival = this.stops.arrivals
@@ -397,12 +436,9 @@ export class MapSelection {
     else this.openLine(line, destination, company);
   }
 
-  selectVariant(routeId: string, direction?: number) {
-    this.url.select({
-      [P.variant]: routeId,
-      [P.direction]: direction === undefined ? null : String(direction),
-      [P.shape]: null,
-    });
+  selectSide(side: CourseSide, replace = false) {
+    const shape = side.shape_id ? `${providerOf(side.route_id)}-${side.shape_id}` : null;
+    this.url.select({[P.variant]: side.route_id, [P.direction]: String(side.direction_id), [P.shape]: shape}, replace);
   }
 
   openLeg(leg: BusLeg) {
@@ -481,10 +517,20 @@ export class MapSelection {
     this.url.restore(step.search);
   }
 
-  // fb while s arrives before v
+  #busShapeRef(bus: Bus): string | null {
+    const provider = this.fleet.providerOf(bus.id) ?? (this.stopId ? providerOf(this.stopId) : undefined);
+    return provider && hasLines(provider) && bus.shape_id ? `${provider}-${bus.shape_id}` : null;
+  }
+
   #lineProvider(): string | null {
     const ref = this.routeId ?? this.shapeRef;
-    return ref ? providerOf(ref) : null;
+    if (ref) return providerOf(ref);
+    const bus = this.busId ? this.fleet.providerOf(this.busId) : undefined;
+    if (bus) return bus;
+    const variants = this.line.variants;
+    const stopProvider = this.stopId ? providerOf(this.stopId) : null;
+    const route = variants.find((v) => providerOf(v.route_id) === stopProvider) ?? variants[0];
+    return route ? providerOf(route.route_id) : null;
   }
 
   #backToBus() {

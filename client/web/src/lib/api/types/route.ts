@@ -36,6 +36,23 @@ export interface RouteShape {
   available_directions: DirectionInfo[];
 }
 
+export interface CourseSide {
+  route_id: string;
+  direction_id: number;
+  shape_id: string | null; // most frequent of shapes
+  shapes: string[];
+  origin: string | null;
+  destination: string | null;
+  trips: number;
+  serves: boolean;
+}
+
+// most trips first
+export interface LineCourse {
+  outbound?: CourseSide;
+  inbound?: CourseSide;
+}
+
 export interface RouteTimes {
   times: (number | null)[];
 }

@@ -1,5 +1,6 @@
 .pin {
   --pin-fill: var(--pin);
+  --bus-outline-width: 1.5px;
   position: relative;
   display: grid;
   place-items: center;
@@ -10,6 +11,7 @@
   background: none;
   cursor: pointer;
   transition: opacity 0.2s ease;
+  animation: pin-in 0.18s var(--ease-out);
 
   @media (hover: hover) {
     &:hover .badge {
@@ -29,6 +31,25 @@
 
 .dimmed {
   opacity: 0.45;
+}
+
+.leaving {
+  animation: pin-out 0.12s ease-in forwards;
+  pointer-events: none;
+}
+
+@keyframes pin-in {
+  from {
+    opacity: 0;
+    scale: 0.6;
+  }
+}
+
+@keyframes pin-out {
+  to {
+    opacity: 0;
+    scale: 0.6;
+  }
 }
 
 /* --bus-scale set from the zoom */
@@ -52,7 +73,7 @@
   .badge {
     background: var(--map-outline);
     color: var(--pin-fill);
-    border-color: var(--pin-fill);
+    --badge-outline: var(--pin-fill);
   }
 
   .dir svg {
@@ -62,10 +83,13 @@
 }
 
 .badge {
+  --badge-outline: var(--pin-outline);
+  --badge-radius: 6px;
+  position: relative;
   display: grid;
   place-items: center;
   min-width: 28px;
-  height: 28px;
+  height: 24px;
   padding: 0 4px;
   overflow: hidden;
   background: var(--pin-fill);
@@ -75,10 +99,24 @@
   font-variant-numeric: tabular-nums;
   line-height: 1;
   white-space: nowrap;
-  border-radius: 12px;
-  border: 2px solid var(--pin-outline);
+  border-radius: var(--badge-radius);
   box-shadow: var(--shadow-pin);
   transition: scale 0.2s var(--ease-out);
+
+  /* drawn 4x and scaled down, keeps 1.5px borders */
+  &::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 400%;
+    height: 400%;
+    border: calc(4 * var(--bus-outline-width)) solid var(--badge-outline);
+    border-radius: calc(4 * var(--badge-radius));
+    scale: 0.25;
+    transform-origin: 0 0;
+    pointer-events: none;
+  }
 
   /* long number widens the pin */
   &.long {
@@ -90,7 +128,7 @@
 .compact {
   width: 28px;
   padding: 5px;
-  border-radius: 50%;
+  --badge-radius: 50%;
 
   svg {
     display: block;
@@ -117,7 +155,7 @@
     transition: top 0.6s ease-out;
     fill: var(--pin-fill);
     stroke: var(--pin-outline);
-    stroke-width: 1.2;
+    stroke-width: var(--bus-outline-width);
     stroke-linejoin: round;
     filter: drop-shadow(var(--shadow-pin));
   }
@@ -147,18 +185,14 @@
   &.dimmed {
     opacity: 0.36;
   }
-
-  .badge {
-    border-radius: 25%;
-  }
 }
 
 /* dashed approximate, dotted imprecise */
-.low_precision .badge {
+.low_precision .badge::after {
   border-style: dashed;
 }
 
-.imprecise .badge {
+.imprecise .badge::after {
   border-style: dotted;
 }
 
@@ -172,8 +206,8 @@
   pointer-events: none;
 }
 
-/* hovered marker to the front */
-:global(.maplibregl-marker:has(> .pin:hover)) {
+/* hovered or tipped marker to the front, a tweened pin drops :hover */
+:global(.maplibregl-marker):has(> .pin:hover, > .tip) {
   z-index: 3 !important;
 }
 

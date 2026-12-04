@@ -30,6 +30,11 @@ export default function Arrivals(props: {stopId: string; split?: boolean}) {
                   Cargando datos en tiempo real…
                 </p>
               </Match>
+              <Match when={source.refreshing}>
+                <p class={`${styles.note} ${styles.waiting}`} role='status'>
+                  Actualizando…
+                </p>
+              </Match>
               <Match when={source.liveFailed}>
                 <p class={styles.note}>No se pudo actualizar el tiempo real. Lo que ves puede no estar al día.</p>
               </Match>
@@ -52,7 +57,7 @@ export default function Arrivals(props: {stopId: string; split?: boolean}) {
           <ArrivalsSkeleton rows={6} />
         </Match>
         <Match when={source.lines.length === 0 && source.liveFailed}>
-          <p class={styles.note}>No pudimos traer las llegadas. Volvemos a intentar cada 30 segundos.</p>
+          <p class={styles.note}>Servicio no disponible. Revisa tu conexión a internet o inténtalo más tarde.</p>
         </Match>
         <Match when={source.lines.length === 0}>
           <p class={styles.note}>No hay llegadas previstas ahora.</p>

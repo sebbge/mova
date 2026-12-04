@@ -55,7 +55,7 @@ export function companyPinVar(company: string | undefined): string {
 
 export function companyOutlineVar(company: string | undefined): string {
   const slug = companySlug(company);
-  return slug ? `var(--company-${slug}-outline)` : 'var(--text-hint)';
+  return slug ? `var(--company-${slug}-outline)` : 'var(--company-unknown-outline)';
 }
 
 // lower in dark, the map uses companyPinVar

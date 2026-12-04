@@ -138,8 +138,7 @@ export class TripPlanner {
 
   get fitKey(): string | null {
     if (!this.active || !(this.feed.a || this.feed.b)) return null;
-    const drawn = this.#drawn();
-    return `${this.aRaw}|${this.bRaw}|${this.option ?? 'list'}|${drawn?.departure ?? ''}|${drawn ? this.#paths().size : ''}`;
+    return `${this.aRaw}|${this.bRaw}|${this.option ?? 'list'}|${this.#drawn()?.departure ?? ''}`;
   }
 
   setCenter(center: {lat: number; lng: number}) {

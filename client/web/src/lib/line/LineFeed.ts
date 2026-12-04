@@ -1,6 +1,8 @@
 import {createSignal, type Accessor, type Setter} from 'solid-js';
 import {api} from '~/lib/api/client';
-import type {Bus, BusRoute, DayType, RouteSchedule, RouteShape} from '~/lib/api/types';
+import type {Bus, BusRoute, DayType, LineCourse, RouteSchedule, RouteShape} from '~/lib/api/types';
+import {courseSides, holds} from '~/lib/domain/courses';
+import {providerOf} from '~/lib/domain/providers';
 import {rawId} from '~/lib/format';
 
 type Stop = (() => void) | undefined;
@@ -10,9 +12,12 @@ export class LineFeed {
   static readonly BUSES_MS = 10_000; // server caches positions 10 s
   static readonly TIMES_MS = 30_000;
   static readonly SCHEDULE_MS = 60_000; // refetched to move the next departure
+  static readonly WARM_DELAY_MS = 200;
 
   readonly #variants: Accessor<BusRoute[]>;
   readonly #setVariants: Setter<BusRoute[]>;
+  readonly #courses: Accessor<LineCourse[] | null>; // null while loading
+  readonly #setCourses: Setter<LineCourse[] | null>;
   readonly #shape: Accessor<RouteShape | null>;
   readonly #setShape: Setter<RouteShape | null>;
   readonly #buses: Accessor<Bus[]>;
@@ -29,6 +34,7 @@ export class LineFeed {
     [this.#schedule, this.#setSchedule] = createSignal<RouteSchedule | null>(null);
     [this.#scheduleFailed, this.#setScheduleFailed] = createSignal(false);
     [this.#variants, this.#setVariants] = createSignal<BusRoute[]>([]);
+    [this.#courses, this.#setCourses] = createSignal<LineCourse[] | null>(null);
     [this.#shape, this.#setShape] = createSignal<RouteShape | null>(null);
     [this.#buses, this.#setBuses] = createSignal<Bus[]>([]);
   }
@@ -57,18 +63,31 @@ export class LineFeed {
     return this.#scheduleFailed();
   }
 
-  // route_long_name order is unreliable
+  get courses(): LineCourse[] | null {
+    return this.#courses();
+  }
+
+  get course(): LineCourse | null {
+    const shape = this.#shape();
+    return (shape && this.#courses()?.find((c) => courseSides(c).some((s) => holds(s, shape)))) ?? null;
+  }
+
   get origin(): string | null {
     const shape = this.#shape();
-    if (!shape) return null;
+    const course = this.course;
+    return (shape && course && courseSides(course).find((s) => holds(s, shape))?.origin) ?? null;
+  }
 
-    const headsign = shape.headsign?.toLowerCase();
-    if (headsign) {
-      const bus = this.#buses().find((b) => b.destination?.toLowerCase().startsWith(headsign));
-      if (bus?.origin) return bus.origin;
-    }
-
-    return shape.available_directions.find((d) => d.direction_id !== shape.direction_id)?.headsign ?? null;
+  followCourses(provider: string | null, line: string | null, stopRef: string | null): Stop {
+    this.#setCourses(null);
+    if (!provider || !line) return;
+    const controller = new AbortController();
+    const stop = stopRef && providerOf(stopRef) === provider ? rawId(stopRef) : null;
+    api
+      .lineCourses(provider, line, stop, {signal: controller.signal})
+      .then((courses) => this.#setCourses(courses))
+      .catch(() => !controller.signal.aborted && this.#setCourses([]));
+    return () => controller.abort();
   }
 
   followVariants(line: string | null): Stop {
@@ -103,6 +122,14 @@ export class LineFeed {
       clearInterval(timer);
       controller.abort();
     };
+  }
+
+  warm(shapeRefs: string[]) {
+    const fetch = () => {
+      for (const ref of shapeRefs) void api.shape(ref).catch(() => {});
+    };
+    if ('requestIdleCallback' in window) requestIdleCallback(fetch);
+    else setTimeout(fetch, LineFeed.WARM_DELAY_MS);
   }
 
   followVariant(shapeRef: string, onMissing: () => void): Stop {

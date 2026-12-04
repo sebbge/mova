@@ -1,4 +1,4 @@
-// must match the server entities (lib/server/src/domain/entities)
+// must match the server entities (lib/transit/src/entities)
 export type * from './bus';
 export type * from './place';
 export type * from './route';

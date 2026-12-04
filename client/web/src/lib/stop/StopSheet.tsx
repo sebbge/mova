@@ -20,7 +20,9 @@ export default function StopSheet(props: {
   loading: boolean;
   failed?: boolean;
   waitingLive?: boolean;
+  refreshing?: boolean;
   onSelectLine?: (line: string, destination?: string, company?: string) => void;
+  onHoverLine?: (line: string, destination?: string) => void;
   onSelectService?: (ref: string) => void; // same shelter, already loaded
 }) {
   const ref = () => props.stop?.stop_id ?? props.stopRef;
@@ -77,6 +79,11 @@ export default function StopSheet(props: {
                     Cargando datos en tiempo real…
                   </p>
                 </Match>
+                <Match when={props.refreshing}>
+                  <p class={`${styles.stale} ${styles.waiting}`} role='status'>
+                    Actualizando…
+                  </p>
+                </Match>
                 <Match when={props.failed}>
                   <p class={styles.stale}>No se pudo actualizar el tiempo real. Lo que ves puede no estar al día.</p>
                 </Match>
@@ -89,6 +96,7 @@ export default function StopSheet(props: {
                         line={line}
                         split={service() === 'inter'}
                         onClick={() => props.onSelectLine?.(line.line, line.destination ?? undefined, line.company)}
+                        onHover={() => props.onHoverLine?.(line.line, line.destination ?? undefined)}
                       />
                     </li>
                   )}
@@ -105,7 +113,7 @@ export default function StopSheet(props: {
           <Match when={props.arrivals.length === 0}>
             <p class={styles.note}>
               {props.failed
-                ? 'No pudimos traer las llegadas. Volvemos a intentar cada 30 segundos.'
+                ? 'Servicio no disponible. Revisa tu conexión a internet o inténtalo más tarde.'
                 : 'No hay llegadas previstas ahora.'}
             </p>
           </Match>

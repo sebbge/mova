@@ -89,12 +89,22 @@ export class StopFeed {
     return this.#current()?.waitingLive ?? false;
   }
 
+  get refreshing(): boolean {
+    return this.#current()?.refreshing ?? false;
+  }
+
   get failed(): boolean {
     return this.#current()?.liveFailed ?? false;
   }
 
   get refs(): string[] {
     return Object.keys(this.#sources());
+  }
+
+  prefetch(ref: string) {
+    if (ref in untrack(this.#sources)) return;
+    void api.stop(ref).catch(() => {});
+    void api.stopSchedule(ref).catch(() => {});
   }
 
   // tracks ref only, or the effect loops

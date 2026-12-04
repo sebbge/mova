@@ -1,7 +1,6 @@
 import {companyVar} from '~/lib/ui/palette';
 import styles from './LineBadge.module.css';
 
-// flat, pills too noisy in long lists
 export default function LineBadge(props: {
   line: string;
   company?: string;

@@ -7,7 +7,7 @@ import type {Region} from '~/lib/domain/regions';
 export class RegionStops {
   readonly #stops: Accessor<StopItem[]>;
   readonly #setStops: Setter<StopItem[]>;
-  readonly #loaded = new Set<string>();
+  readonly #loading = new Map<string, Promise<void>>();
 
   constructor() {
     [this.#stops, this.#setStops] = createSignal<StopItem[]>([]);
@@ -22,20 +22,20 @@ export class RegionStops {
   }
 
   async load(regions: Region[]) {
-    const pending = regions.filter((r) => !this.#loaded.has(r.id));
-    if (pending.length === 0) return;
-    for (const r of pending) this.#loaded.add(r.id);
+    await Promise.all(regions.map((r) => this.#loading.get(r.id) ?? this.#fetch(r)));
+  }
 
-    const lists = await Promise.all(
-      pending.map((r) =>
-        api.stops(r.id).catch((e) => {
-          this.#loaded.delete(r.id);
-          console.error('[mova/map] could not load stops for', r.id, e);
-          return [] as StopItem[];
-        })
-      )
-    );
-
-    this.#setStops((all) => [...all, ...lists.flat()]);
+  #fetch(region: Region): Promise<void> {
+    const loading = api
+      .stops(region.id)
+      .then((list) => {
+        this.#setStops((all) => [...all, ...list]);
+      })
+      .catch((e) => {
+        this.#loading.delete(region.id);
+        console.error('[mova/map] could not load stops for', region.id, e);
+      });
+    this.#loading.set(region.id, loading);
+    return loading;
   }
 }

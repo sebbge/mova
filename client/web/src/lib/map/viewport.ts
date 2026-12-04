@@ -1,4 +1,10 @@
-import {MercatorCoordinate, type LngLatBounds, type LngLatBoundsLike, type Map as MapLibreMap} from 'maplibre-gl';
+import {
+  MercatorCoordinate,
+  type LngLatBounds,
+  type LngLatBoundsLike,
+  type Map as MapLibreMap,
+  type PaddingOptions,
+} from 'maplibre-gl';
 
 export const STOPS_MAX_KM2 = 400;
 
@@ -32,10 +38,24 @@ export function sheetOffset(map: MapLibreMap): [number, number] {
   return width >= WIDE ? [0, 0] : [0, -height * 0.22];
 }
 
+export interface ScreenRect {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
 // top half on phone, right of panel on desktop
-export function uncovered(map: MapLibreMap): {left: number; top: number; right: number; bottom: number} {
+export function uncovered(map: MapLibreMap): ScreenRect {
   const {clientWidth: w, clientHeight: h} = map.getContainer();
   return w >= WIDE ? {left: PANEL, top: 0, right: w, bottom: h} : {left: 0, top: 0, right: w, bottom: h * 0.52};
+}
+
+export function sheetPadding(map: MapLibreMap): PaddingOptions {
+  const {width, height} = map.getCanvas().getBoundingClientRect();
+  return width >= WIDE
+    ? {top: 56, right: 56, bottom: 56, left: 420}
+    : {top: 48, right: 32, bottom: Math.round(height * 0.55) + 24, left: 32};
 }
 
 // never zooms out

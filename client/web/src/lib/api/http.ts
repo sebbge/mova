@@ -21,8 +21,21 @@ function apiUrl(): string {
   return PUBLIC_API_URL;
 }
 
+const RETRIES = typeof window === 'undefined' ? 3 : 0; // prerender only
+
+async function get(url: string, signal?: AbortSignal): Promise<Response> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fetch(url, {signal});
+    } catch (e) {
+      if (attempt >= RETRIES || signal?.aborted) throw e;
+      await new Promise((resolve) => setTimeout(resolve, 500 * 2 ** attempt));
+    }
+  }
+}
+
 async function send(path: string, opts: Options = {}): Promise<Response> {
-  const res = await fetch(`${apiUrl()}${path}`, {signal: opts.signal});
+  const res = await get(`${apiUrl()}${path}`, opts.signal);
 
   if (!res.ok) {
     const body = await res.json().catch(() => null);
@@ -38,13 +51,22 @@ export async function request<T>(path: string, opts: Options = {}): Promise<T> {
 
 const memo = new Map<string, {until: number; value: Promise<unknown>}>();
 
-// gtfs data holds until the next sync, and max-age says how long
 export function gtfs<T>(path: string, opts: Options = {}): Promise<T> {
-  if (opts.signal) return request<T>(path, opts);
-
   const hit = memo.get(path);
-  if (hit && hit.until > Date.now()) return hit.value as Promise<T>;
+  const value = (hit && hit.until > Date.now() ? hit.value : remember(path)) as Promise<T>;
+  return opts.signal ? abortable(value, opts.signal) : value;
+}
 
+function abortable<T>(value: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) return Promise.reject(signal.reason);
+  return new Promise((resolve, reject) => {
+    const abort = () => reject(signal.reason);
+    signal.addEventListener('abort', abort, {once: true});
+    value.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort));
+  });
+}
+
+function remember(path: string): Promise<unknown> {
   const entry = {until: Infinity, value: Promise.resolve() as Promise<unknown>};
   entry.value = send(path).then((res) => {
     const age = Number(/max-age=(\d+)/.exec(res.headers.get('cache-control') ?? '')?.[1] ?? 0);
@@ -53,5 +75,5 @@ export function gtfs<T>(path: string, opts: Options = {}): Promise<T> {
   });
   entry.value.catch(() => memo.delete(path));
   memo.set(path, entry);
-  return entry.value as Promise<T>;
+  return entry.value;
 }

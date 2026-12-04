@@ -18,7 +18,7 @@ export interface Department {
   coverage: Coverage;
   lines: number; // anchored here only
   stops: number;
-  liveOnly: boolean; // Paysandú, Rivera
+  liveOnly: boolean;
 }
 
 export interface CoverageSummary {

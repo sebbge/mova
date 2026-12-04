@@ -3,6 +3,7 @@ import type {
   BusRoute,
   Category,
   Itinerary,
+  LineCourse,
   Payment,
   PlaceHit,
   DayType,
@@ -61,6 +62,9 @@ export const api = {
     gtfs<RouteShape>(`/route/shape/${refPath(routeRef)}${query({direction_id: directionId})}`, o),
 
   shape: (shapeRef: string, o?: Options) => gtfs<RouteShape>(`/shape/${refPath(shapeRef)}`, o),
+
+  lineCourses: (provider: string, line: string, stop: string | null, o?: Options) =>
+    gtfs<LineCourse[]>(`/line/courses/${provider}/${encodeURIComponent(line)}${query({stop: stop ?? undefined})}`, o),
 
   // without 'day' the server marks the next departure
   routeSchedule: (routeRef: string, at: {direction: number; stop: string; day: DayType | null}, o?: Options) =>

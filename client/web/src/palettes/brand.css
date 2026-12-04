@@ -1,5 +1,5 @@
 :root {
-  --brand: oklch(62.941% 0.11278 162.956);
+  --brand: oklch(62.02% 0.1136 220.89);
 
   --brand-dark: hsl(from var(--brand) h calc(s * 0.45) 11%);
   --brand-light: hsl(from var(--brand) h s 31%);
