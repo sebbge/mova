@@ -1,5 +1,5 @@
 use crate::BusmatickConfig;
-use crate::api::{codesa, colonia};
+use crate::api::{Source, codesa, colonia};
 use crate::sdk::prelude::*;
 
 use std::sync::Arc;
@@ -10,24 +10,25 @@ use tokio::sync::RwLock;
 pub struct Busmatick {
   http: reqwest::Client,
   base: String,
+  source: Source,
   company: &'static str,
   tag: String,
 }
 impl Busmatick {
-  pub fn new(id: &str, company: &'static str, config: &BusmatickConfig) -> Result<Self> {
-    Ok(Self::with(http::client(Duration::from_secs(15))?, id, company, config))
+  pub fn new(id: &str, company: &'static str, source: Source, config: &BusmatickConfig) -> Result<Self> {
+    Ok(Self::with(http::client(Duration::from_secs(15))?, id, company, source, config))
   }
 
   pub fn legacy_tls(id: &str, company: &'static str, config: &BusmatickConfig) -> Result<Self> {
-    Ok(Self::with(http::legacy_tls_client(Duration::from_secs(15))?, id, company, config))
+    Ok(Self::with(http::legacy_tls_client(Duration::from_secs(15))?, id, company, Source::Xml, config))
   }
 
-  fn with(http: reqwest::Client, id: &str, company: &'static str, config: &BusmatickConfig) -> Self {
-    Self { http, base: config.base.clone(), company, tag: format!("[{id}/avl]") }
+  fn with(http: reqwest::Client, id: &str, company: &'static str, source: Source, config: &BusmatickConfig) -> Self {
+    Self { http, base: config.base.clone(), source, company, tag: format!("[{id}/avl]") }
   }
 
   async fn markers(&self) -> Result<Vec<crate::api::Marker>> {
-    crate::api::markers(&self.http, &self.base, self.company, &self.tag).await
+    self.source.markers(&self.http, &self.base, self.company, &self.tag).await
   }
 }
 #[async_trait::async_trait]
@@ -73,7 +74,7 @@ pub struct Solantigua {
 }
 impl Solantigua {
   pub fn new(config: &BusmatickConfig) -> Result<Self> {
-    let avl = Busmatick::new("solantigua", "SOL ANTIGUA", config)?;
+    let avl = Busmatick::new("solantigua", "SOL ANTIGUA", Source::Xml, config)?;
     Ok(Self { http: http::client(Duration::from_secs(60))?, avl, shapes: Arc::default() })
   }
 

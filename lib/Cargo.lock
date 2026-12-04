@@ -1502,6 +1502,7 @@ dependencies = [
  "gtfs-structures",
  "mova-sdk",
  "reqwest",
+ "serde_json",
  "tokio",
  "tracing",
  "zip",

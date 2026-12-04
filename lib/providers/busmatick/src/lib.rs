@@ -5,6 +5,8 @@ mod api;
 mod names;
 mod provider;
 
+use api::Source;
+
 pub struct BusmatickConfig {
   pub base: String,
 }
@@ -12,18 +14,23 @@ pub struct BusmatickConfig {
 // maldonado, uruguay
 pub fn codesa(config: BusmatickConfig) -> Result<Provider> {
   let feed = provider::Codesa::new(&config)?;
-  let avl = provider::Busmatick::new("codesa", "CODESA", &config)?;
+  let avl = provider::Busmatick::new("codesa", "CODESA", Source::Xml, &config)?;
   Ok(Provider::new("codesa", Region::UyMa, &[Region::UyMa]).feed(feed).fleet(avl))
 }
 
 pub fn mdoturismo(config: BusmatickConfig) -> Result<Provider> {
-  let avl = provider::Busmatick::new("mdoturismo", "MALDONADO TURISMO", &config)?;
+  let avl = provider::Busmatick::new("mdoturismo", "MALDONADO TURISMO", Source::Xml, &config)?;
   Ok(Provider::new("mdoturismo", Region::UyMa, &[Region::UyMa]).fleet(avl))
 }
 
 pub fn micro(config: BusmatickConfig) -> Result<Provider> {
-  let avl = provider::Busmatick::new("micro", "MICRO", &config)?;
+  let avl = provider::Busmatick::new("micro", "MICRO", Source::Xml, &config)?;
   Ok(Provider::new("micro", Region::UyMa, &[Region::UyMa]).fleet(avl))
+}
+
+pub fn guscapar(config: BusmatickConfig) -> Result<Provider> {
+  let avl = provider::Busmatick::new("guscapar", "GUSCAPAR", Source::Page, &config)?;
+  Ok(Provider::new("guscapar", Region::UyMa, &[Region::UyMa]).fleet(avl))
 }
 
 // paysandu, uruguay
@@ -34,8 +41,14 @@ pub fn copay(config: BusmatickConfig) -> Result<Provider> {
 
 // rivera, uruguay
 pub fn microrivera(config: BusmatickConfig) -> Result<Provider> {
-  let avl = provider::Busmatick::new("microrivera", "MICRO", &config)?;
+  let avl = provider::Busmatick::new("microrivera", "MICRO", Source::Xml, &config)?;
   Ok(Provider::new("microrivera", Region::UyRv, &[Region::UyRv]).fleet(avl))
+}
+
+// rocha, uruguay
+pub fn rocha(config: BusmatickConfig) -> Result<Provider> {
+  let avl = provider::Busmatick::new("rocha", "ROCHA", Source::GeoJson, &config)?;
+  Ok(Provider::new("rocha", Region::UyRo, &[Region::UyRo]).fleet(avl))
 }
 
 // colonia, uruguay

@@ -1,4 +1,6 @@
-use mova_provider_busmatick::{BusmatickConfig, codesa, copay, mdoturismo, micro, microrivera, solantigua};
+use mova_provider_busmatick::{
+  BusmatickConfig, codesa, copay, guscapar, mdoturismo, micro, microrivera, rocha, solantigua,
+};
 use mova_sdk::provider::Provider;
 
 fn config(base: &str) -> BusmatickConfig {
@@ -29,6 +31,16 @@ async fn paysandu_and_rivera_respond() {
 
   let (a, b) = tokio::join!(fleet_size(copay), fleet_size(rivera));
   eprintln!("copay={a} microrivera={b}");
+}
+
+#[tokio::test]
+#[ignore = "network"]
+async fn geojson_and_page_envelopes_respond() {
+  let rocha = rocha(config("https://sig.rocha.gub.uy/leaflet")).expect("config");
+  let guscapar = guscapar(config("https://guscapar.com.uy")).expect("config");
+
+  let (a, b) = tokio::join!(fleet_size(rocha), fleet_size(guscapar));
+  eprintln!("rocha={a} guscapar={b}");
 }
 
 #[tokio::test]

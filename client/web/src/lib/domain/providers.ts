@@ -42,7 +42,7 @@ const PROVIDERS: Record<string, ProviderInfo> = {
   },
 };
 
-const WITHOUT_LINES = new Set(['mdoturismo', 'micro', 'copay', 'microrivera']); // live only, no lines
+const WITHOUT_LINES = new Set(['mdoturismo', 'micro', 'guscapar', 'copay', 'microrivera', 'rocha']); // live only, no lines
 
 export const DEFAULT_PROVIDER = PROVIDERS.stm; // unknown -> urban
 

@@ -108,9 +108,11 @@ impl Server {
       ("codesa", busmatick::codesa(base("CODESA_URL"))),
       ("mdoturismo", busmatick::mdoturismo(base("MDOTURISMO_URL"))),
       ("micro", busmatick::micro(base("MICRO_URL"))),
+      ("guscapar", busmatick::guscapar(base("GUSCAPAR_URL"))),
       ("solantigua", busmatick::solantigua(base("SOLANTIGUA_URL"))),
       ("copay", busmatick::copay(base("COPAY_URL"))),
       ("microrivera", busmatick::microrivera(base("MICRORIVERA_URL"))),
+      ("rocha", busmatick::rocha(base("ROCHA_URL"))),
     ]
     .into_iter()
     .map(|(name, provider)| Arc::new(provider.unwrap_or_else(|e| panic!("{name}: invalid config: {e:?}"))))
