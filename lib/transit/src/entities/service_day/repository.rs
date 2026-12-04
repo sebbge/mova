@@ -1,3 +1,4 @@
+use super::super::stop::StopKey;
 use super::{DayStop, DayStopTime, DayTrip, ServiceDay};
 use crate::sdk::{Ref, geo::Point};
 
@@ -28,7 +29,7 @@ macro_rules! with_nodes {
        OR (d.shift = 1 AND t.starts < INTERVAL '6 hours')
   ),
   nodes AS (
-    SELECT (row_number() OVER (ORDER BY region, provider, stop_id) - 1)::int AS idx, region, provider, stop_id
+    SELECT (row_number() OVER (ORDER BY region, stop_id) - 1)::int AS idx, region, stop_id
     FROM stops
     WHERE NOT zonal
   )"#,
@@ -54,8 +55,8 @@ impl ServiceDay {
   async fn stops(tx: &mut sqlx::PgConnection, date: NaiveDate) -> crate::Result<Vec<DayStop>> {
     #[derive(sqlx::FromRow)]
     struct Row {
-      provider: String,
-      stop_id: String,
+      #[sqlx(flatten)]
+      id: StopKey,
       stop_name: String,
       lat: f64,
       lng: f64,
@@ -64,10 +65,10 @@ impl ServiceDay {
 
     let q = with_nodes!(
       r#"
-      SELECT s.provider, s.stop_id, s.stop_name, ST_Y(s.geom::geometry) AS lat, ST_X(s.geom::geometry) AS lng,
-             COALESCE(s.cluster, s.provider || '-' || s.stop_id) AS cluster
+      SELECT s.region, s.stop_id, s.stop_name, ST_Y(s.geom::geometry) AS lat, ST_X(s.geom::geometry) AS lng,
+             COALESCE(s.cluster, s.stop_id) AS cluster
       FROM nodes n
-      JOIN stops s ON s.region = n.region AND s.provider = n.provider AND s.stop_id = n.stop_id
+      JOIN stops s ON s.region = n.region AND s.stop_id = n.stop_id
       ORDER BY n.idx"#
     );
     let rows: Vec<Row> = sqlx::query_as(q).bind(date).fetch_all(&mut *tx).await?;
@@ -75,10 +76,10 @@ impl ServiceDay {
       rows
         .into_iter()
         .map(|r| DayStop {
-          id: Ref::new(r.provider, r.stop_id),
+          cluster: StopKey::new(r.id.region, r.cluster),
+          id: r.id,
           name: r.stop_name,
           location: Point { lat: r.lat, lng: r.lng },
-          cluster: r.cluster,
         })
         .collect(),
     )
@@ -136,7 +137,7 @@ impl ServiceDay {
              st.interpolated
       FROM active a
       JOIN stop_times st ON st.region = a.region AND st.provider = a.provider AND st.trip_id = a.trip_id
-      JOIN nodes n ON n.region = st.region AND n.provider = st.provider AND n.stop_id = st.stop_id"#
+      JOIN nodes n ON n.region = st.region AND n.stop_id = st.stop_id"#
     );
 
     let mut sequenced: Vec<Vec<(i32, DayStopTime)>> = vec![Vec::new(); trips.len()];

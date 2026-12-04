@@ -1,6 +1,6 @@
 import {createEffect, createSignal, For, on, onCleanup, Show} from 'solid-js';
 import type {Bus, BusFreshness} from '~/lib/api/types';
-import {ago, delayLabel, rawId, splitCompanyLine} from '~/lib/format';
+import {ago, delayLabel, splitCompanyLine} from '~/lib/format';
 import LineLead from '~/lib/line/LineLead';
 import MetaIcon from '~/lib/ui/icons/MetaIcon';
 import {metaTags} from '~/lib/ui/icons/MetaIcons';
@@ -27,7 +27,7 @@ export default function BusSheet(props: {
     props.bus.company ? splitCompanyLine(props.bus.line, props.bus.company) : {line: props.bus.line};
   // pin color, lower in dark
   const company = () => companySheetVar(props.bus.company);
-  const previewing = () => props.previewStop != null && rawId(props.previewStop) === props.bus.next_stop?.id;
+  const previewing = () => props.previewStop != null && props.previewStop === props.bus.next_stop?.id;
 
   const sense = () => (props.direction === 0 ? 'Ida' : props.direction === 1 ? 'Vuelta' : undefined);
   const subtitle = () => {

@@ -134,7 +134,7 @@ export class StopFeed {
 
   #source(ref: string): StopSource {
     return new StopSource(ref, (stop) => {
-      const missing = stop.siblings.filter((s) => !(s in this.#sources()));
+      const missing = stop.siblings.map((s) => s.id).filter((id) => !(id in this.#sources()));
       if (missing.length === 0) return;
       this.#setSources((all) => ({...all, ...Object.fromEntries(missing.map((s) => [s, this.#source(s)]))}));
     });

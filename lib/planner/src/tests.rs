@@ -1,8 +1,9 @@
 use crate::fare::Rider;
 use crate::query::{Itinerary, Leg, Mode, Query};
 use crate::timetable::Timetable;
-use mova_core::{Ref, geo::Point};
+use mova_core::{Ref, geo::Point, region::Region};
 use mova_transit::entities::service_day::{DayStop, DayStopTime, DayTrip, ServiceDay};
+use mova_transit::entities::stop::StopKey;
 
 use chrono::{NaiveDate, NaiveDateTime};
 
@@ -20,13 +21,9 @@ fn point(km: f64) -> Point {
   Point { lat: -34.9, lng: -56.2 + km * STEP_DEG }
 }
 
-fn stop(provider: &str, id: &str, location: Point, cluster: Option<&str>) -> DayStop {
-  DayStop {
-    id: Ref::new(provider, id),
-    name: id.to_string(),
-    location,
-    cluster: cluster.map_or_else(|| format!("{provider}-{id}"), str::to_string),
-  }
+fn stop(id: &str, location: Point, cluster: Option<&str>) -> DayStop {
+  let key = |id| StopKey::new(Region::UyMo, id);
+  DayStop { id: key(id), name: id.to_string(), location, cluster: key(cluster.unwrap_or(id)) }
 }
 
 fn trip(provider: &str, line: &str, times: &[(u32, i32)]) -> DayTrip {
@@ -83,8 +80,7 @@ fn lines(itinerary: &Itinerary) -> Vec<(&str, &str)> {
 
 #[test]
 fn rides_the_next_direct_bus() {
-  let stops =
-    vec![stop("stm", "a", point(0.0), None), stop("stm", "b", point(1.0), None), stop("stm", "c", point(2.0), None)];
+  let stops = vec![stop("a", point(0.0), None), stop("b", point(1.0), None), stop("c", point(2.0), None)];
   let trips = vec![
     trip("stm", "1", &[(0, hm(8, 0)), (1, hm(8, 5)), (2, hm(8, 10))]),
     trip("stm", "1", &[(0, hm(8, 30)), (1, hm(8, 35)), (2, hm(8, 40))]),
@@ -99,8 +95,7 @@ fn rides_the_next_direct_bus() {
 
 #[test]
 fn a_transfer_leaves_a_minute_to_change() {
-  let stops =
-    vec![stop("stm", "a", point(0.0), None), stop("stm", "b", point(3.0), None), stop("stm", "d", point(6.0), None)];
+  let stops = vec![stop("a", point(0.0), None), stop("b", point(3.0), None), stop("d", point(6.0), None)];
   let trips = vec![
     trip("stm", "1", &[(0, hm(8, 0)), (1, hm(8, 10))]),
     trip("stm", "2", &[(1, hm(8, 10)), (2, hm(8, 20))]),
@@ -119,10 +114,10 @@ fn a_shared_shelter_connects_two_providers() {
   let shelter = point(3.0);
   let beside = Point { lat: shelter.lat + 0.0002, lng: shelter.lng };
   let stops = vec![
-    stop("stm", "a", point(0.0), None),
-    stop("stm", "x", shelter, None),
-    stop("dnt", "y", beside, Some("stm-x")),
-    stop("dnt", "d", point(6.0), None),
+    stop("a", point(0.0), None),
+    stop("x", shelter, None),
+    stop("y", beside, Some("x")),
+    stop("d", point(6.0), None),
   ];
   let trips =
     vec![trip("stm", "1", &[(0, hm(8, 0)), (1, hm(8, 10))]), trip("dnt", "700", &[(2, hm(8, 12)), (3, hm(8, 30))])];
@@ -135,7 +130,7 @@ fn a_shared_shelter_connects_two_providers() {
 
 #[test]
 fn after_midnight_the_trip_belongs_to_the_next_day() {
-  let stops = vec![stop("stm", "a", point(0.0), None), stop("stm", "c", point(3.0), None)];
+  let stops = vec![stop("a", point(0.0), None), stop("c", point(3.0), None)];
   let trips = vec![trip("stm", "1", &[(0, hm(24, 10)), (1, hm(24, 25))])];
 
   let found = plan(stops, trips, point(0.0), point(3.0), at(23, 55));
@@ -146,8 +141,7 @@ fn after_midnight_the_trip_belongs_to_the_next_day() {
 
 #[test]
 fn an_express_that_overtakes_is_still_found() {
-  let stops =
-    vec![stop("stm", "a", point(0.0), None), stop("stm", "b", point(3.0), None), stop("stm", "c", point(6.0), None)];
+  let stops = vec![stop("a", point(0.0), None), stop("b", point(3.0), None), stop("c", point(6.0), None)];
   let trips = vec![
     trip("stm", "1", &[(0, hm(8, 0)), (1, hm(8, 20)), (2, hm(8, 40))]),
     trip("stm", "1", &[(0, hm(8, 5)), (1, hm(8, 10)), (2, hm(8, 15))]),
@@ -159,7 +153,7 @@ fn an_express_that_overtakes_is_still_found() {
 
 #[test]
 fn walking_mode_ignores_the_buses_and_the_distance() {
-  let stops = vec![stop("stm", "a", point(0.0), None), stop("stm", "b", point(5.0), None)];
+  let stops = vec![stop("a", point(0.0), None), stop("b", point(5.0), None)];
   let trips = vec![trip("stm", "1", &[(0, hm(8, 0)), (1, hm(8, 10))])];
 
   let found = plan_in(Mode::Walk, stops, trips, point(0.0), point(5.0), at(7, 55));
@@ -169,8 +163,7 @@ fn walking_mode_ignores_the_buses_and_the_distance() {
 
 #[test]
 fn a_bus_leg_traces_its_stops() {
-  let stops =
-    vec![stop("stm", "a", point(0.0), None), stop("stm", "b", point(1.0), None), stop("stm", "c", point(2.0), None)];
+  let stops = vec![stop("a", point(0.0), None), stop("b", point(1.0), None), stop("c", point(2.0), None)];
   let trips = vec![trip("stm", "1", &[(0, hm(8, 0)), (1, hm(8, 5)), (2, hm(8, 10))])];
 
   let found = plan(stops, trips, point(0.0), point(2.0), at(7, 55));
@@ -183,7 +176,7 @@ fn a_bus_leg_traces_its_stops() {
 
 #[test]
 fn nothing_connects_far_away_places() {
-  let stops = vec![stop("stm", "a", point(0.0), None), stop("stm", "b", point(1.0), None)];
+  let stops = vec![stop("a", point(0.0), None), stop("b", point(1.0), None)];
   let trips = vec![trip("stm", "1", &[(0, hm(8, 0)), (1, hm(8, 5))])];
 
   assert!(plan(stops, trips, point(0.0), point(20.0), at(7, 55)).is_empty());
@@ -191,8 +184,7 @@ fn nothing_connects_far_away_places() {
 
 #[test]
 fn a_transfer_that_barely_helps_is_left_out() {
-  let stops =
-    vec![stop("stm", "a", point(0.0), None), stop("stm", "b", point(3.0), None), stop("stm", "c", point(6.0), None)];
+  let stops = vec![stop("a", point(0.0), None), stop("b", point(3.0), None), stop("c", point(6.0), None)];
   let trips = vec![
     trip("stm", "1", &[(0, hm(8, 0)), (1, hm(8, 10)), (2, hm(8, 30))]),
     trip("stm", "2", &[(1, hm(8, 12)), (2, hm(8, 28))]),
@@ -204,7 +196,7 @@ fn a_transfer_that_barely_helps_is_left_out() {
 }
 
 fn relay(arrives: i32) -> (Vec<DayStop>, Vec<DayTrip>) {
-  let stops = (0..5).map(|i| stop("stm", &format!("s{i}"), point(i as f64 * 3.0), None)).collect();
+  let stops = (0..5).map(|i| stop(&format!("s{i}"), point(i as f64 * 3.0), None)).collect();
   let trips = vec![
     trip("stm", "1", &[(0, hm(8, 0)), (4, hm(9, 0))]),
     trip("stm", "2", &[(0, hm(8, 0)), (1, hm(8, 10))]),
@@ -235,7 +227,7 @@ fn short_trips_are_walked() {
   let found = plan(Vec::new(), Vec::new(), point(0.0), point(0.5), at(8, 0));
   assert!(matches!(found.as_slice(), [only] if matches!(only.legs.as_slice(), [Leg::Walk { .. }])));
 
-  let stops = vec![stop("stm", "a", point(0.0), None), stop("stm", "b", point(1.2), None)];
+  let stops = vec![stop("a", point(0.0), None), stop("b", point(1.2), None)];
   let trips = vec![trip("stm", "1", &[(0, hm(8, 30)), (1, hm(8, 35))])];
 
   let found = plan(stops, trips, point(0.0), point(1.2), at(8, 0));

@@ -35,7 +35,7 @@ function query(params: Record<string, string | number | undefined>): string {
   return s ? `?${s}` : '';
 }
 
-// `stm-3336` -> `stm/3336`
+// `mo-3336` -> `mo/3336`
 function refPath(ref: string): string {
   const i = ref.indexOf('-');
   return `${ref.slice(0, i)}/${encodeURIComponent(ref.slice(i + 1))}`;

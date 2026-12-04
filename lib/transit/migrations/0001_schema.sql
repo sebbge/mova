@@ -24,12 +24,11 @@ CREATE TABLE terminals (
     name     TEXT NOT NULL,
     geom     GEOMETRY(Polygon, 4326) NOT NULL,
     region   TEXT,
-    provider TEXT,
     stop_id  TEXT
 );
 
 CREATE INDEX idx_terminals_geom ON terminals USING GIST (geom);
-CREATE INDEX idx_terminals_stop ON terminals (region, provider, stop_id);
+CREATE INDEX idx_terminals_stop ON terminals (region, stop_id);
 
 CREATE TABLE places (
     id       TEXT PRIMARY KEY,
@@ -59,12 +58,26 @@ CREATE TABLE gtfs_metadata (
     synced_at TIMESTAMPTZ NOT NULL
 );
 
+-- `source` a provider
+-- `station`, `platform` for stops the source marks as platforms
+CREATE TABLE stop_sources (
+    region    TEXT NOT NULL,
+    stop_id   TEXT NOT NULL,
+    source    TEXT NOT NULL,
+    stop_name TEXT NOT NULL,
+    geom      GEOGRAPHY(Point, 4326) NOT NULL,
+    area      TEXT REFERENCES areas(code),
+    station   TEXT,
+    platform  TEXT,
+    PRIMARY KEY (region, stop_id, source)
+);
+
+-- resolved from `stop_sources`
 -- `cluster` leading stop of a shared shelter, `zonal` zone marker
--- `station`, `platform` for stops the provider marks as platforms
 CREATE TABLE stops (
     region      TEXT NOT NULL,
-    provider    TEXT NOT NULL,
     stop_id     TEXT NOT NULL,
+    sources     TEXT[] NOT NULL,
     stop_name   TEXT NOT NULL,
     geom        GEOGRAPHY(Point, 4326) NOT NULL,
     bearing_rad FLOAT8,
@@ -73,14 +86,13 @@ CREATE TABLE stops (
     zonal       BOOLEAN NOT NULL DEFAULT FALSE,
     station     TEXT,
     platform    TEXT,
-    PRIMARY KEY (region, provider, stop_id)
+    PRIMARY KEY (region, stop_id)
 );
 
 CREATE INDEX idx_stops_geom ON stops USING GIST (geom);
-CREATE INDEX idx_stops_provider ON stops (provider);
 CREATE INDEX idx_stops_area ON stops (area);
 CREATE INDEX idx_stops_cluster ON stops (region, cluster);
-CREATE INDEX idx_stops_zonal ON stops (provider) WHERE zonal;
+CREATE INDEX idx_stops_zonal ON stops (region) WHERE zonal;
 
 CREATE TABLE routes (
     region           TEXT NOT NULL,
@@ -157,14 +169,12 @@ CREATE TABLE stop_times (
     PRIMARY KEY (region, provider, trip_id, stop_sequence)
 );
 
-CREATE INDEX idx_stop_times_stop ON stop_times (region, provider, stop_id);
+CREATE INDEX idx_stop_times_stop ON stop_times (region, stop_id, provider);
 
 CREATE TABLE stop_lines (
     region   TEXT NOT NULL,
     provider TEXT NOT NULL,
     stop_id  TEXT NOT NULL,
     line     TEXT NOT NULL,
-    PRIMARY KEY (region, provider, stop_id, line)
+    PRIMARY KEY (region, stop_id, provider, line)
 );
-
-CREATE INDEX idx_stop_lines_stop ON stop_lines (region, provider, stop_id);

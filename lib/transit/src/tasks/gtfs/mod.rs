@@ -37,7 +37,7 @@ async fn check_and_sync(
     .map_err(|e| crate::Error::External(format!("GTFS parse failed: {e}")))?;
 
   // this provider only
-  LocalGtfs::replace_transaction(&state.tasks_db, &gtfs, &new_version, provider, handle.authority, feed, &extras)
+  LocalGtfs::replace_transaction(&state.tasks_db, &gtfs, &new_version, handle, &state.priority(), feed, &extras)
     .await?;
 
   {
@@ -51,12 +51,12 @@ async fn check_and_sync(
       ST_Azimuth(s1.geom, s2.geom) AS rad
       FROM (SELECT stop_id, LEAD(stop_id) OVER (PARTITION BY trip_id ORDER BY stop_sequence) AS next_stop_id
         FROM stop_times WHERE region = $1 AND provider = $2) pairs
-          JOIN stops s1 ON s1.region = $1 AND s1.provider = $2 AND s1.stop_id = pairs.stop_id
-          JOIN stops s2 ON s2.region = $1 AND s2.provider = $2 AND s2.stop_id = pairs.next_stop_id
+          JOIN stops s1 ON s1.region = $1 AND s1.stop_id = pairs.stop_id
+          JOIN stops s2 ON s2.region = $1 AND s2.stop_id = pairs.next_stop_id
         WHERE pairs.next_stop_id IS NOT NULL
           AND ST_Distance(s1.geom, s2.geom) > 0
         ORDER BY pairs.stop_id
-    ) sub WHERE s.region = $1 AND s.provider = $2 AND s.stop_id = sub.stop_id
+    ) sub WHERE s.region = $1 AND s.stop_id = sub.stop_id AND s.sources[1] = $2
     "#,
     )
     .bind(handle.authority.id())

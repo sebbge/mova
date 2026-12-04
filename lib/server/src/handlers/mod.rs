@@ -9,7 +9,7 @@ pub mod plan;
 pub mod routes;
 pub mod stop;
 
-use crate::transit::{entities, scope::Scope};
+use crate::transit::{entities, entities::stop::StopKey, scope::Scope};
 
 /// `{provider}/{id}` path, provider resolved
 pub struct Scoped {
@@ -27,6 +27,22 @@ impl FromRequestParts<crate::State> for Scoped {
       .map_err(|e| crate::Error::BadRequest(e.body_text()))?;
     let scope = state.transit.resolve(&provider)?;
     Ok(Self { scope, provider, id })
+  }
+}
+
+/// `{region}/{id}` stop path, `region` the authority slug
+pub struct Keyed(pub StopKey);
+
+impl FromRequestParts<crate::State> for Keyed {
+  type Rejection = crate::Error;
+
+  async fn from_request_parts(parts: &mut axum::http::request::Parts, state: &crate::State) -> crate::Result<Self> {
+    let Path((slug, id)) = Path::<(String, String)>::from_request_parts(parts, state)
+      .await
+      .map_err(|e| crate::Error::BadRequest(e.body_text()))?;
+    let key =
+      StopKey::from_parts(&slug, &id).ok_or_else(|| crate::transit::Error::NotFound(format!("stop {slug}/{id}")))?;
+    Ok(Self(key))
   }
 }
 

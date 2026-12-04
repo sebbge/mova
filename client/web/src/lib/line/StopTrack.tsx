@@ -1,6 +1,6 @@
 import {createEffect, For, Show} from 'solid-js';
 import type {Bus, RouteShape, StopArrival, StopLine} from '~/lib/api/types';
-import {arrivalLabel, arrivalSpoken, clockOf, fullStopName, rawId} from '~/lib/format';
+import {arrivalLabel, arrivalSpoken, clockOf, fullStopName} from '~/lib/format';
 import BusIcon from '~/lib/ui/icons/BusIcon';
 import {freshnessVar} from '~/lib/ui/palette';
 import styles from './StopTrack.module.css';
@@ -57,7 +57,7 @@ export default function StopTrack(props: {
       <For each={props.shape.stops}>
         {(stop, i) => {
           const here = () => i() === props.here;
-          const coming = () => approaching().get(rawId(stop.stop_id)) ?? [];
+          const coming = () => approaching().get(stop.stop_id) ?? [];
           return (
             <li classList={{[styles.passed]: i() < props.here, [styles.here]: here()}}>
               <button

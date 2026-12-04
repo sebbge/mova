@@ -14,7 +14,9 @@ export async function stopRefs(): Promise<{region: Region; id: string}[]> {
         .stops(r.id)
         .then((stops) =>
           Promise.all(
-            stops.map(async (s) => ((s.providers?.length ?? 0) > 1 ? (await api.stop(s.id)).siblings : [s.id]))
+            stops.map(async (s) =>
+              s.sources.length > 1 ? (await api.stop(s.id)).siblings.map((sibling) => sibling.id) : [s.id]
+            )
           )
         )
     )

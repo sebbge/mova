@@ -1,7 +1,7 @@
 import type {FeatureCollection} from 'geojson';
 import type {ExpressionSpecification, GeoJSONSource, Map as MapLibreMap} from 'maplibre-gl';
 import type {StopItem} from '~/lib/api/types';
-import {comboKey, isTerminalStop, SERVICE_COMBOS, stopServices, type Service} from '~/lib/domain/providers';
+import {comboKey, isTerminalStop, SERVICE_COMBOS, servicesOf, type Service} from '~/lib/domain/providers';
 import {STOP_PIN_PIXEL_RATIO, stopDotImage, stopPinImage} from '~/lib/map/images/stopPin';
 import {mapText} from '~/lib/map/paint';
 import type {Faded} from './fade';
@@ -105,7 +105,7 @@ function features(stops: StopItem[]): FeatureCollection {
         stop_id: stop.id,
         stop_name: stop.name,
         platform: platformLabel(stop),
-        service: comboKey(stopServices(stop)),
+        service: comboKey(servicesOf(stop.sources)),
       },
     })),
   };

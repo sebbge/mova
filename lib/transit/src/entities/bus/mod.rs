@@ -41,6 +41,7 @@ impl BusFreshness {
 }
 
 //# Line def
+use super::stop::StopKey;
 use crate::cache::Tracked;
 use crate::sdk::arrivals::UpcomingByLine;
 use crate::sdk::geo::Point;
@@ -194,6 +195,7 @@ impl Line {
     let tracker = state.cache.tracker();
     let now = chrono::Utc::now();
     for u in upcoming.values_mut().flatten() {
+      Self::own_stops(scope, &mut u.bus);
       let known = tracker.get(scope.provider, &u.bus.id).await;
       // timestamped: tracker decides, else distance to the stop
       let ahead = u.bus.timestamp.is_some()
@@ -256,10 +258,11 @@ impl Line {
 
     let mut by_line: HashMap<String, Vec<Bus>> = HashMap::new();
     let mut seen_ids = HashSet::new();
-    for obs in fleet {
+    for mut obs in fleet {
       if !seen_ids.insert(obs.id.clone()) {
         continue;
       }
+      Self::own_stops(scope, &mut obs);
       let bus = tracker.observe(provider, obs).await;
       by_line.entry(bus.seen.line.clone()).or_default().push(bus);
     }
@@ -272,6 +275,12 @@ impl Line {
 
     Self::remember_companies(&state.db, scope, by_line.values().flatten()).await;
     tracker.publish(provider, by_line).await;
+  }
+
+  fn own_stops(scope: &Scope, bus: &mut BusEntry) {
+    for stop in [&mut bus.stop, &mut bus.next_stop].into_iter().flatten() {
+      stop.id = StopKey::new(scope.region, std::mem::take(&mut stop.id)).to_string();
+    }
   }
 
   async fn ghosts(tracker: &crate::cache::BusTracker, provider: &str, seen_ids: &HashSet<String>) -> Vec<Bus> {
@@ -365,7 +374,8 @@ impl Line {
 
     let rows = Self::query_next_stops(&state.db, scope, line, &p).await;
 
-    rows.into_iter().map(|r| (r.bus_id, StopRef { id: r.stop_id, name: r.stop_name })).collect()
+    let public = |id| StopKey::new(scope.region, id).to_string();
+    rows.into_iter().map(|r| (r.bus_id, StopRef { id: public(r.stop_id), name: r.stop_name })).collect()
   }
 
   async fn load_headsigns(state: &crate::Transit, scope: &Scope, route_short_name: &str) -> Headsigns {

@@ -31,13 +31,13 @@ pub async fn shape(
   Ok(Json(shape))
 }
 
-///# GET <MOVA>/line/courses/:provider/:id?stop=<id>
+///# GET <MOVA>/line/courses/{provider}/{id}?stop=mo-3336
 pub async fn courses(
   State(state): State<crate::State>,
   Scoped { scope, provider, id: line }: Scoped,
   Query(params): Query<CoursesQuery>,
 ) -> crate::Res<Vec<LineCourse>> {
-  let stop = params.stop.as_deref();
+  let stop = params.stop.as_ref().and_then(|k| k.id_within(scope.region));
   let courses = LineCourse::load(&state.transit, &scope, &line, stop).await?;
   tracing::info!(provider, line, stop, courses = courses.len(), "GET 200 /line/courses/:provider/:id");
   Ok(Json(courses))
@@ -53,37 +53,39 @@ pub async fn variant(
   Ok(Json(shape))
 }
 
-///# GET <MOVA>/route/times/:provider/:id?direction_id=0&shape_id=<id>&stop=<id>
+///# GET <MOVA>/route/times/:provider/:id?direction_id=0&shape_id=<id>&stop=mo-3336
 pub async fn times(
   State(state): State<crate::State>,
   Scoped { scope, provider, id: route_id }: Scoped,
   Query(params): Query<TimesQuery>,
 ) -> crate::Res<RouteTimes> {
   let direction = params.direction_id.unwrap_or(0);
-  let (shape_id, stop) = (params.shape_id.as_deref(), params.stop.as_deref());
+  let (shape_id, stop) = (params.shape_id.as_deref(), params.stop.as_ref().and_then(|k| k.id_within(scope.region)));
 
   let times = RouteTimes::load(&state.transit, &scope, &route_id, direction, shape_id, stop).await?;
   tracing::info!(provider, route_id, dir = direction, stop, "GET 200 /route/times/:provider/:id");
   Ok(Json(times))
 }
 
-///# GET <MOVA>/route/schedule/:provider/:id?direction_id=0&stop=<id>&day=habil|sabado|domingo
+///# GET <MOVA>/route/schedule/{provider}/{id}?direction_id=0&stop=mo-3336&day=habil|sabado|domingo
 pub async fn schedule(
   State(state): State<crate::State>,
   Scoped { scope, provider, id: route_id }: Scoped,
   Query(params): Query<ScheduleQuery>,
 ) -> crate::Res<RouteSchedule> {
   let direction = params.direction_id.unwrap_or(0);
+  let stop = (params.stop.id_within(scope.region))
+    .ok_or_else(|| crate::Error::BadRequest(format!("{} outside {provider}", params.stop)))?;
 
-  let schedule = RouteSchedule::load(&state.transit, &scope, &route_id, direction, &params.stop, params.day).await?;
-  tracing::info!(provider, route_id, dir = direction, stop = params.stop, "GET 200 /route/schedule/:provider/:id");
+  let schedule = RouteSchedule::load(&state.transit, &scope, &route_id, direction, stop, params.day).await?;
+  tracing::info!(provider, route_id, dir = direction, stop, "GET 200 /route/schedule/:provider/:id");
   Ok(Json(schedule))
 }
 
 #[derive(Debug, serde::Deserialize)]
 pub struct ScheduleQuery {
   pub direction_id: Option<i16>,
-  pub stop: String,
+  pub stop: StopKey,
   /// Defaults to today's day type
   pub day: Option<DayType>,
 }
@@ -95,8 +97,7 @@ pub struct ShapeQuery {
 
 #[derive(Debug, serde::Deserialize)]
 pub struct CoursesQuery {
-  /// Marks the sides through it
-  pub stop: Option<String>,
+  pub stop: Option<StopKey>,
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -105,5 +106,5 @@ pub struct TimesQuery {
   /// Shown shape, defaults to the direction's main one
   pub shape_id: Option<String>,
   /// Defaults to the first stop
-  pub stop: Option<String>,
+  pub stop: Option<StopKey>,
 }

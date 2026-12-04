@@ -1,5 +1,6 @@
 use crate::fare::FareCatalog;
 use mova_core::{Ref, geo::Point};
+use mova_transit::entities::stop::StopKey;
 
 use chrono::NaiveDate;
 use rustc_hash::FxHashMap;
@@ -7,7 +8,7 @@ use rustc_hash::FxHashMap;
 mod build;
 
 pub struct Stop {
-  pub id: Ref,
+  pub id: StopKey,
   pub name: String,
   pub location: Point,
 }

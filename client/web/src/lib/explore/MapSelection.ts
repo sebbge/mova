@@ -168,7 +168,7 @@ export class MapSelection {
         return;
       }
       const variants = this.line.variants;
-      const stopProvider = this.stopId ? providerOf(this.stopId) : null;
+      const stopProvider = this.#stopLineProvider(this.lineId);
       const same = variants.find((v) => providerOf(v.route_id) === stopProvider) ?? variants[0];
       if (same) this.url.select({[P.variant]: same.route_id}, true);
     });
@@ -331,10 +331,7 @@ export class MapSelection {
   }
 
   // first tap marks, second opens arrivals
-  pickBusStop(stopId: string, name?: string) {
-    const provider = (this.busId && this.fleet.providerOf(this.busId)) || this.#lineProvider();
-    if (!provider) return;
-    const ref = `${provider}-${stopId}`;
+  pickBusStop(ref: string, name?: string) {
     if (this.#previewStop() === ref) this.openStopFromLine(ref, name);
     else this.#setPreviewStop(ref);
   }
@@ -367,8 +364,7 @@ export class MapSelection {
   // brings its line
   openBus(bus: Bus) {
     // fb line's provider, or the bus list empties
-    const provider =
-      this.fleet.providerOf(bus.id) ?? this.#lineProvider() ?? (this.stopId ? providerOf(this.stopId) : undefined);
+    const provider = this.fleet.providerOf(bus.id) ?? this.#lineProvider() ?? this.#stopLineProvider(bus.line);
     if (provider && !hasLines(provider)) {
       this.openBusOnly(bus);
       return;
@@ -518,7 +514,7 @@ export class MapSelection {
   }
 
   #busShapeRef(bus: Bus): string | null {
-    const provider = this.fleet.providerOf(bus.id) ?? (this.stopId ? providerOf(this.stopId) : undefined);
+    const provider = this.fleet.providerOf(bus.id) ?? this.#stopLineProvider(bus.line);
     return provider && hasLines(provider) && bus.shape_id ? `${provider}-${bus.shape_id}` : null;
   }
 
@@ -528,9 +524,13 @@ export class MapSelection {
     const bus = this.busId ? this.fleet.providerOf(this.busId) : undefined;
     if (bus) return bus;
     const variants = this.line.variants;
-    const stopProvider = this.stopId ? providerOf(this.stopId) : null;
+    const stopProvider = this.#stopLineProvider(this.lineId);
     const route = variants.find((v) => providerOf(v.route_id) === stopProvider) ?? variants[0];
     return route ? providerOf(route.route_id) : null;
+  }
+
+  #stopLineProvider(line: string | null): string | undefined {
+    return line ? this.stops.stop?.lines.find((l) => l.line === line)?.provider : undefined;
   }
 
   #backToBus() {

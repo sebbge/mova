@@ -1,6 +1,6 @@
 import {Marker, type Map as MapLibreMap} from 'maplibre-gl';
 import type {StopItem} from '~/lib/api/types';
-import {stopServices} from '~/lib/domain/providers';
+import {servicesOf} from '~/lib/domain/providers';
 import {STOP_PIN_PIXEL_RATIO, stopPinImage} from './images/stopPin';
 import {FADE_OUT_MS} from './layers/fade';
 import {platformLabel, stopPoint} from './layers/stops';
@@ -104,7 +104,7 @@ export class SelectedStops {
 }
 
 function paint(canvas: HTMLCanvasElement, stop: StopItem) {
-  const image = stopPinImage(true, stopServices(stop), SIZE);
+  const image = stopPinImage(true, servicesOf(stop.sources), SIZE);
   if (!image) return;
   canvas.width = image.width;
   canvas.height = image.height;

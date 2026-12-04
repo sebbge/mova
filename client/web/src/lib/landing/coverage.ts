@@ -1,5 +1,5 @@
 import type {BusRoute, StopItem} from '~/lib/api/types';
-import {providerOf, serviceOf} from '~/lib/domain/providers';
+import {providerOf, servicesOf} from '~/lib/domain/providers';
 import {REGIONS, type Region} from '~/lib/domain/regions';
 
 // inter lines reach every department
@@ -32,7 +32,7 @@ const names = (rs: BusRoute[]) => new Set(rs.map((r) => r.route_short_name)).siz
 // own: the lines anchored here
 export function department(region: Region, own: BusRoute[], stops: StopItem[]): Department {
   const urban = region.allBuses || own.some((r) => !['dnt', 'inter'].includes(providerOf(r.route_id)));
-  const suburban = own.length > 0 || stops.some((s) => serviceOf(s.id) === 'suburban');
+  const suburban = own.length > 0 || stops.some((s) => servicesOf(s.sources).includes('suburban'));
   const lines = names(own);
   return {
     id: region.id,

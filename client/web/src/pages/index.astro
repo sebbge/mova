@@ -2,7 +2,7 @@
 import {PUBLIC_SITE_URL} from 'astro:env/client';
 import Base from '~/layouts/Base.astro';
 import {api} from '~/lib/api/client';
-import {serviceOf, stopKicker} from '~/lib/domain/providers';
+import {mainService, stopKicker} from '~/lib/domain/providers';
 import {REGIONS, regionById} from '~/lib/domain/regions';
 import {fullStopName, rawId} from '~/lib/format';
 import {coverage} from '~/lib/landing/coverage';
@@ -24,15 +24,17 @@ const [routes, stopsByRegion, demo] = await Promise.all([
 const stops = demo.flatMap((result, i): DemoStop[] => {
   if (result.status === 'rejected') return [];
   const stop = result.value;
-  const number = rawId(stop.siblings[0] ?? stop.stop_id);
+  const number = rawId(stop.siblings[0]?.id ?? stop.stop_id);
+  const service = mainService(stop.sources);
   return [
     {
       id: stop.stop_id,
       label: DEMO_STOPS[i].label,
-      kicker: stopKicker(stop.stop_id, stop.stop_name, number, stop.station),
+      kicker: stopKicker(service, stop.stop_name, number, stop.station),
       name: fullStopName(stop.stop_name, stop.station),
       place: regionById(stop.area)?.name ?? DEMO_STOPS[i].label,
-      service: serviceOf(stop.stop_id),
+      service,
+      source: stop.sources[0],
     },
   ];
 });

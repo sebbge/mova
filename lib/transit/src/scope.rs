@@ -3,7 +3,6 @@ use crate::sdk::{arrivals::Arrivals, provider::Provider, vehicles::Fleet};
 
 use std::sync::Arc;
 
-/// `region` issues the id, `provider` disambiguates
 #[derive(Clone)]
 pub struct Scope {
   pub region: Region,
@@ -14,10 +13,6 @@ pub struct Scope {
 impl Scope {
   pub fn new(handle: Arc<Provider>) -> Self {
     Self { region: handle.authority, provider: handle.id, handle }
-  }
-
-  pub fn qualify(provider: &str, id: &str) -> String {
-    format!("{provider}-{id}")
   }
 
   pub fn fleet(&self) -> Option<&dyn Fleet> {

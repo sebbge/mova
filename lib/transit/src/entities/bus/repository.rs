@@ -193,7 +193,7 @@ impl Line {
       SELECT DISTINCT ON (p.bus_id) p.bus_id, s.stop_id, s.stop_name
       FROM placed p
       JOIN stop_times st ON st.region = $6 AND st.provider = $7 AND st.trip_id = p.trip_id
-      JOIN stops s ON s.region = st.region AND s.provider = st.provider AND s.stop_id = st.stop_id
+      JOIN stops s ON s.region = st.region AND s.stop_id = st.stop_id
       WHERE ST_LineLocatePoint(p.shape::geometry, s.geom::geometry) > p.frac
       ORDER BY p.bus_id, st.stop_sequence"#;
     sqlx::query_as(q)

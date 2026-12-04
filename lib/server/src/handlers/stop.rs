@@ -3,7 +3,7 @@ use crate::transit::Encoding;
 
 use axum::http::HeaderMap;
 use axum::response::Response;
-use entities::bus::{Bus, Line};
+use entities::bus::Bus;
 use entities::stop::{Stop, StopDetail, StopHit, StopSchedule};
 
 #[derive(serde::Deserialize)]
@@ -38,37 +38,29 @@ pub async fn list(
   Ok(res)
 }
 
-///# GET <MOVA>/stop/:provider/:id
+///# GET <MOVA>/stop/{region}/{id}
 /// GTFS only, no IM quota
-pub async fn stop(
-  State(state): State<crate::State>,
-  Scoped { scope, provider, id: stop_id }: Scoped,
-) -> crate::Res<Stop> {
-  let stop = Stop::load(&state.transit, &scope, &stop_id).await?;
+pub async fn stop(State(state): State<crate::State>, Keyed(key): Keyed) -> crate::Res<Stop> {
+  let stop = Stop::load(&state.transit, &key).await?;
 
-  tracing::info!(provider, stop = stop_id, lines = stop.lines.len(), "GET 200 /stop/:provider/:id");
+  tracing::info!(stop = %key, lines = stop.lines.len(), "GET 200 /stop/:region/:id");
   Ok(Json(stop))
 }
 
-///# GET <MOVA>/stop/buses/:provider/:id
+///# GET <MOVA>/stop/buses/{region}/{id}
 /// Positions only, from the in-memory fleet
 pub async fn buses(
   State(state): State<crate::State>,
-  Scoped { scope, provider, id: stop_id }: Scoped,
+  Keyed(key): Keyed,
   Query(params): Query<BusesQuery>,
 ) -> crate::Res<Vec<Bus>> {
-  let stop = Stop::load(&state.transit, &scope, &stop_id).await?;
-  let mut line_ids: Vec<String> = stop.lines.iter().map(|l| l.line.clone()).collect();
-  line_ids.sort();
-  line_ids.dedup();
-
-  let lines = Line::fetch(&state.transit, &scope, &line_ids).await?;
-  let mut buses = Line::collect_deduped(&line_ids, &lines);
+  let stop = Stop::load(&state.transit, &key).await?;
+  let mut buses = stop.buses(&state.transit).await?;
   if let Some(ids) = params.ids.as_deref() {
     let wanted: std::collections::HashSet<&str> = ids.split(',').collect();
     buses.retain(|b| wanted.contains(b.seen.id.as_str()));
   }
-  tracing::info!(provider, stop = stop_id, buses = buses.len(), "GET 200 /stop/buses/:provider/:id");
+  tracing::info!(stop = %key, buses = buses.len(), "GET 200 /stop/buses/:region/:id");
   Ok(Json(buses))
 }
 
@@ -78,34 +70,22 @@ pub struct BusesQuery {
   pub ids: Option<String>,
 }
 
-///# GET <MOVA>/stop/schedule/:provider/:id
+///# GET <MOVA>/stop/schedule/{region}/{id}
 /// GTFS only
-pub async fn schedule(
-  State(state): State<crate::State>,
-  Scoped { scope, provider, id: stop_id }: Scoped,
-) -> crate::Res<StopSchedule> {
-  let schedule = StopSchedule::load(&state.transit, &scope, &stop_id).await?;
+pub async fn schedule(State(state): State<crate::State>, Keyed(key): Keyed) -> crate::Res<StopSchedule> {
+  let schedule = StopSchedule::load(&state.transit, &key).await?;
 
   let departures: usize = schedule.lines.iter().map(|l| l.departures.len()).sum();
-  tracing::info!(
-    provider,
-    stop = stop_id,
-    lines = schedule.lines.len(),
-    departures,
-    "GET 200 /stop/schedule/:provider/:id"
-  );
+  tracing::info!(stop = %key, lines = schedule.lines.len(), departures, "GET 200 /stop/schedule/:region/:id");
   Ok(Json(schedule))
 }
 
-///# GET <MOVA>/stop/arrivals/:provider/:id
-pub async fn arrivals(
-  State(state): State<crate::State>,
-  Scoped { scope, provider, id: stop_id }: Scoped,
-) -> crate::Res<StopDetail> {
-  let detail = StopDetail::load(&state.transit, &scope, &stop_id).await?;
+///# GET <MOVA>/stop/arrivals/{region}/{id}
+pub async fn arrivals(State(state): State<crate::State>, Keyed(key): Keyed) -> crate::Res<StopDetail> {
+  let detail = StopDetail::load(&state.transit, &key).await?;
 
   let rt = detail.lines.iter().flat_map(|l| &l.arrivals).filter(|a| a.live).count();
-  tracing::info!(provider, stop = stop_id, lines = detail.lines.len(), rt, "GET 200 /stop/arrivals/:provider/:id");
+  tracing::info!(stop = %key, lines = detail.lines.len(), rt, "GET 200 /stop/arrivals/:region/:id");
 
   Ok(Json(detail))
 }

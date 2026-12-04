@@ -45,6 +45,7 @@ export interface StopDetail {
 
 export interface Stop {
   stop_id: string;
+  sources: string[]; // by priority
   stop_name: string;
   area?: string; // ISO 3166-2
   station?: string; // platforms only
@@ -52,11 +53,17 @@ export interface Stop {
   lat: number;
   lng: number;
   bearing_rad?: number;
-  siblings: string[]; // same point, leading first
+  siblings: Sibling[]; // leading first
   lines: StopRoute[];
 }
 
+export interface Sibling {
+  id: string;
+  sources: string[];
+}
+
 export interface StopRoute {
+  provider: string;
   line: string;
   destinations: string[];
 }
@@ -66,7 +73,7 @@ export interface StopItem {
   name: string;
   lat: number;
   lng: number;
-  providers?: string[];
+  sources: string[]; // own first
   station?: string; // platforms only
   platform?: string;
   footprint?: number[];

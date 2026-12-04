@@ -1,5 +1,4 @@
 import {createSignal, For, Show} from 'solid-js';
-import {providerOf} from '~/lib/domain/providers';
 import Arrivals from '~/lib/stop/Arrivals';
 import parts from '~/lib/ui/sheet/parts.module.css';
 import SheetHeader from '~/lib/ui/sheet/SheetHeader';
@@ -43,7 +42,7 @@ export default function LiveStop(props: {stops: DemoStop[]}) {
             </div>
           </Phone>
 
-          <SourceCredit provider={providerOf(s().id)} />
+          <SourceCredit provider={s().source} />
         </div>
       )}
     </Show>

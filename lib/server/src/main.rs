@@ -34,7 +34,7 @@ impl Server {
     let gtfs = axum::Router::new()
       .route("/stops", get(handlers::stop::list))
       .route("/stops/search", get(handlers::stop::search))
-      .route("/stop/{provider}/{id}", get(handlers::stop::stop))
+      .route("/stop/{region}/{id}", get(handlers::stop::stop))
       .route("/routes", get(handlers::routes::list))
       .route("/routes/search", get(handlers::routes::search))
       .route("/route/shape/{provider}/{id}", get(handlers::routes::shape))
@@ -44,15 +44,15 @@ impl Server {
 
     // GTFS
     let schedule = axum::Router::new()
-      .route("/stop/schedule/{provider}/{id}", get(handlers::stop::schedule))
+      .route("/stop/schedule/{region}/{id}", get(handlers::stop::schedule))
       .layer(axum::middleware::from_fn_with_state(state.clone(), middleware::gtfs_daily_cache));
 
     // realtime
     let realtime = axum::Router::new()
       .route("/health", get(handlers::health::health))
       .route("/buses", get(handlers::bus::list))
-      .route("/stop/arrivals/{provider}/{id}", get(handlers::stop::arrivals))
-      .route("/stop/buses/{provider}/{id}", get(handlers::stop::buses))
+      .route("/stop/arrivals/{region}/{id}", get(handlers::stop::arrivals))
+      .route("/stop/buses/{region}/{id}", get(handlers::stop::buses))
       .route("/line/buses/{provider}/{id}", get(handlers::bus::line))
       .route("/route/times/{provider}/{id}", get(handlers::routes::times))
       .route("/route/schedule/{provider}/{id}", get(handlers::routes::schedule))

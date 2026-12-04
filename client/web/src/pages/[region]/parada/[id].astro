@@ -2,7 +2,14 @@
 import {PUBLIC_SITE_URL} from 'astro:env/client';
 import Base from '~/layouts/Base.astro';
 import {api} from '~/lib/api/client';
-import {isTerminalStop, orderedRefs, providerInfo, providerOf, serviceOf, stopKicker} from '~/lib/domain/providers';
+import {
+  isTerminalStop,
+  mainService,
+  orderedSiblings,
+  providerInfo,
+  servicesOf,
+  stopKicker,
+} from '~/lib/domain/providers';
 import type {Region} from '~/lib/domain/regions';
 import {fullStopName, rawId} from '~/lib/format';
 import LineBadge from '~/lib/line/LineBadge';
@@ -19,12 +26,12 @@ const {region} = Astro.props as {region: Region};
 const stop = await api.stop(Astro.params.id!);
 const lineArea = new Map((await lineAreas()).map((l) => [l.line, l.area]));
 const name = stop.stop_name;
-const number = rawId(stop.siblings[0] ?? stop.stop_id);
-const siblings = orderedRefs(stop.siblings);
-const service = serviceOf(stop.stop_id);
-const only = providerInfo(providerOf(stop.stop_id)).only;
+const number = rawId(stop.siblings[0]?.id ?? stop.stop_id);
+const siblings = orderedSiblings(stop.siblings);
+const service = mainService(stop.sources);
+const only = servicesOf(stop.sources).length === 1 ? providerInfo(stop.sources[0]).only : undefined;
 const place = fullStopName(name, stop.station);
-const kicker = stopKicker(stop.stop_id, name, number, stop.station);
+const kicker = stopKicker(service, name, number, stop.station);
 const numbered = service !== 'inter' && !isTerminalStop(name, stop.station);
 const label = stop.station ? place : numbered ? `${kicker} · ${name}` : name;
 const lineList = stop.lines
@@ -60,12 +67,12 @@ const jsonLd = JSON.stringify({
 
       {siblings.length > 1 ? (
         <nav class='services' aria-label='Tipo de servicio'>
-          {siblings.map((ref) => (
+          {siblings.map((s) => (
             <a
-              href={href.stop(region.slug, ref)}
-              class:list={{current: ref === stop.stop_id}}
-              aria-current={ref === stop.stop_id ? 'page' : undefined}>
-              {providerInfo(providerOf(ref)).label}
+              href={href.stop(region.slug, s.id)}
+              class:list={{current: s.id === stop.stop_id}}
+              aria-current={s.id === stop.stop_id ? 'page' : undefined}>
+              {providerInfo(s.sources[0]).label}
             </a>
           ))}
         </nav>
@@ -96,7 +103,7 @@ const jsonLd = JSON.stringify({
       )}
     </section>
 
-    <SourceCredit provider={providerOf(stop.stop_id)} />
+    <SourceCredit provider={stop.sources[0]} />
   </main>
 </Base>
 

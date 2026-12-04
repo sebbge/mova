@@ -1,9 +1,11 @@
+use super::super::stop::StopKey;
 use super::course::VariantRow;
 use super::{
   DayType, DirectionInfo, LineCourse, Route, RouteSchedule, RouteShape, RouteStop, RouteTimes, ScheduleDeparture,
   ScheduleHour,
 };
 use crate::scope::Scope;
+use crate::sdk::Ref;
 
 use chrono::{Datelike, NaiveDate, Timelike, Weekday};
 use std::collections::{HashMap, VecDeque};
@@ -185,24 +187,48 @@ impl RouteShape {
       None => serde_json::Value::Null,
     };
 
+    #[derive(sqlx::FromRow)]
+    struct StopRow {
+      stop_id: String,
+      cluster: String,
+      stop_name: String,
+      area: Option<String>,
+      stop_sequence: i32,
+      lat: f64,
+      lng: f64,
+      bearing_rad: Option<f64>,
+      station: Option<String>,
+      platform: Option<String>,
+    }
+
     let q = r#"
-      SELECT s.provider || '-' || s.stop_id AS stop_id,
-             COALESCE(s.cluster, s.provider || '-' || s.stop_id) AS cluster,
+      SELECT s.stop_id, COALESCE(s.cluster, s.stop_id) AS cluster,
              s.stop_name, s.area, st.stop_sequence, round(ST_Y(s.geom::geometry)::numeric, 5)::float8 AS lat, round(ST_X(s.geom::geometry)::numeric, 5)::float8 AS lng, s.bearing_rad,
              s.station, s.platform
-      FROM stop_times st JOIN stops s ON s.region = st.region AND s.provider = st.provider AND s.stop_id = st.stop_id
+      FROM stop_times st JOIN stops s ON s.region = st.region AND s.stop_id = st.stop_id
       WHERE st.region = $2 AND st.provider = $3 AND st.trip_id = $1
       ORDER BY st.stop_sequence
     "#;
-    let stops = sqlx::query_as::<_, RouteStop>(q)
-      .bind(&r.trip_id)
-      .bind(scope.region.id())
-      .bind(scope.provider)
-      .fetch_all(db)
-      .await?;
+    let rows: Vec<StopRow> =
+      sqlx::query_as(q).bind(&r.trip_id).bind(scope.region.id()).bind(scope.provider).fetch_all(db).await?;
+    let stops = rows
+      .into_iter()
+      .map(|s| RouteStop {
+        stop_id: StopKey::new(scope.region, s.stop_id),
+        cluster: StopKey::new(scope.region, s.cluster),
+        stop_name: s.stop_name,
+        area: s.area,
+        stop_sequence: s.stop_sequence,
+        lat: s.lat,
+        lng: s.lng,
+        bearing_rad: s.bearing_rad,
+        station: s.station,
+        platform: s.platform,
+      })
+      .collect();
 
     Ok(RouteShape {
-      route_id: crate::scope::Scope::qualify(scope.provider, &r.route_id),
+      route_id: Ref::new(scope.provider, &r.route_id).to_string(),
       shape_id: r.shape_id,
       direction_id: r.direction_id,
       headsign: r.headsign,
@@ -216,8 +242,7 @@ impl RouteShape {
 impl RouteTimes {
   /// Next trip times through `stop`, aligned with `stops`
   async fn get(db: &crate::Db, scope: &Scope, shape: &RouteShape, stop: Option<&str>) -> crate::Result<Self> {
-    let prefix = format!("{}-", scope.provider);
-    let route_id = shape.route_id.strip_prefix(&prefix).unwrap_or(&shape.route_id);
+    let route_id = shape.route_id.parse::<Ref>().map(|r| r.id).unwrap_or_default();
 
     // yesterday past 24 h, 1 min grace, local time from here
     let now = chrono::Local::now();
@@ -260,7 +285,7 @@ impl RouteTimes {
     let rows: Vec<(String, i32)> = sqlx::query_as(q)
       .bind(scope.region.id())
       .bind(scope.provider)
-      .bind(route_id)
+      .bind(&route_id)
       .bind(shape.direction_id)
       .bind(&shape.shape_id)
       .bind(&shape.headsign)
@@ -277,7 +302,7 @@ impl RouteTimes {
     let times = if by_stop.is_empty() {
       vec![]
     } else {
-      shape.stops.iter().map(|s| by_stop.get_mut(s.stop_id.strip_prefix(&prefix)?)?.pop_front()).collect()
+      shape.stops.iter().map(|s| by_stop.get_mut(&s.stop_id.id)?.pop_front()).collect()
     };
     Ok(Self { times })
   }

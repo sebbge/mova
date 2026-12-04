@@ -2,8 +2,6 @@ import {createSignal, type Accessor, type Setter} from 'solid-js';
 import {api} from '~/lib/api/client';
 import type {Bus, BusRoute, DayType, LineCourse, RouteSchedule, RouteShape} from '~/lib/api/types';
 import {courseSides, holds} from '~/lib/domain/courses';
-import {providerOf} from '~/lib/domain/providers';
-import {rawId} from '~/lib/format';
 
 type Stop = (() => void) | undefined;
 
@@ -82,9 +80,8 @@ export class LineFeed {
     this.#setCourses(null);
     if (!provider || !line) return;
     const controller = new AbortController();
-    const stop = stopRef && providerOf(stopRef) === provider ? rawId(stopRef) : null;
     api
-      .lineCourses(provider, line, stop, {signal: controller.signal})
+      .lineCourses(provider, line, stopRef, {signal: controller.signal})
       .then((courses) => this.#setCourses(courses))
       .catch(() => !controller.signal.aborted && this.#setCourses([]));
     return () => controller.abort();
@@ -163,7 +160,7 @@ export class LineFeed {
     this.#setTimes([]);
     if (!shape) return;
     const controller = new AbortController();
-    const at = {direction: shape.direction_id, shapeId: shape.shape_id, stop: stopRef ? rawId(stopRef) : null};
+    const at = {direction: shape.direction_id, shapeId: shape.shape_id, stop: stopRef};
     const load = async () => {
       try {
         this.#setTimes((await api.routeTimes(shape.route_id, at, {signal: controller.signal})).times);
@@ -183,7 +180,7 @@ export class LineFeed {
     this.#setScheduleFailed(false);
     if (!shape || !stopRef) return;
     const controller = new AbortController();
-    const at = {direction: shape.direction_id, stop: rawId(stopRef), day};
+    const at = {direction: shape.direction_id, stop: stopRef, day};
     const load = async () => {
       try {
         this.#setSchedule(await api.routeSchedule(shape.route_id, at, {signal: controller.signal}));

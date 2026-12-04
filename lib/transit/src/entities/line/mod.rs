@@ -1,3 +1,4 @@
+use super::stop::StopKey;
 use serde::{Deserialize, Serialize};
 
 mod course;
@@ -64,11 +65,11 @@ pub struct DirectionInfo {
   pub headsign: Option<String>,
 }
 
-#[derive(Debug, Serialize, Deserialize, sqlx::FromRow)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct RouteStop {
-  pub stop_id: String,
+  pub stop_id: StopKey,
   /// Shelter ref
-  pub cluster: String,
+  pub cluster: StopKey,
   pub stop_name: String,
   #[serde(skip_serializing_if = "Option::is_none")]
   pub area: Option<String>,

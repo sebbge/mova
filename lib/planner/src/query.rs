@@ -1,5 +1,6 @@
 use crate::fare::{Fare, Rider};
 use mova_core::{Ref, geo::Point};
+use mova_transit::entities::stop::StopKey;
 
 use chrono::NaiveDateTime;
 use serde::{Deserialize, Serialize};
@@ -76,7 +77,7 @@ impl Leg {
 #[derive(Clone, Debug, Serialize)]
 #[serde(untagged)]
 pub enum Place {
-  Stop { id: Ref, name: String, lat: f64, lng: f64 },
+  Stop { id: StopKey, name: String, lat: f64, lng: f64 },
   Point { lat: f64, lng: f64 },
 }
 

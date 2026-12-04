@@ -1,7 +1,10 @@
 // https://api.montevideo.gub.uy/apidocs/publictransport#/gtfs
 // https://gtfs.org/
 use crate::Db;
+use crate::entities::stop::SourceStops;
 use crate::sdk::feed::{Feed, StopName};
+use crate::sdk::geo::Point;
+use crate::sdk::provider::Provider;
 
 use gtfs_structures::Gtfs;
 use std::collections::HashSet;
@@ -32,17 +35,18 @@ impl LocalGtfs {
     db: &Db,
     gtfs: &Gtfs,
     new_version: &str,
-    provider: &str,
-    authority: crate::sdk::region::Region,
+    handle: &Provider,
+    priority: &[String],
     names: &dyn Feed,
     extras: &crate::sdk::feed::Static,
   ) -> crate::Result<()> {
+    let (provider, authority) = (handle.id, handle.authority);
     let region = authority.id();
     let mut tx = db.begin().await?;
     Self::clear_provider(&mut tx, provider).await?;
 
     let mut loaded = Loaded::default();
-    Self::insert_stops(&mut tx, gtfs, provider, region, names, &mut loaded).await?;
+    Self::insert_stops(&mut tx, gtfs, handle, priority, names, &mut loaded).await?;
     Self::insert_routes(&mut tx, gtfs, provider, region, names, &mut loaded).await?;
     Self::insert_shapes(&mut tx, gtfs, provider, region, &mut loaded).await?;
     Self::insert_calendar(&mut tx, gtfs, provider, region, &mut loaded).await?;
@@ -67,7 +71,7 @@ impl LocalGtfs {
 
   /// Stats for the rows of this transaction
   async fn analyze(tx: &mut Tx<'_>) -> crate::Result<()> {
-    for table in ["stops", "routes", "shapes", "calendar", "trips", "stop_times"] {
+    for table in ["stop_sources", "stops", "routes", "shapes", "calendar", "trips", "stop_times"] {
       let analyze = format!("ANALYZE {table}");
       sqlx::query(sqlx::AssertSqlSafe(analyze)).execute(tx.as_mut()).await?;
     }
@@ -83,7 +87,6 @@ impl LocalGtfs {
       "DELETE FROM shapes WHERE provider = $1",
       "DELETE FROM calendar WHERE provider = $1",
       "DELETE FROM routes WHERE provider = $1",
-      "DELETE FROM stops WHERE provider = $1",
     ] {
       sqlx::query(q).bind(provider).execute(tx.as_mut()).await?;
     }
@@ -107,7 +110,7 @@ impl LocalGtfs {
       FROM (
         SELECT DISTINCT ON (p.region, p.route_id) p.region, p.route_id, s.area
         FROM passes p
-        JOIN stops s ON s.region = p.region AND s.provider = p.provider AND s.stop_id = p.stop_id
+        JOIN stops s ON s.region = p.region AND s.stop_id = p.stop_id
         WHERE s.area IS NOT NULL
         GROUP BY p.region, p.route_id, s.area
         ORDER BY p.region, p.route_id, count(*) DESC, s.area
@@ -119,23 +122,21 @@ impl LocalGtfs {
     Ok(())
   }
 
-  /// Marks zone markers, before their schedules move
   async fn mark_zonal(tx: &mut Tx<'_>, provider: &str, region: &str) -> crate::Result<()> {
     let q = r#"
     UPDATE stops s SET zonal = TRUE
-    WHERE s.region = $2 AND s.provider = $1
+    WHERE s.region = $2 AND s.sources = ARRAY[$1::text]
       AND EXISTS (SELECT 1 FROM stop_times t
-                  WHERE t.region = s.region AND t.provider = s.provider AND t.stop_id = s.stop_id
+                  WHERE t.region = s.region AND t.provider = $1 AND t.stop_id = s.stop_id
                     AND NOT t.interpolated)
       AND NOT EXISTS (SELECT 1 FROM stop_lines l
-                      WHERE l.region = s.region AND l.provider = s.provider AND l.stop_id = s.stop_id)
+                      WHERE l.region = s.region AND l.provider = $1 AND l.stop_id = s.stop_id)
     "#;
     let done = sqlx::query(q).bind(provider).bind(region).execute(tx.as_mut()).await?;
     tracing::info!(markers = done.rows_affected(), "[gtfs] zonal markers found");
     Ok(())
   }
 
-  /// Checked against `stops` and `routes` in the INSERT
   async fn insert_stop_lines(
     tx: &mut Tx<'_>,
     roster: &crate::sdk::feed::LinesByStop,
@@ -156,8 +157,8 @@ impl LocalGtfs {
       INSERT INTO stop_lines (region, provider, stop_id, line)
       SELECT $3, $4, t.stop_id, t.line
       FROM UNNEST($1::text[], $2::text[]) AS t(stop_id, line)
-      WHERE EXISTS (SELECT 1 FROM stops s
-                    WHERE s.region = $3 AND s.provider = $4 AND s.stop_id = t.stop_id)
+      WHERE EXISTS (SELECT 1 FROM stop_sources s
+                    WHERE s.region = $3 AND s.stop_id = t.stop_id AND s.source = $4)
         AND EXISTS (SELECT 1 FROM routes r
                     WHERE r.region = $3 AND r.provider = $4 AND r.route_short_name = t.line)
       ON CONFLICT DO NOTHING
@@ -171,24 +172,17 @@ impl LocalGtfs {
   async fn insert_stops<'g>(
     tx: &mut Tx<'_>,
     gtfs: &'g Gtfs,
-    provider: &str,
-    region: &str,
+    handle: &Provider,
+    priority: &[String],
     names: &dyn Feed,
     loaded: &mut Loaded<'g>,
   ) -> crate::Result<()> {
-    let len = gtfs.stops.len();
-    tracing::info!("[gtfs] syncing {} stops", len);
+    tracing::info!("[gtfs] syncing {} stops", gtfs.stops.len());
 
-    let mut stop_ids: Vec<String> = Vec::with_capacity(len);
-    let mut stop_names: Vec<String> = Vec::with_capacity(len);
-    let mut stations: Vec<Option<String>> = Vec::with_capacity(len);
-    let mut platforms: Vec<Option<String>> = Vec::with_capacity(len);
-    let mut lngs: Vec<f64> = Vec::with_capacity(len);
-    let mut lats: Vec<f64> = Vec::with_capacity(len);
-
+    let mut stops = SourceStops::default();
     for (id, stop) in &gtfs.stops {
-      let (lng, lat) = match (stop.longitude, stop.latitude) {
-        (Some(lng), Some(lat)) if lng != 0.0 && lat != 0.0 => (lng, lat),
+      let at = match (stop.longitude, stop.latitude) {
+        (Some(lng), Some(lat)) if lng != 0.0 && lat != 0.0 => Point { lat, lng },
         _ => {
           tracing::warn!(stop_id = %id, "[gtfs] stop has missing or zero coordinates, skipping");
           continue;
@@ -196,39 +190,14 @@ impl LocalGtfs {
       };
 
       loaded.stops.insert(id);
-      stop_ids.push(id.clone());
       let (name, platform) = match stop.name.as_deref().map(|n| names.stop(n)) {
         Some(StopName { name, platform }) => (name, platform),
         None => ("Parada de bus".to_string(), None),
       };
-      stop_names.push(name);
-      let (station, code) = platform.map(|p| (p.station, p.code)).unzip();
-      stations.push(station);
-      platforms.push(code);
-      lngs.push(lng);
-      lats.push(lat);
+      stops.push(id.clone(), name, at, platform);
     }
 
-    let q = r#"
-      INSERT INTO stops (region, provider, stop_id, stop_name, geom, area, station, platform)
-      SELECT $5, $6, t.stop_id, t.stop_name, p.g::geography, a.code, t.station, t.platform
-      FROM UNNEST($1::text[], $2::text[], $3::float8[], $4::float8[], $7::text[], $8::text[])
-        AS t(stop_id, stop_name, lng, lat, station, platform)
-      CROSS JOIN LATERAL (SELECT ST_SetSRID(ST_MakePoint(t.lng, t.lat), 4326) AS g) p
-      LEFT JOIN LATERAL (SELECT code FROM area_parts WHERE ST_Intersects(geom, p.g) LIMIT 1) a ON true
-      "#;
-    sqlx::query(q)
-      .bind(&stop_ids)
-      .bind(&stop_names)
-      .bind(&lngs)
-      .bind(&lats)
-      .bind(region)
-      .bind(provider)
-      .bind(&stations)
-      .bind(&platforms)
-      .execute(tx.as_mut())
-      .await?;
-    Ok(())
+    stops.replace(tx.as_mut(), handle.authority, handle.id, priority).await
   }
 
   async fn insert_routes<'g>(

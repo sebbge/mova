@@ -1,8 +1,8 @@
 use super::super::bus::Bus;
 use super::corridor::Polyline;
 use super::{
-  ApproachingBusRow, PastStopBusRow, ScheduleProfile, ScheduledLine, ServiceKey, Stop, StopArrival, StopDetail,
-  StopHit, StopItem, StopLine, StopLines, StopRoute, StopSchedule,
+  ApproachingBusRow, PastStopBusRow, ScheduleProfile, ScheduledLine, ServiceKey, Sibling, Stop, StopArrival,
+  StopDetail, StopHit, StopItem, StopKey, StopLine, StopLines, StopRoute, StopSchedule,
 };
 use crate::cache::Encoding;
 use crate::scope::Scope;
@@ -10,9 +10,9 @@ use crate::scope::Scope;
 use std::collections::HashMap;
 
 impl Stop {
-  pub async fn name(db: &crate::Db, scope: &Scope, stop_id: &str) -> crate::Result<Option<String>> {
-    let q = "SELECT stop_name FROM stops WHERE region = $1 AND provider = $2 AND stop_id = $3";
-    Ok(sqlx::query_scalar(q).bind(scope.region.id()).bind(scope.provider).bind(stop_id).fetch_optional(db).await?)
+  pub async fn name(db: &crate::Db, key: &StopKey) -> crate::Result<Option<String>> {
+    let q = "SELECT stop_name FROM stops WHERE region = $1 AND stop_id = $2";
+    Ok(sqlx::query_scalar(q).bind(key.region.id()).bind(&key.id).fetch_optional(db).await?)
   }
 }
 
@@ -216,7 +216,7 @@ impl StopLine {
 
 //- sql
 impl StopSchedule {
-  pub async fn get(db: &crate::Db, scope: &Scope, stop_id: &str) -> crate::Result<Self> {
+  pub async fn get(db: &crate::Db, key: &StopKey) -> crate::Result<Self> {
     use chrono::Local;
 
     #[derive(sqlx::FromRow)]
@@ -233,7 +233,7 @@ impl StopSchedule {
     WITH here AS MATERIALIZED (
       SELECT st.*, t.route_id, t.service_id, t.trip_headsign FROM stop_times st
       JOIN trips t ON t.region = st.region AND t.provider = st.provider AND t.trip_id = st.trip_id
-      WHERE st.region = $2 AND st.provider = $3 AND st.stop_id = $1
+      WHERE st.region = $2 AND st.stop_id = $1
         AND EXISTS (SELECT 1 FROM stop_times nx WHERE nx.region = st.region AND nx.provider = st.provider
                     AND nx.trip_id = st.trip_id AND nx.stop_sequence > st.stop_sequence)
     )
@@ -244,9 +244,9 @@ impl StopSchedule {
     JOIN routes   r ON r.region = st.region AND r.provider = st.provider AND r.route_id = st.route_id
     JOIN calendar c ON c.region = st.region AND c.provider = st.provider AND c.service_id = st.service_id
     WHERE st.departure_time <= INTERVAL '1 day'
-      AND c.start_date <= $4::date
-      AND c.end_date   >= $4::date
-      AND CASE EXTRACT(DOW FROM $4::date)::int
+      AND c.start_date <= $3::date
+      AND c.end_date   >= $3::date
+      AND CASE EXTRACT(DOW FROM $3::date)::int
             WHEN 1 THEN c.monday    WHEN 2 THEN c.tuesday
             WHEN 3 THEN c.wednesday WHEN 4 THEN c.thursday
             WHEN 5 THEN c.friday    WHEN 6 THEN c.saturday
@@ -262,9 +262,9 @@ impl StopSchedule {
     JOIN routes   r ON r.region = st.region AND r.provider = st.provider AND r.route_id = st.route_id
     JOIN calendar c ON c.region = st.region AND c.provider = st.provider AND c.service_id = st.service_id
     WHERE st.departure_time > INTERVAL '1 day'
-      AND c.start_date <= $4::date - 1
-      AND c.end_date   >= $4::date - 1
-      AND CASE EXTRACT(DOW FROM $4::date - 1)::int
+      AND c.start_date <= $3::date - 1
+      AND c.end_date   >= $3::date - 1
+      AND CASE EXTRACT(DOW FROM $3::date - 1)::int
             WHEN 1 THEN c.monday    WHEN 2 THEN c.tuesday
             WHEN 3 THEN c.wednesday WHEN 4 THEN c.thursday
             WHEN 5 THEN c.friday    WHEN 6 THEN c.saturday
@@ -272,13 +272,8 @@ impl StopSchedule {
           END = true
     "#;
     let now = Local::now();
-    let rows: Vec<Row> = sqlx::query_as(q)
-      .bind(stop_id)
-      .bind(scope.region.id())
-      .bind(scope.provider)
-      .bind(now.date_naive())
-      .fetch_all(db)
-      .await?;
+    let rows: Vec<Row> =
+      sqlx::query_as(q).bind(&key.id).bind(key.region.id()).bind(now.date_naive()).fetch_all(db).await?;
 
     /// Departures attributed by us
     #[derive(Default)]
@@ -323,10 +318,10 @@ impl StopSchedule {
 
 //- sql
 impl Stop {
-  pub async fn get(db: &crate::Db, scope: &Scope, stop_id: &str) -> crate::Result<Self> {
+  pub async fn get(db: &crate::Db, key: &StopKey) -> crate::Result<Self> {
     #[derive(sqlx::FromRow)]
     struct StopRow {
-      stop_id: String,
+      sources: Vec<String>,
       stop_name: String,
       area: Option<String>,
       lat: f64,
@@ -334,18 +329,19 @@ impl Stop {
       bearing_rad: Option<f64>,
     }
 
+    let (region, stop_id) = (key.region.id(), key.id.as_str());
     let q = r#"
-    SELECT s.stop_id, s.stop_name, s.area, s.bearing_rad,
+    SELECT s.sources, s.stop_name, s.area, s.bearing_rad,
            round(ST_Y(s.geom::geometry)::numeric, 5)::float8 AS lat,
            round(ST_X(s.geom::geometry)::numeric, 5)::float8 AS lng
-    FROM stops s WHERE s.region = $2 AND s.provider = $3 AND s.stop_id = $1
+    FROM stops s WHERE s.region = $2 AND s.stop_id = $1
     "#;
-    let row: Option<StopRow> =
-      sqlx::query_as(q).bind(stop_id).bind(scope.region.id()).bind(scope.provider).fetch_optional(db).await?;
-    let row = row.ok_or_else(|| crate::Error::NotFound(format!("stop {stop_id} not found")))?;
+    let row: Option<StopRow> = sqlx::query_as(q).bind(stop_id).bind(region).fetch_optional(db).await?;
+    let row = row.ok_or_else(|| crate::Error::NotFound(format!("stop {key} not found")))?;
 
     #[derive(sqlx::FromRow)]
     struct RouteRow {
+      provider: String,
       line: String,
       area: Option<String>,
       destination: Option<String>,
@@ -357,82 +353,89 @@ impl Stop {
     WITH here AS MATERIALIZED (
       SELECT t.region, t.provider, t.route_id, t.trip_headsign FROM stop_times st
       JOIN trips t ON t.region = st.region AND t.provider = st.provider AND t.trip_id = st.trip_id
-      WHERE st.region = $2 AND st.provider = $3 AND st.stop_id = $1
+      WHERE st.region = $2 AND st.stop_id = $1
         AND EXISTS (SELECT 1 FROM stop_times nx WHERE nx.region = st.region AND nx.provider = st.provider
                     AND nx.trip_id = st.trip_id AND nx.stop_sequence > st.stop_sequence)
     ),
     scheduled AS (
-      SELECT r.route_short_name AS line, a.trip_headsign AS destination, COUNT(*) AS n
+      SELECT a.provider, r.route_short_name AS line, a.trip_headsign AS destination, COUNT(*) AS n
       FROM here a
       JOIN routes r ON r.region = a.region AND r.provider = a.provider AND r.route_id = a.route_id
-      GROUP BY r.route_short_name, a.trip_headsign
+      GROUP BY a.provider, r.route_short_name, a.trip_headsign
     ),
     roster_only AS (
-      SELECT sl.line, NULL::text AS destination, 0::bigint AS n
+      SELECT sl.provider, sl.line, NULL::text AS destination, 0::bigint AS n
       FROM stop_lines sl
-      WHERE sl.region = $2 AND sl.provider = $3 AND sl.stop_id = $1
-        AND NOT EXISTS (SELECT 1 FROM scheduled ch WHERE ch.line = sl.line)
+      WHERE sl.region = $2 AND sl.stop_id = $1
+        AND NOT EXISTS (SELECT 1 FROM scheduled ch WHERE ch.provider = sl.provider AND ch.line = sl.line)
     )
-    SELECT line, destination,
-           (SELECT r.area FROM routes r WHERE r.region = $2 AND r.provider = $3
+    SELECT provider, line, destination,
+           (SELECT r.area FROM routes r WHERE r.region = $2 AND r.provider = u.provider
               AND r.route_short_name = u.line AND r.area IS NOT NULL LIMIT 1) AS area
     FROM (
       SELECT * FROM scheduled UNION ALL SELECT * FROM roster_only
     ) u
     ORDER BY NULLIF(regexp_replace(line, '\D', '', 'g'), '')::bigint NULLS LAST,
              line,
+             provider,
              n DESC
     "#;
-    let rows: Vec<RouteRow> =
-      sqlx::query_as(q).bind(stop_id).bind(scope.region.id()).bind(scope.provider).fetch_all(db).await?;
+    let rows: Vec<RouteRow> = sqlx::query_as(q).bind(stop_id).bind(region).fetch_all(db).await?;
 
     let mut lines: Vec<StopRoute> = Vec::new();
     for r in rows {
       let dest = r.destination;
       match lines.last_mut() {
-        Some(last) if last.line == r.line => {
+        Some(last) if last.line == r.line && last.provider == r.provider => {
           if let Some(d) = dest
             && !last.destinations.contains(&d)
           {
             last.destinations.push(d);
           }
         }
-        _ => lines.push(StopRoute { line: r.line, area: r.area, destinations: dest.into_iter().collect() }),
+        _ => lines.push(StopRoute {
+          provider: r.provider,
+          line: r.line,
+          area: r.area,
+          destinations: dest.into_iter().collect(),
+        }),
       }
     }
 
     // leading stop first
     let q = r#"
     WITH this_stop AS (
-      SELECT region, COALESCE(cluster, provider || '-' || stop_id) AS grp
-      FROM stops WHERE region = $2 AND provider = $3 AND stop_id = $1
+      SELECT region, COALESCE(cluster, stop_id) AS grp
+      FROM stops WHERE region = $2 AND stop_id = $1
     )
-    SELECT s.provider || '-' || s.stop_id AS reference, s.stop_name, s.station, s.platform
+    SELECT s.region, s.stop_id, s.sources, s.stop_name, s.station, s.platform
     FROM stops s JOIN this_stop e ON s.region = e.region
-    WHERE COALESCE(s.cluster, s.provider || '-' || s.stop_id) = e.grp
-    ORDER BY (s.provider || '-' || s.stop_id = e.grp) DESC, s.provider
+    WHERE COALESCE(s.cluster, s.stop_id) = e.grp
+    ORDER BY (s.stop_id = e.grp) DESC, s.sources[1], s.stop_id
     "#;
 
     #[derive(sqlx::FromRow)]
     struct SiblingRow {
-      reference: String,
+      #[sqlx(flatten)]
+      id: StopKey,
+      sources: Vec<String>,
       stop_name: String,
       station: Option<String>,
       platform: Option<String>,
     }
 
-    let group: Vec<SiblingRow> =
-      sqlx::query_as(q).bind(stop_id).bind(scope.region.id()).bind(scope.provider).fetch_all(db).await?;
+    let group: Vec<SiblingRow> = sqlx::query_as(q).bind(stop_id).bind(region).fetch_all(db).await?;
 
     // shelter named after the leading stop
     let (stop_name, station, platform) = match group.first() {
       Some(s) => (s.stop_name.clone(), s.station.clone(), s.platform.clone()),
       None => (row.stop_name, None, None),
     };
-    let siblings: Vec<String> = group.into_iter().map(|s| s.reference).collect();
+    let siblings: Vec<Sibling> = group.into_iter().map(|s| Sibling { id: s.id, sources: s.sources }).collect();
 
     Ok(Self {
-      stop_id: crate::scope::Scope::qualify(scope.provider, &row.stop_id),
+      stop_id: key.clone(),
+      sources: row.sources,
       stop_name,
       station,
       platform,
@@ -449,15 +452,19 @@ impl Stop {
   pub async fn list(db: &crate::Db, area: &str) -> crate::Result<Vec<StopItem>> {
     // area is nullable
     let q = r#"
-    SELECT s.provider || '-' || s.stop_id AS id, s.stop_name AS name,
+    SELECT s.region, s.stop_id, s.stop_name AS name,
            round(ST_Y(s.geom::geometry)::numeric, 5)::float8 AS lat,
            round(ST_X(s.geom::geometry)::numeric, 5)::float8 AS lng,
-           g.providers, s.station, s.platform, f.footprint
+           COALESCE(g.sources, s.sources) AS sources, s.station, s.platform, f.footprint
     FROM stops s
     LEFT JOIN LATERAL (
-      SELECT array_agg(DISTINCT o.provider) AS providers
-      FROM stops o
-      WHERE o.region = s.region AND o.cluster = s.cluster
+      SELECT array_agg(u.source ORDER BY u.rank) AS sources
+      FROM (
+        SELECT o.source, min((c.stop_id <> s.stop_id)::int * 100 + o.i) AS rank
+        FROM stops c, unnest(c.sources) WITH ORDINALITY AS o(source, i)
+        WHERE c.region = s.region AND c.cluster = s.cluster
+        GROUP BY o.source
+      ) u
     ) g ON s.cluster IS NOT NULL
     LEFT JOIN LATERAL (
       SELECT ARRAY(
@@ -467,17 +474,16 @@ impl Stop {
         ORDER BY d.path, u.i
       ) AS footprint
       FROM terminals t
-      WHERE t.region = s.region AND t.provider = s.provider AND t.stop_id = s.stop_id
+      WHERE t.region = s.region AND t.stop_id = s.stop_id
       ORDER BY ST_Area(t.geom) DESC
       LIMIT 1
     ) f ON true
     WHERE COALESCE(s.area, s.region) = $1
       -- shared shelter: leader only
-      AND (s.cluster IS NULL OR s.cluster = s.provider || '-' || s.stop_id)
+      AND (s.cluster IS NULL OR s.cluster = s.stop_id)
       -- zone markers hidden once their schedules moved
       AND (NOT s.zonal OR EXISTS (
-        SELECT 1 FROM stop_times t
-        WHERE t.region = s.region AND t.provider = s.provider AND t.stop_id = s.stop_id))
+        SELECT 1 FROM stop_times t WHERE t.region = s.region AND t.stop_id = s.stop_id))
     ORDER BY s.stop_id
     "#;
     Ok(sqlx::query_as(q).bind(area).fetch_all(db).await?)
@@ -492,12 +498,12 @@ impl Stop {
     WITH words AS (
       SELECT w FROM unnest(string_to_array(translate(lower($1), 'áéíóúüñ', 'aeiouun'), ' ')) AS w WHERE w <> ''
     )
-    SELECT s.provider || '-' || s.stop_id AS id, s.stop_name AS name,
+    SELECT s.region, s.stop_id, s.stop_name AS name,
            round(ST_Y(s.geom::geometry)::numeric, 5)::float8 AS lat,
            round(ST_X(s.geom::geometry)::numeric, 5)::float8 AS lng,
            COALESCE(s.area, s.region) AS area, s.station, s.platform
     FROM stops s
-    WHERE (s.cluster IS NULL OR s.cluster = s.provider || '-' || s.stop_id)
+    WHERE (s.cluster IS NULL OR s.cluster = s.stop_id)
       AND NOT s.zonal
       AND EXISTS (SELECT 1 FROM words)
       AND NOT EXISTS (
@@ -513,15 +519,15 @@ impl Stop {
   }
 
   pub async fn rebuild_terminals(db: &crate::Db, reach_m: f64) -> crate::Result<u64> {
-    sqlx::query("UPDATE terminals SET region = NULL, provider = NULL, stop_id = NULL").execute(db).await?;
+    sqlx::query("UPDATE terminals SET region = NULL, stop_id = NULL").execute(db).await?;
 
     let q = r#"
-    UPDATE terminals t SET region = d.region, provider = d.provider, stop_id = d.stop_id
+    UPDATE terminals t SET region = d.region, stop_id = d.stop_id
     FROM (
-      SELECT DISTINCT ON (t.osm_id) t.osm_id, s.region, s.provider, s.stop_id
+      SELECT DISTINCT ON (t.osm_id) t.osm_id, s.region, s.stop_id
       FROM terminals t
       JOIN stops s ON ST_DWithin(s.geom, t.geom::geography, $1)
-      WHERE NOT s.zonal AND (s.cluster IS NULL OR s.cluster = s.provider || '-' || s.stop_id)
+      WHERE NOT s.zonal AND (s.cluster IS NULL OR s.cluster = s.stop_id)
       ORDER BY t.osm_id, (s.station IS NOT NULL OR s.stop_name ~* '^(terminal|intercambiador)\M') DESC,
                ST_Distance(s.geom, ST_Centroid(t.geom)::geography)
     ) d
@@ -530,51 +536,41 @@ impl Stop {
     Ok(sqlx::query(q).bind(reach_m).execute(db).await?.rows_affected())
   }
 
-  /// Groups mutually nearest stops of different providers, returns the count
   pub async fn rebuild_clusters(db: &crate::Db, priority: &[String], radius_m: f64) -> crate::Result<u64> {
     sqlx::query("UPDATE stops SET cluster = NULL WHERE cluster IS NOT NULL").execute(db).await?;
 
+    // leader: lowest (rank of its first source, stop_id)
     let q = r#"
-    WITH prio AS (
-      SELECT provider, rank FROM unnest($1::text[]) WITH ORDINALITY AS t(provider, rank)
-    ),
-    neighbor AS (
-      SELECT DISTINCT ON (a.region, a.provider, a.stop_id)
-             a.region, a.provider AS ap, a.stop_id AS aid, b.provider AS bp, b.stop_id AS bid
+    WITH neighbor AS (
+      SELECT DISTINCT ON (a.region, a.stop_id) a.region, a.stop_id AS aid, b.stop_id AS bid, m.leader
       FROM stops a
       JOIN stops b
         ON b.region = a.region
-       AND b.provider <> a.provider
+       AND NOT (b.sources && a.sources)
        AND NOT b.zonal
        AND ST_DWithin(a.geom, b.geom, $2)
-      JOIN prio pa ON pa.provider = a.provider
-      JOIN prio pb ON pb.provider = b.provider
+      CROSS JOIN LATERAL (
+        SELECT (COALESCE(array_position($1::text[], a.sources[1]), cardinality($1::text[]) + 1), a.stop_id)
+             < (COALESCE(array_position($1::text[], b.sources[1]), cardinality($1::text[]) + 1), b.stop_id) AS a_leads
+      ) r
       -- perpendicular to the leader's heading is the opposite sidewalk
       -- angle ignored under 10 m
       CROSS JOIN LATERAL (
-        SELECT CASE WHEN pa.rank < pb.rank THEN a.bearing_rad ELSE b.bearing_rad END AS heading,
-               CASE WHEN pa.rank < pb.rank THEN ST_Azimuth(a.geom, b.geom) ELSE ST_Azimuth(b.geom, a.geom) END AS hacia
+        SELECT CASE WHEN r.a_leads THEN a.stop_id ELSE b.stop_id END AS leader,
+               CASE WHEN r.a_leads THEN a.bearing_rad ELSE b.bearing_rad END AS heading,
+               CASE WHEN r.a_leads THEN ST_Azimuth(a.geom, b.geom) ELSE ST_Azimuth(b.geom, a.geom) END AS hacia
       ) m
       WHERE ST_Distance(a.geom, b.geom) <= 10 OR m.heading IS NULL
          OR degrees(abs(atan2(sin(m.hacia - m.heading), cos(m.hacia - m.heading)))) NOT BETWEEN 60 AND 120
-      ORDER BY a.region, a.provider, a.stop_id, ST_Distance(a.geom, b.geom), b.provider, b.stop_id
+      ORDER BY a.region, a.stop_id, ST_Distance(a.geom, b.geom), b.stop_id
     ),
     mutual AS (
       SELECT v.* FROM neighbor v
-      JOIN neighbor w
-        ON w.region = v.region AND w.ap = v.bp AND w.aid = v.bid
-       AND w.bp = v.ap AND w.bid = v.aid
-    ),
-    leader AS (
-      SELECT m.region, m.ap, m.aid,
-             CASE WHEN pa.rank < pb.rank THEN m.ap || '-' || m.aid ELSE m.bp || '-' || m.bid END AS cluster
-      FROM mutual m
-      JOIN prio pa ON pa.provider = m.ap
-      JOIN prio pb ON pb.provider = m.bp
+      JOIN neighbor w ON w.region = v.region AND w.aid = v.bid AND w.bid = v.aid
     )
-    UPDATE stops s SET cluster = d.cluster
-    FROM leader d
-    WHERE s.region = d.region AND s.provider = d.ap AND s.stop_id = d.aid
+    UPDATE stops s SET cluster = m.leader
+    FROM mutual m
+    WHERE s.region = m.region AND s.stop_id = m.aid
     "#;
 
     let done = sqlx::query(q).bind(priority).bind(radius_m).execute(db).await?;
@@ -585,9 +581,9 @@ impl Stop {
   pub async fn absorb_zonal_schedules(db: &crate::Db, radius_m: f64) -> crate::Result<u64> {
     let q = r#"
     WITH candidate_pairs AS (
-      SELECT DISTINCT z.region, z.provider, z.stop_id AS zid, t.shape_id
+      SELECT DISTINCT z.region, st.provider, z.stop_id AS zid, t.shape_id
       FROM stops z
-      JOIN stop_times st ON st.region = z.region AND st.provider = z.provider AND st.stop_id = z.stop_id
+      JOIN stop_times st ON st.region = z.region AND st.stop_id = z.stop_id
       JOIN trips t ON t.region = st.region AND t.provider = st.provider AND t.trip_id = st.trip_id
       WHERE z.zonal AND t.shape_id IS NOT NULL
     ),
@@ -595,9 +591,9 @@ impl Stop {
       SELECT DISTINCT ON (p.region, p.provider, p.zid, p.shape_id)
              p.region, p.provider, p.zid, p.shape_id, c.stop_id AS cid
       FROM candidate_pairs p
-      JOIN stops z  ON z.region = p.region AND z.provider = p.provider AND z.stop_id = p.zid
+      JOIN stops z  ON z.region = p.region AND z.stop_id = p.zid
       JOIN shapes sh ON sh.region = p.region AND sh.provider = p.provider AND sh.shape_id = p.shape_id
-      JOIN stops c  ON c.region = p.region AND c.provider = p.provider
+      JOIN stops c  ON c.region = p.region AND p.provider = ANY(c.sources)
                    AND NOT c.zonal AND ST_DWithin(c.geom, z.geom, $1)
       CROSS JOIN LATERAL (
         SELECT ST_Azimuth(
@@ -610,7 +606,7 @@ impl Stop {
               sin(ST_Azimuth(ST_ClosestPoint(sh.geom, c.geom::geometry), c.geom::geometry) - tg.heading),
               cos(ST_Azimuth(ST_ClosestPoint(sh.geom, c.geom::geometry), c.geom::geometry) - tg.heading)
             )) BETWEEN 0 AND 180
-      ORDER BY p.region, p.provider, p.zid, p.shape_id, ST_Distance(c.geom, z.geom)
+      ORDER BY p.region, p.provider, p.zid, p.shape_id, ST_Distance(c.geom, z.geom), c.stop_id
     ),
     crossed AS (
       DELETE FROM stop_times o
@@ -631,9 +627,9 @@ impl Stop {
     // second pass, one-direction markers
     let q = r#"
     WITH one_direction AS (
-      SELECT z.region, z.provider, z.stop_id
+      SELECT z.region, st.provider, z.stop_id
       FROM stops z
-      JOIN stop_times st ON st.region = z.region AND st.provider = z.provider AND st.stop_id = z.stop_id
+      JOIN stop_times st ON st.region = z.region AND st.stop_id = z.stop_id
       JOIN trips t ON t.region = st.region AND t.provider = st.provider AND t.trip_id = st.trip_id
       WHERE z.zonal
       GROUP BY 1, 2, 3
@@ -642,10 +638,10 @@ impl Stop {
     chosen AS (
       SELECT DISTINCT ON (u.region, u.provider, u.stop_id) u.region, u.provider, u.stop_id AS zid, c.stop_id AS cid
       FROM one_direction u
-      JOIN stops z ON z.region = u.region AND z.provider = u.provider AND z.stop_id = u.stop_id
-      JOIN stops c ON c.region = u.region AND c.provider = u.provider
+      JOIN stops z ON z.region = u.region AND z.stop_id = u.stop_id
+      JOIN stops c ON c.region = u.region AND u.provider = ANY(c.sources)
                   AND NOT c.zonal AND ST_DWithin(c.geom, z.geom, $1)
-      ORDER BY u.region, u.provider, u.stop_id, ST_Distance(c.geom, z.geom)
+      ORDER BY u.region, u.provider, u.stop_id, ST_Distance(c.geom, z.geom), c.stop_id
     ),
     crossed AS (
       DELETE FROM stop_times o
@@ -672,13 +668,13 @@ impl Stop {
 
 //- cache
 impl Stop {
-  fn stop_key(scope: &Scope, stop_id: &str) -> String {
-    crate::cache::Cache::key(scope.region.id(), &format!("stop:{}:{stop_id}", scope.provider))
+  fn stop_key(key: &StopKey) -> String {
+    crate::cache::Cache::key(key.region.id(), &format!("stop:{}", key.id))
   }
 
-  pub async fn load(state: &crate::Transit, scope: &Scope, stop_id: &str) -> crate::Result<Self> {
+  pub async fn load(state: &crate::Transit, key: &StopKey) -> crate::Result<Self> {
     let cache = &state.cache;
-    cache.get_or_load(&Self::stop_key(scope, stop_id), cache.until_sync(), Self::get(&state.db, scope, stop_id)).await
+    cache.get_or_load(&Self::stop_key(key), cache.until_sync(), Self::get(&state.db, key)).await
   }
 
   fn list_key(area: &str, enc: Encoding) -> String {
@@ -733,30 +729,27 @@ impl Stop {
 // cache
 
 impl StopSchedule {
-  fn schedule_key(scope: &Scope, stop_id: &str, date: &str) -> String {
-    crate::cache::Cache::key(scope.region.id(), &format!("schedule:{}:{stop_id}:{date}", scope.provider))
+  fn schedule_key(key: &StopKey, date: &str) -> String {
+    crate::cache::Cache::key(key.region.id(), &format!("schedule:{}:{date}", key.id))
   }
 
   /// Expires at midnight
-  pub async fn load(state: &crate::Transit, scope: &Scope, stop_id: &str) -> crate::Result<Self> {
+  pub async fn load(state: &crate::Transit, key: &StopKey) -> crate::Result<Self> {
     let cache = &state.cache;
     let today = chrono::Local::now().format("%Y-%m-%d").to_string();
     let ttl = crate::cache::Cache::until_midnight().min(cache.until_sync());
-    cache.get_or_load(&Self::schedule_key(scope, stop_id, &today), ttl, Self::get(&state.db, scope, stop_id)).await
+    cache.get_or_load(&Self::schedule_key(key, &today), ttl, Self::get(&state.db, key)).await
   }
 }
 impl StopDetail {
   const TTL: u64 = 10;
 
-  fn stop_detail_key(scope: &Scope, stop_id: &str) -> String {
-    crate::cache::Cache::key(scope.region.id(), &format!("stop_detail:{}:{stop_id}", scope.provider))
+  fn stop_detail_key(key: &StopKey) -> String {
+    crate::cache::Cache::key(key.region.id(), &format!("stop_detail:{}", key.id))
   }
 
-  pub async fn load(state: &crate::Transit, scope: &Scope, stop_id: &str) -> crate::Result<Self> {
-    state
-      .cache
-      .get_or_load(&Self::stop_detail_key(scope, stop_id), Self::TTL, Self::assemble(state, scope, stop_id))
-      .await
+  pub async fn load(state: &crate::Transit, key: &StopKey) -> crate::Result<Self> {
+    state.cache.get_or_load(&Self::stop_detail_key(key), Self::TTL, Self::assemble(state, key)).await
   }
 }
 
@@ -771,8 +764,8 @@ macro_rules! projection_cte {
                  COALESCE(s.bearing_rad,
                           (SELECT h.bearing_rad FROM stops h
                            WHERE h.region = s.region AND h.cluster = s.cluster AND h.bearing_rad IS NOT NULL
-                           ORDER BY h.provider, h.stop_id LIMIT 1)) AS heading
-          FROM stops s WHERE s.region = $7 AND s.provider = $8 AND s.stop_id = $5
+                           ORDER BY h.stop_id LIMIT 1)) AS heading
+          FROM stops s WHERE s.region = $7 AND s.stop_id = $5
       ),
       served AS (
           SELECT DISTINCT t.shape_id
@@ -930,7 +923,7 @@ impl StopArrival {
           SELECT array_agg(ST_LineLocatePoint(c.shape, s.geom::geometry) ORDER BY st.stop_sequence) AS fracs,
                  array_agg(EXTRACT(EPOCH FROM st.departure_time)::float8 ORDER BY st.stop_sequence) AS secs
           FROM stop_times st
-          JOIN stops s ON s.region = st.region AND s.provider = st.provider AND s.stop_id = st.stop_id
+          JOIN stops s ON s.region = st.region AND s.stop_id = st.stop_id
           WHERE st.region = $7 AND st.provider = $8 AND st.trip_id = v.trip_id
       ) n ON true
       "#

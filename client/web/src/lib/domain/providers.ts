@@ -1,4 +1,4 @@
-import type {StopItem} from '~/lib/api/types';
+import type {Sibling} from '~/lib/api/types';
 
 export type Service = 'urban' | 'suburban' | 'inter' | 'neutral';
 
@@ -55,13 +55,13 @@ export function providerInfo(id: string | undefined): ProviderInfo {
   return (id && PROVIDERS[id]) || DEFAULT_PROVIDER;
 }
 
-export function serviceOf(ref: string): Service {
-  return providerInfo(providerOf(ref)).service;
+export function mainService(sources: readonly string[]): Service {
+  return providerInfo(sources[0]).service;
 }
 
 // pin split order
-export function stopServices(stop: StopItem): Service[] {
-  const services = new Set(stop.providers ? stop.providers.map((p) => providerInfo(p).service) : [serviceOf(stop.id)]);
+export function servicesOf(sources: readonly string[]): Service[] {
+  const services = new Set(sources.map((p) => providerInfo(p).service));
   return SERVICES.filter((s) => services.has(s));
 }
 
@@ -70,8 +70,8 @@ export function hasLines(provider: string): boolean {
 }
 
 // urban first
-export function orderedRefs(refs: readonly string[]): string[] {
-  return [...refs].sort((a, b) => order(a) - order(b));
+export function orderedSiblings(siblings: readonly Sibling[]): Sibling[] {
+  return [...siblings].sort((a, b) => order(a.sources) - order(b.sources));
 }
 
 export function isTerminalStop(name: string, station?: string | null): boolean {
@@ -80,12 +80,12 @@ export function isTerminalStop(name: string, station?: string | null): boolean {
 }
 
 // terminals and inter without number
-export function stopKicker(ref: string, name: string, number: string, station?: string | null): string {
+export function stopKicker(service: Service, name: string, number: string, station?: string | null): string {
   if (station) return station;
   if (isTerminalStop(name)) return 'Terminal';
-  return serviceOf(ref) === 'inter' ? 'Parada' : `Parada N° ${number}`;
+  return service === 'inter' ? 'Parada' : `Parada N° ${number}`;
 }
 
-function order(ref: string): number {
-  return SERVICES.indexOf(providerInfo(providerOf(ref)).service);
+function order(sources: readonly string[]): number {
+  return SERVICES.indexOf(mainService(sources));
 }
