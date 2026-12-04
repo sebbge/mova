@@ -159,6 +159,8 @@ export const REGIONS: readonly Region[] = [
     id: 'uy-sa',
     slug: 'sa',
     name: 'Salto',
+    fleet: true,
+    allBuses: true,
     bounds: [
       [-58.083, -31.871],
       [-56.01, -30.742],

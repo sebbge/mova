@@ -19,6 +19,7 @@ mova-planner = { path = "planner" }
 # providers
 mova-provider-busmatick = { path = "providers/busmatick" }
 mova-provider-dnt = { path = "providers/dnt" }
+mova-provider-ibus = { path = "providers/ibus" }
 mova-provider-stm = { path = "providers/stm" }
 
 async-trait = "0.1.92"

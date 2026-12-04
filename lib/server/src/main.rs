@@ -5,6 +5,7 @@ use mova_transit as transit;
 mod provider {
   pub use mova_provider_busmatick as busmatick;
   pub use mova_provider_dnt as dnt;
+  pub use mova_provider_ibus as ibus;
   pub use mova_provider_stm as stm;
 }
 
@@ -88,7 +89,7 @@ impl State {
 
 impl Server {
   fn providers() -> Vec<Arc<Provider>> {
-    use provider::{busmatick, dnt, stm};
+    use provider::{busmatick, dnt, ibus, stm};
 
     let var = |key: &str| std::env::var(key).unwrap_or_default();
     let im = stm::StmConfig {
@@ -113,6 +114,7 @@ impl Server {
       ("copay", busmatick::copay(base("COPAY_URL"))),
       ("microrivera", busmatick::microrivera(base("MICRORIVERA_URL"))),
       ("rocha", busmatick::rocha(base("ROCHA_URL"))),
+      ("salto", ibus::salto(ibus::IbusConfig { base: var("IBUS_URL") })),
     ]
     .into_iter()
     .map(|(name, provider)| Arc::new(provider.unwrap_or_else(|e| panic!("{name}: invalid config: {e:?}"))))

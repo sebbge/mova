@@ -1525,6 +1525,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "mova-provider-ibus"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "mova-sdk",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "mova-provider-stm"
 version = "0.1.0"
 dependencies = [
@@ -1566,6 +1579,7 @@ dependencies = [
  "mova-planner",
  "mova-provider-busmatick",
  "mova-provider-dnt",
+ "mova-provider-ibus",
  "mova-provider-stm",
  "mova-sdk",
  "mova-transit",
