@@ -1,5 +1,5 @@
 import {createSignal, For, Show} from 'solid-js';
-import type {Bus, CourseSide, LineCourse, RouteShape, StopLine} from '~/lib/api/types';
+import type {Bus, CourseSide, LineCourse, Variant, StopLine} from '~/lib/api/types';
 import {courseName, courseSides, sideOf} from '~/lib/domain/courses';
 import {providerOf} from '~/lib/domain/providers';
 import {isSelected, type StopSelection} from '~/lib/domain/selection';
@@ -23,8 +23,8 @@ export default function LineSheet(props: {
   line: string;
   courses: LineCourse[] | null; // null while loading
   course: LineCourse | null;
-  shape: RouteShape | null;
-  routeId: string | null;
+  shape: Variant | null;
+  variantRef: string | null;
   direction: number;
   origin: string | null;
   company?: string; // from where the user entered
@@ -42,7 +42,7 @@ export default function LineSheet(props: {
   const [picking, setPicking] = createSignal(false);
 
   const anyRoute = () => props.courses?.flatMap(courseSides)[0]?.route_id ?? '';
-  const inter = () => providerOf(props.routeId ?? anyRoute()) === 'inter';
+  const inter = () => providerOf(props.variantRef ?? anyRoute()) === 'inter';
   const split = () =>
     props.company
       ? splitCompanyLine(props.line, props.company)
@@ -168,7 +168,7 @@ export default function LineSheet(props: {
           )}
         </Show>
 
-        <SourceCredit provider={props.routeId ? providerOf(props.routeId) : undefined} tinted />
+        <SourceCredit provider={props.variantRef ? providerOf(props.variantRef) : undefined} tinted />
       </div>
     </>
   );

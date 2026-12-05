@@ -26,10 +26,12 @@ export interface DirectionInfo {
   headsign?: string;
 }
 
-export interface RouteShape {
+export interface Variant {
+  variant_id: string;
   route_id: string;
   shape_id: string | null;
   direction_id: number;
+  origin?: string;
   headsign?: string;
   shape: LineString | null;
   stops: RouteStop[];
@@ -39,8 +41,8 @@ export interface RouteShape {
 export interface CourseSide {
   route_id: string;
   direction_id: number;
-  shape_id: string | null; // most frequent of shapes
-  shapes: string[];
+  variant: string;
+  variants: string[];
   origin: string | null;
   destination: string | null;
   trips: number;

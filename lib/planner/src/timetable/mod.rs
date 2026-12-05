@@ -14,10 +14,9 @@ pub struct Stop {
 }
 
 pub struct Trip {
-  pub route: Ref,
+  pub variant: Ref,
   pub line: String,
   pub headsign: Option<String>,
-  pub shape_id: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug)]

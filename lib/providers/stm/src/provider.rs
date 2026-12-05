@@ -25,7 +25,7 @@ impl Feed for Stm {
   async fn download(&self) -> Result<Static> {
     let (gtfs, ends) = tokio::join!(self.api.gtfs_download(), self.api.ends());
     let ends = ends.inspect_err(|e| tracing::warn!(error = ?e, "[stm/linevariants] GTFS headsigns kept")).ok();
-    Ok(Static { gtfs: gtfs?, lines_by_stop: None, ends })
+    Ok(Static { gtfs: gtfs?, variants: vec![], lines_by_stop: None, ends })
   }
 
   fn route(&self, raw: &str) -> String {

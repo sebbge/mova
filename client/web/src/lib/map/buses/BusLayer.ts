@@ -1,7 +1,7 @@
 import {Marker, type Map as MapLibreMap} from 'maplibre-gl';
 import {createComponent, createRoot, createSignal, type Setter} from 'solid-js';
 import {render} from 'solid-js/web';
-import type {Bus, RouteShape} from '~/lib/api/types';
+import type {Bus, Variant} from '~/lib/api/types';
 import {follows} from '~/lib/domain/buses';
 import BusPin from './BusPin';
 
@@ -49,7 +49,7 @@ export class BusLayer {
   render(
     buses: Bus[],
     focusId: string | null = null,
-    shape: RouteShape | null = null,
+    shape: Variant | null = null,
     far = false,
     line: string | null = null
   ) {

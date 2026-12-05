@@ -228,11 +228,10 @@ impl Itinerary {
           let trip = &tt.trips[p.trips[row as usize] as usize];
           let (on, off) = (p.time(row as usize, board as usize), p.time(row as usize, alight as usize));
           legs.push(Leg::Bus {
-            provider: trip.route.provider.clone(),
+            provider: trip.variant.provider.clone(),
             line: trip.line.clone(),
             headsign: trip.headsign.clone(),
-            route_id: trip.route.clone(),
-            shape_id: trip.shape_id.clone(),
+            variant: trip.variant.clone(),
             from: place(p.stops[board as usize]),
             to: place(p.stops[alight as usize]),
             departure: at(on.departure),

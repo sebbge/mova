@@ -4,7 +4,7 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import {Protocol} from 'pmtiles';
 import {createEffect, createMemo, createSignal, Match, on, onCleanup, onMount, Show, Switch} from 'solid-js';
 import type {FeatureCollection} from 'geojson';
-import type {Bus, RouteShape} from '~/lib/api/types';
+import type {Bus, Variant} from '~/lib/api/types';
 import {servicesOf, type Service} from '~/lib/domain/providers';
 import {here} from '~/lib/domain/here';
 import {DEFAULT_REGION, regionsInView, type MapCamera} from '~/lib/domain/regions';
@@ -37,7 +37,7 @@ const BUS_GROWTH = 0.45; // growth by z17, 28px -> ~40
 
 export default function MapCanvas(props: {
   camera: MapCamera;
-  shape: RouteShape | null; // one direction
+  shape: Variant | null;
   routeCompany?: string;
   routeLine?: string | null; // compact pins
   buses: Bus[];

@@ -66,9 +66,11 @@ function abortable<T>(value: Promise<T>, signal: AbortSignal): Promise<T> {
   });
 }
 
+declare const __BUILD__: string;
+
 function remember(path: string): Promise<unknown> {
   const entry = {until: Infinity, value: Promise.resolve() as Promise<unknown>};
-  entry.value = send(path).then((res) => {
+  entry.value = send(`${path}${path.includes('?') ? '&' : '?'}b=${__BUILD__}`).then((res) => {
     const age = Number(/max-age=(\d+)/.exec(res.headers.get('cache-control') ?? '')?.[1] ?? 0);
     entry.until = Date.now() + age * 1000;
     return res.json();

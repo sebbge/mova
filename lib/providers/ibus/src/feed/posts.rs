@@ -8,6 +8,8 @@ pub struct Post {
   pub name: String,
   pub at: Point,
   pub lines: BTreeSet<String>,
+  /// (variant, position)
+  pub calls: Vec<(u32, usize)>,
 }
 
 struct Call<'a> {
@@ -16,6 +18,7 @@ struct Call<'a> {
   name: &'a str,
   line: String,
   variant: u32,
+  position: usize,
 }
 
 impl Post {
@@ -60,6 +63,7 @@ impl Post {
       name: name.to_string(),
       at,
       lines: group.iter().map(|c| c.line.clone()).collect(),
+      calls: group.iter().map(|c| (c.variant, c.position)).collect(),
     }
   }
 
@@ -87,7 +91,7 @@ impl<'a> Call<'a> {
       .map(|i| {
         let (from, to) = (stops[i.saturating_sub(1)].0, stops[(i + 1).min(last)].0);
         let (at, name) = stops[i];
-        Call { at, heading: from.bearing_to(&to), name, line: line.clone(), variant: variant.route.id }
+        Call { at, heading: from.bearing_to(&to), name, line: line.clone(), variant: variant.route.id, position: i }
       })
       .collect()
   }
@@ -122,7 +126,8 @@ mod tests {
       serde_json::json!({"id": id, "short_name": format!("L{line}"), "long_name": "A - B"}),
     )
     .unwrap();
-    Variant { route, stops }
+    let shape = serde_json::from_value(serde_json::json!({"geojson": {"coordinates": []}})).unwrap();
+    Variant { route, stops, shape }
   }
 
   #[test]

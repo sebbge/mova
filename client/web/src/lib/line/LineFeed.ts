@@ -1,6 +1,6 @@
 import {createSignal, type Accessor, type Setter} from 'solid-js';
 import {api} from '~/lib/api/client';
-import type {Bus, BusRoute, DayType, LineCourse, RouteSchedule, RouteShape} from '~/lib/api/types';
+import type {Bus, BusRoute, DayType, LineCourse, RouteSchedule, Variant} from '~/lib/api/types';
 import {courseSides, holds} from '~/lib/domain/courses';
 
 type Stop = (() => void) | undefined;
@@ -12,12 +12,12 @@ export class LineFeed {
   static readonly SCHEDULE_MS = 60_000; // refetched to move the next departure
   static readonly WARM_DELAY_MS = 200;
 
-  readonly #variants: Accessor<BusRoute[]>;
-  readonly #setVariants: Setter<BusRoute[]>;
+  readonly #routes: Accessor<BusRoute[]>;
+  readonly #setRoutes: Setter<BusRoute[]>;
   readonly #courses: Accessor<LineCourse[] | null>; // null while loading
   readonly #setCourses: Setter<LineCourse[] | null>;
-  readonly #shape: Accessor<RouteShape | null>;
-  readonly #setShape: Setter<RouteShape | null>;
+  readonly #shape: Accessor<Variant | null>;
+  readonly #setShape: Setter<Variant | null>;
   readonly #buses: Accessor<Bus[]>;
   readonly #setBuses: Setter<Bus[]>;
   readonly #times: Accessor<(number | null)[]>; // aligned with shape.stops
@@ -31,17 +31,17 @@ export class LineFeed {
     [this.#times, this.#setTimes] = createSignal<(number | null)[]>([]);
     [this.#schedule, this.#setSchedule] = createSignal<RouteSchedule | null>(null);
     [this.#scheduleFailed, this.#setScheduleFailed] = createSignal(false);
-    [this.#variants, this.#setVariants] = createSignal<BusRoute[]>([]);
+    [this.#routes, this.#setRoutes] = createSignal<BusRoute[]>([]);
     [this.#courses, this.#setCourses] = createSignal<LineCourse[] | null>(null);
-    [this.#shape, this.#setShape] = createSignal<RouteShape | null>(null);
+    [this.#shape, this.#setShape] = createSignal<Variant | null>(null);
     [this.#buses, this.#setBuses] = createSignal<Bus[]>([]);
   }
 
-  get variants(): BusRoute[] {
-    return this.#variants();
+  get routes(): BusRoute[] {
+    return this.#routes();
   }
 
-  get shape(): RouteShape | null {
+  get shape(): Variant | null {
     return this.#shape();
   }
 
@@ -87,16 +87,16 @@ export class LineFeed {
     return () => controller.abort();
   }
 
-  followVariants(line: string | null): Stop {
+  followRoutes(line: string | null): Stop {
     if (!line) {
-      this.#setVariants([]);
+      this.#setRoutes([]);
       return;
     }
     const controller = new AbortController();
     api
       .searchRoutes(line, {signal: controller.signal})
-      .then((found) => this.#setVariants(found.filter((r) => r.route_short_name === line)))
-      .catch(() => !controller.signal.aborted && this.#setVariants([]));
+      .then((found) => this.#setRoutes(found.filter((r) => r.route_short_name === line)))
+      .catch(() => !controller.signal.aborted && this.#setRoutes([]));
     return () => controller.abort();
   }
 
@@ -129,41 +129,26 @@ export class LineFeed {
     else setTimeout(fetch, LineFeed.WARM_DELAY_MS);
   }
 
-  followVariant(shapeRef: string, onMissing: () => void): Stop {
-    const controller = new AbortController();
-    api
-      .shape(shapeRef, {signal: controller.signal})
-      .then((s) => this.#setShape(s))
-      .catch(() => {
-        if (controller.signal.aborted) return;
-        this.#setShape(null);
-        onMissing();
-      });
-    return () => controller.abort();
+  followVariant(variantRef: string): () => void {
+    return this.#draw((signal) => api.variant(variantRef, {signal}));
   }
 
-  followShape(routeRef: string | null, direction: number | undefined): Stop {
-    if (!routeRef) {
-      this.#setShape(null);
-      return;
-    }
-    const controller = new AbortController();
-    api
-      .routeShape(routeRef, direction, {signal: controller.signal})
-      .then((s) => this.#setShape(s))
-      .catch(() => !controller.signal.aborted && this.#setShape(null));
-    return () => controller.abort();
+  followShape(shapeRef: string, onMissing: () => void): () => void {
+    return this.#draw((signal) => api.shape(shapeRef, {signal}), onMissing);
+  }
+
+  clearShape() {
+    this.#setShape(null);
   }
 
   // passing stopRef, or leaving the head
-  followTimes(shape: RouteShape | null, stopRef: string | null): Stop {
+  followTimes(shape: Variant | null, stopRef: string | null): Stop {
     this.#setTimes([]);
     if (!shape) return;
     const controller = new AbortController();
-    const at = {direction: shape.direction_id, shapeId: shape.shape_id, stop: stopRef};
     const load = async () => {
       try {
-        this.#setTimes((await api.routeTimes(shape.route_id, at, {signal: controller.signal})).times);
+        this.#setTimes((await api.variantTimes(shape.variant_id, stopRef, {signal: controller.signal})).times);
       } catch {}
     };
     void load();
@@ -175,7 +160,7 @@ export class LineFeed {
   }
 
   // today without day
-  followSchedule(shape: RouteShape | null, stopRef: string | null, day: DayType | null): Stop {
+  followSchedule(shape: Variant | null, stopRef: string | null, day: DayType | null): Stop {
     this.#setSchedule(null);
     this.#setScheduleFailed(false);
     if (!shape || !stopRef) return;
@@ -195,5 +180,17 @@ export class LineFeed {
       clearInterval(timer);
       controller.abort();
     };
+  }
+
+  #draw(fetch: (signal: AbortSignal) => Promise<Variant>, onMissing?: () => void): () => void {
+    const controller = new AbortController();
+    fetch(controller.signal)
+      .then((v) => this.#setShape(v))
+      .catch(() => {
+        if (controller.signal.aborted) return;
+        this.#setShape(null);
+        onMissing?.();
+      });
+    return () => controller.abort();
   }
 }

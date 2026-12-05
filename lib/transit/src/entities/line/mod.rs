@@ -3,6 +3,8 @@ use serde::{Deserialize, Serialize};
 
 mod course;
 mod repository;
+mod variants;
+pub(crate) use variants::{Pattern, Variants};
 
 ///# GET <MOVA>/line/courses/{provider}/{line}?stop=
 #[derive(Debug, Serialize, Deserialize)]
@@ -17,9 +19,8 @@ pub struct LineCourse {
 pub struct CourseSide {
   pub route_id: String,
   pub direction_id: i16,
-  /// Most frequent of `shapes`
-  pub shape_id: Option<String>,
-  pub shapes: Vec<String>,
+  pub variant: String,
+  pub variants: Vec<String>,
   pub origin: Option<String>,
   pub destination: Option<String>,
   pub trips: i64,
@@ -38,21 +39,22 @@ pub struct Route {
   pub area: Option<String>,
 }
 
-///# GET <MOVA>/route/shape/:provider/:route_id?direction_id=0|1
+///# GET <MOVA>/variant/{provider}/{id}
 ///# GET <MOVA>/shape/:provider/:shape_id
 #[derive(Debug, Serialize, Deserialize)]
-pub struct RouteShape {
+pub struct Variant {
+  pub variant_id: String,
   pub route_id: String,
-  /// Drawn shape
-  pub shape_id: Option<String>,
   pub direction_id: i16,
+  pub origin: Option<String>,
   pub headsign: Option<String>,
+  pub shape_id: Option<String>,
   pub shape: serde_json::Value,
   pub stops: Vec<RouteStop>,
   pub available_directions: Vec<DirectionInfo>,
 }
 
-///# GET <MOVA>/route/times/:provider/:route_id?direction_id=0&shape_id=&stop=
+///# GET <MOVA>/variant/times/{provider}/{id}?stop=
 #[derive(Debug, Serialize, Deserialize)]
 pub struct RouteTimes {
   /// Next trip time per stop (s from midnight), `null` where it skips

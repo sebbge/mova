@@ -52,22 +52,36 @@ use std::time::Duration;
 pub type Headsigns = (Vec<String>, Vec<String>);
 
 /// Columns for `unnest`
+#[derive(Default)]
 struct Positions {
   ids: Vec<String>,
+  lines: Vec<String>,
   lats: Vec<f64>,
   lngs: Vec<f64>,
   dests: Vec<Option<String>>,
+  bearings: Vec<Option<f64>>,
+  shapes: Vec<Option<String>>,
 }
 
 impl Positions {
   fn without_next_stop(buses: &[Bus]) -> Self {
-    let missing = buses.iter().filter(|b| b.seen.next_stop.is_none());
-    let mut p = Positions { ids: vec![], lats: vec![], lngs: vec![], dests: vec![] };
-    for b in missing {
+    Self::of(buses.iter().filter(|b| b.seen.next_stop.is_none()))
+  }
+
+  fn without_shape<'a>(buses: impl Iterator<Item = &'a Bus>) -> Self {
+    Self::of(buses.filter(|b| b.seen.shape_id.is_none() && !b.seen.line.is_empty()))
+  }
+
+  fn of<'a>(buses: impl Iterator<Item = &'a Bus>) -> Self {
+    let mut p = Self::default();
+    for b in buses {
       p.ids.push(b.seen.id.clone());
+      p.lines.push(b.seen.line.clone());
       p.lats.push(b.seen.location.lat);
       p.lngs.push(b.seen.location.lng);
       p.dests.push(b.seen.destination.clone());
+      p.bearings.push(b.bearing_deg);
+      p.shapes.push(b.seen.shape_id.clone());
     }
     p
   }
@@ -279,9 +293,25 @@ impl Line {
     for ghost in ghosts {
       by_line.entry(ghost.seen.line.clone()).or_default().push(ghost);
     }
+    Self::bind_shapes(&state.db, scope, &mut by_line).await;
 
     Self::remember_companies(&state.db, scope, by_line.values().flatten()).await;
     tracker.publish(provider, by_line).await;
+  }
+
+  /// Nearest shape heading the bus's way
+  async fn bind_shapes(db: &crate::Db, scope: &Scope, by_line: &mut HashMap<String, Vec<Bus>>) {
+    let p = Positions::without_shape(by_line.values().flatten());
+    if p.ids.is_empty() {
+      return;
+    }
+    let shapes: HashMap<String, String> =
+      Self::query_shapes(db, scope, &p).await.into_iter().map(|r| (r.bus_id, r.shape_id)).collect();
+    for bus in by_line.values_mut().flatten() {
+      if bus.seen.shape_id.is_none() {
+        bus.seen.shape_id = shapes.get(&bus.seen.id).cloned();
+      }
+    }
   }
 
   fn own_stops(scope: &Scope, bus: &mut BusEntry) {
@@ -396,7 +426,7 @@ impl Line {
 
     let mut hs: Headsigns = (Vec::new(), Vec::new());
     for r in rows {
-      if let Some(h) = r.trip_headsign {
+      if let Some(h) = r.destination {
         match r.direction_id {
           0 => hs.0.push(h),
           1 => hs.1.push(h),

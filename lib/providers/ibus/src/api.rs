@@ -3,6 +3,7 @@ use crate::sdk::prelude::*;
 
 use chrono::{DateTime, FixedOffset, NaiveDateTime, Utc};
 use serde::Deserialize;
+use std::hash::{Hash, Hasher};
 
 #[derive(Deserialize)]
 struct Envelope<T> {
@@ -28,6 +29,28 @@ pub struct RouteStop {
 impl RouteStop {
   pub fn location(&self) -> Option<Point> {
     Some(Point { lat: self.lat.parse().ok()?, lng: self.lng.parse().ok()? })
+  }
+}
+
+#[derive(Deserialize)]
+pub struct RouteShape {
+  geojson: LineString,
+}
+
+#[derive(Deserialize)]
+struct LineString {
+  coordinates: Vec<[f64; 2]>, // [lat, lng]
+}
+
+impl RouteShape {
+  pub fn points(&self) -> impl Iterator<Item = Point> + '_ {
+    self.geojson.coordinates.iter().map(|&[lat, lng]| Point { lat, lng })
+  }
+}
+
+impl Hash for RouteShape {
+  fn hash<H: Hasher>(&self, state: &mut H) {
+    self.geojson.coordinates.iter().flatten().for_each(|c| c.to_bits().hash(state));
   }
 }
 
@@ -60,6 +83,11 @@ pub async fn routes(client: &reqwest::Client, base: &str, tag: &str) -> Result<V
 //# GET <base>/route_stops.php?route_id=&source=db
 pub async fn route_stops(client: &reqwest::Client, base: &str, route: u32, tag: &str) -> Result<Vec<RouteStop>> {
   data(client, format!("{base}/route_stops.php?route_id={route}&source=db"), tag).await
+}
+
+//# GET <base>/route_shape.php?route_id=
+pub async fn route_shape(client: &reqwest::Client, base: &str, route: u32, tag: &str) -> Result<RouteShape> {
+  data(client, format!("{base}/route_shape.php?route_id={route}"), tag).await
 }
 
 async fn data<T: serde::de::DeserializeOwned>(client: &reqwest::Client, url: String, tag: &str) -> Result<T> {

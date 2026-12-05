@@ -40,8 +40,7 @@ export interface BusLeg {
   provider: string;
   line: string;
   headsign: string | null;
-  route_id: string;
-  shape_id: string | null;
+  variant: string;
   from: TripStop;
   to: TripStop;
   departure: string;

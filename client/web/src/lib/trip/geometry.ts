@@ -8,10 +8,9 @@ type Coord = [number, number];
 
 // straight path if it can't be cut
 export async function busPath(leg: BusLeg): Promise<Coord[]> {
-  if (!leg.shape_id) return leg.path;
   try {
-    const shape = await api.shape(`${leg.provider}-${leg.shape_id}`);
-    const coords = shape.shape?.coordinates as Coord[] | undefined;
+    const variant = await api.variant(leg.variant);
+    const coords = variant.shape?.coordinates as Coord[] | undefined;
     if (!coords || coords.length < 2) return leg.path;
     const start = nearest(coords, leg.from.lng, leg.from.lat, 0);
     const end = nearest(coords, leg.to.lng, leg.to.lat, start);

@@ -111,7 +111,7 @@ export default function Explore() {
               {(line) => (
                 <ScheduleSheet
                   line={line()}
-                  routeId={selection.routeId}
+                  variantRef={selection.variantRef}
                   company={selection.lineCompany}
                   stop={selection.lineStop}
                   headsign={selection.line.shape?.headsign}
@@ -128,7 +128,7 @@ export default function Explore() {
                   courses={selection.line.courses}
                   course={selection.line.course}
                   shape={selection.line.shape}
-                  routeId={selection.routeId}
+                  variantRef={selection.variantRef}
                   direction={selection.line.shape?.direction_id ?? 0}
                   origin={selection.line.origin}
                   company={selection.lineCompany}

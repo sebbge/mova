@@ -28,10 +28,9 @@ fn stop(id: &str, location: Point, cluster: Option<&str>) -> DayStop {
 
 fn trip(provider: &str, line: &str, times: &[(u32, i32)]) -> DayTrip {
   DayTrip {
-    route: Ref::new(provider, line),
+    variant: Ref::new(provider, line),
     line: line.to_string(),
     headsign: None,
-    shape_id: None,
     stop_times: times
       .iter()
       .map(|&(stop, secs)| DayStopTime { stop, arrival: secs, departure: secs, interpolated: false })

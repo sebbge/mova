@@ -1,6 +1,6 @@
 use super::*;
 
-use entities::line::{DayType, LineCourse, Route, RouteSchedule, RouteShape, RouteTimes};
+use entities::line::{DayType, LineCourse, Route, RouteSchedule, RouteTimes, Variant};
 
 ///# GET <MOVA>/routes
 pub async fn list(State(state): State<crate::State>) -> crate::Res<Vec<Route>> {
@@ -18,17 +18,14 @@ pub async fn search(State(state): State<crate::State>, Query(query): Query<Searc
   Ok(Json(routes))
 }
 
-///# GET <MOVA>/route/shape/:provider/:id?direction_id=0
-pub async fn shape(
+///# GET <MOVA>/variant/{provider}/{id}
+pub async fn variant(
   State(state): State<crate::State>,
-  Scoped { scope, provider, id: route_id }: Scoped,
-  Query(params): Query<ShapeQuery>,
-) -> crate::Res<RouteShape> {
-  let direction = params.direction_id.unwrap_or(0);
-
-  let shape = RouteShape::load(&state.transit, &scope, &route_id, direction).await?;
-  tracing::info!(provider, route_id, dir = direction, "GET 200 /route/shape/:provider/:id");
-  Ok(Json(shape))
+  Scoped { scope, provider, id: variant_id }: Scoped,
+) -> crate::Res<Variant> {
+  let variant = Variant::load(&state.transit, &scope, &variant_id).await?;
+  tracing::info!(provider, variant_id, "GET 200 /variant/:provider/:id");
+  Ok(Json(variant))
 }
 
 ///# GET <MOVA>/line/courses/{provider}/{id}?stop=mo-3336
@@ -44,26 +41,25 @@ pub async fn courses(
 }
 
 ///# GET <MOVA>/shape/:provider/:id
-pub async fn variant(
+pub async fn shape(
   State(state): State<crate::State>,
   Scoped { scope, provider, id: shape_id }: Scoped,
-) -> crate::Res<RouteShape> {
-  let shape = RouteShape::load_by_shape(&state.transit, &scope, &shape_id).await?;
+) -> crate::Res<Variant> {
+  let shape = Variant::load_by_shape(&state.transit, &scope, &shape_id).await?;
   tracing::info!(provider, shape_id, "GET 200 /shape/:provider/:id");
   Ok(Json(shape))
 }
 
-///# GET <MOVA>/route/times/:provider/:id?direction_id=0&shape_id=<id>&stop=mo-3336
+///# GET <MOVA>/variant/times/{provider}/{id}?stop=mo-3336
 pub async fn times(
   State(state): State<crate::State>,
-  Scoped { scope, provider, id: route_id }: Scoped,
+  Scoped { scope, provider, id: variant_id }: Scoped,
   Query(params): Query<TimesQuery>,
 ) -> crate::Res<RouteTimes> {
-  let direction = params.direction_id.unwrap_or(0);
-  let (shape_id, stop) = (params.shape_id.as_deref(), params.stop.as_ref().and_then(|k| k.id_within(scope.region)));
+  let stop = params.stop.as_ref().and_then(|k| k.id_within(scope.region));
 
-  let times = RouteTimes::load(&state.transit, &scope, &route_id, direction, shape_id, stop).await?;
-  tracing::info!(provider, route_id, dir = direction, stop, "GET 200 /route/times/:provider/:id");
+  let times = RouteTimes::load(&state.transit, &scope, &variant_id, stop).await?;
+  tracing::info!(provider, variant_id, stop, "GET 200 /variant/times/:provider/:id");
   Ok(Json(times))
 }
 
@@ -91,20 +87,12 @@ pub struct ScheduleQuery {
 }
 
 #[derive(Debug, serde::Deserialize)]
-pub struct ShapeQuery {
-  pub direction_id: Option<i16>,
-}
-
-#[derive(Debug, serde::Deserialize)]
 pub struct CoursesQuery {
   pub stop: Option<StopKey>,
 }
 
 #[derive(Debug, serde::Deserialize)]
 pub struct TimesQuery {
-  pub direction_id: Option<i16>,
-  /// Shown shape, defaults to the direction's main one
-  pub shape_id: Option<String>,
   /// Defaults to the first stop
   pub stop: Option<StopKey>,
 }

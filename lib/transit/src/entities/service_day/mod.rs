@@ -19,10 +19,9 @@ pub struct DayStop {
 }
 
 pub struct DayTrip {
-  pub route: Ref,
+  pub variant: Ref,
   pub line: String,
   pub headsign: Option<String>,
-  pub shape_id: Option<String>,
   pub stop_times: Vec<DayStopTime>,
 }
 

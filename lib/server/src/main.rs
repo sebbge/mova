@@ -37,8 +37,8 @@ impl Server {
       .route("/stop/{region}/{id}", get(handlers::stop::stop))
       .route("/routes", get(handlers::routes::list))
       .route("/routes/search", get(handlers::routes::search))
-      .route("/route/shape/{provider}/{id}", get(handlers::routes::shape))
-      .route("/shape/{provider}/{id}", get(handlers::routes::variant))
+      .route("/variant/{provider}/{id}", get(handlers::routes::variant))
+      .route("/shape/{provider}/{id}", get(handlers::routes::shape))
       .route("/line/courses/{provider}/{id}", get(handlers::routes::courses))
       .layer(axum::middleware::from_fn_with_state(state.clone(), middleware::gtfs_cache));
 
@@ -54,7 +54,7 @@ impl Server {
       .route("/stop/arrivals/{region}/{id}", get(handlers::stop::arrivals))
       .route("/stop/buses/{region}/{id}", get(handlers::stop::buses))
       .route("/line/buses/{provider}/{id}", get(handlers::bus::line))
-      .route("/route/times/{provider}/{id}", get(handlers::routes::times))
+      .route("/variant/times/{provider}/{id}", get(handlers::routes::times))
       .route("/route/schedule/{provider}/{id}", get(handlers::routes::schedule))
       .route("/plan", get(handlers::plan::plan));
 

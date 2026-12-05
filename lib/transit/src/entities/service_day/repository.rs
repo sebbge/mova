@@ -14,7 +14,7 @@ macro_rules! with_nodes {
   ),
   active AS (
     SELECT (row_number() OVER (ORDER BY t.region, t.provider, t.trip_id, d.shift) - 1)::int AS idx,
-           t.region, t.provider, t.trip_id, t.route_id, t.shape_id, t.trip_headsign, d.shift
+           t.region, t.provider, t.trip_id, t.variant_id, d.shift
     FROM trips t
     JOIN calendar c ON c.region = t.region AND c.provider = t.provider AND c.service_id = t.service_id
     JOIN days d ON c.start_date <= d.day AND c.end_date >= d.day
@@ -89,17 +89,17 @@ impl ServiceDay {
     #[derive(sqlx::FromRow)]
     struct Row {
       provider: String,
-      route_id: String,
+      variant_id: String,
       line: String,
-      trip_headsign: Option<String>,
-      shape_id: Option<String>,
+      destination: Option<String>,
     }
 
     let q = with_nodes!(
       r#"
-      SELECT a.provider, a.route_id, COALESCE(r.route_short_name, '') AS line, a.trip_headsign, a.shape_id
+      SELECT a.provider, a.variant_id, COALESCE(r.route_short_name, '') AS line, v.destination
       FROM active a
-      LEFT JOIN routes r ON r.region = a.region AND r.provider = a.provider AND r.route_id = a.route_id
+      JOIN variants v ON v.region = a.region AND v.provider = a.provider AND v.variant_id = a.variant_id
+      LEFT JOIN routes r ON r.region = v.region AND r.provider = v.provider AND r.route_id = v.route_id
       ORDER BY a.idx"#
     );
     let rows: Vec<Row> = sqlx::query_as(q).bind(date).fetch_all(&mut *tx).await?;
@@ -107,10 +107,9 @@ impl ServiceDay {
       rows
         .into_iter()
         .map(|r| DayTrip {
-          route: Ref::new(r.provider, r.route_id),
+          variant: Ref::new(r.provider, r.variant_id),
           line: r.line,
-          headsign: r.trip_headsign,
-          shape_id: r.shape_id,
+          headsign: r.destination,
           stop_times: Vec::new(),
         })
         .collect(),

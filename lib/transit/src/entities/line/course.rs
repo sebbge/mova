@@ -3,7 +3,6 @@ use super::{CourseSide, LineCourse};
 use std::cmp::Reverse;
 use std::collections::HashMap;
 
-/// One (route, direction, shape, headsign) of a line
 #[derive(sqlx::FromRow)]
 pub(super) struct VariantRow {
   pub route_id: String,
@@ -14,9 +13,11 @@ pub(super) struct VariantRow {
   pub origin: Option<String>,
   pub trips: i64,
   pub serves: bool,
+  /// Most trips first
+  pub variants: Vec<String>,
 }
 
-struct Variant {
+struct Path {
   route_id: String,
   long_name: Option<String>,
   direction_id: i16,
@@ -25,14 +26,17 @@ struct Variant {
   origin: Option<String>,
   trips: i64,
   serves: bool,
+  variants: Vec<String>,
 }
 
-impl Variant {
-  fn merge(rows: Vec<VariantRow>) -> Option<Self> {
+impl Path {
+  fn merge(mut rows: Vec<VariantRow>) -> Option<Self> {
+    rows.sort_by_key(|r| Reverse(r.trips));
     let trips = rows.iter().map(|r| r.trips).sum();
     let serves = rows.iter().any(|r| r.serves);
-    let origin = rows.iter().filter(|r| r.origin.is_some()).max_by_key(|r| r.trips).and_then(|r| r.origin.clone());
-    let main = rows.into_iter().max_by_key(|r| r.trips)?;
+    let origin = rows.iter().find(|r| r.origin.is_some()).and_then(|r| r.origin.clone());
+    let variants = rows.iter().flat_map(|r| r.variants.iter().cloned()).collect();
+    let main = rows.into_iter().next()?;
     Some(Self {
       route_id: main.route_id,
       long_name: main.route_long_name,
@@ -42,10 +46,11 @@ impl Variant {
       origin,
       trips,
       serves,
+      variants,
     })
   }
 
-  fn infer_origin(&self, line: &[Variant]) -> Option<String> {
+  fn infer_origin(&self, line: &[Path]) -> Option<String> {
     if let (Some((a, b)), Some(destination)) = (self.long_name.as_deref().and_then(ends), self.destination.as_deref()) {
       if key(b) == key(destination) {
         return Some(a.to_owned());
@@ -71,18 +76,18 @@ struct Side {
 }
 
 impl Side {
-  fn new(v: Variant) -> Self {
+  fn new(v: Path) -> Option<Self> {
     let side = CourseSide {
       route_id: v.route_id,
       direction_id: v.direction_id,
-      shapes: v.shape_id.iter().cloned().collect(),
-      shape_id: v.shape_id,
+      variant: v.variants.first()?.clone(),
+      variants: v.variants,
       origin: v.origin,
       destination: v.destination,
       trips: v.trips,
       serves: v.serves,
     };
-    Self { long_name: v.long_name, side }
+    Some(Self { long_name: v.long_name, side })
   }
 
   fn ends(&self, key: fn(&str) -> String) -> (String, String) {
@@ -90,7 +95,7 @@ impl Side {
     (side.origin.as_deref().map(key).unwrap_or_default(), side.destination.as_deref().map(key).unwrap_or_default())
   }
 
-  fn absorbs(&self, v: &Variant) -> bool {
+  fn absorbs(&self, v: &Path) -> bool {
     let named = |name: &Option<String>| name.as_deref().map(key).unwrap_or_default();
     self.side.direction_id == v.direction_id && self.ends(key) == (named(&v.origin), named(&v.destination))
   }
@@ -117,23 +122,30 @@ impl LineCourse {
     for row in rows {
       groups.entry((row.route_id.clone(), row.direction_id, row.shape_id.clone())).or_default().push(row);
     }
-    let mut variants: Vec<Variant> = groups.into_values().filter_map(Variant::merge).collect();
-    let inferred: Vec<Option<String>> = variants.iter().map(|v| v.infer_origin(&variants)).collect();
-    for (v, inferred) in variants.iter_mut().zip(inferred) {
+    let mut paths: Vec<Path> = groups.into_values().filter_map(Path::merge).collect();
+    let inferred: Vec<Option<String>> = paths.iter().map(|v| v.infer_origin(&paths)).collect();
+    for (v, inferred) in paths.iter_mut().zip(inferred) {
       v.origin = v.origin.take().or(inferred);
     }
 
     // one-way streets
-    variants.sort_by_key(|v| Reverse(v.trips));
+    paths.sort_by(|a, b| {
+      (Reverse(a.trips), &a.route_id, a.direction_id, &a.shape_id).cmp(&(
+        Reverse(b.trips),
+        &b.route_id,
+        b.direction_id,
+        &b.shape_id,
+      ))
+    });
     let mut sides: Vec<Side> = Vec::new();
-    for v in variants {
+    for v in paths {
       match sides.iter_mut().find(|s| s.absorbs(&v)) {
         Some(s) => {
-          s.side.shapes.extend(v.shape_id);
+          s.side.variants.extend(v.variants);
           s.side.trips += v.trips;
           s.side.serves |= v.serves;
         }
-        None => sides.push(Side::new(v)),
+        None => sides.extend(Side::new(v)),
       }
     }
     sides.sort_by_key(|s| Reverse(s.side.trips));
@@ -196,11 +208,12 @@ mod tests {
       origin: from.map(Into::into),
       trips,
       serves: false,
+      variants: vec![shape.into()],
     }
   }
 
   fn shape(side: &Option<super::CourseSide>) -> Option<&str> {
-    side.as_ref().and_then(|s| s.shape_id.as_deref())
+    side.as_ref().map(|s| s.variant.as_str())
   }
 
   fn ends(courses: &[LineCourse]) -> Vec<(Option<&str>, Option<&str>)> {
@@ -230,7 +243,7 @@ mod tests {
       (Some("9252"), Some("4858")),
     ];
     assert_eq!(ends(&courses), expected);
-    assert_eq!(courses[0].inbound.as_ref().map(|s| s.shapes.len()), Some(2));
+    assert_eq!(courses[0].inbound.as_ref().map(|s| s.variants.len()), Some(2));
   }
 
   #[test]

@@ -9,7 +9,6 @@ import type {
   DayType,
   RegionBus,
   RouteSchedule,
-  RouteShape,
   RouteTimes,
   Stop,
   StopDetail,
@@ -17,6 +16,7 @@ import type {
   StopItem,
   StopSchedule,
   TravelMode,
+  Variant,
 } from './types';
 import {gtfs, request, type Options} from './http';
 
@@ -58,10 +58,9 @@ export const api = {
 
   searchRoutes: (q: string, o?: Options) => gtfs<BusRoute[]>(`/routes/search${query({q})}`, o),
 
-  routeShape: (routeRef: string, directionId?: number, o?: Options) =>
-    gtfs<RouteShape>(`/route/shape/${refPath(routeRef)}${query({direction_id: directionId})}`, o),
+  variant: (variantRef: string, o?: Options) => gtfs<Variant>(`/variant/${refPath(variantRef)}`, o),
 
-  shape: (shapeRef: string, o?: Options) => gtfs<RouteShape>(`/shape/${refPath(shapeRef)}`, o),
+  shape: (shapeRef: string, o?: Options) => gtfs<Variant>(`/shape/${refPath(shapeRef)}`, o),
 
   lineCourses: (provider: string, line: string, stop: string | null, o?: Options) =>
     gtfs<LineCourse[]>(`/line/courses/${provider}/${encodeURIComponent(line)}${query({stop: stop ?? undefined})}`, o),
@@ -74,11 +73,8 @@ export const api = {
     ),
 
   // changes with the clock, outside the gtfs memo
-  routeTimes: (routeRef: string, at: {direction: number; shapeId: string | null; stop: string | null}, o?: Options) =>
-    request<RouteTimes>(
-      `/route/times/${refPath(routeRef)}${query({direction_id: at.direction, shape_id: at.shapeId ?? undefined, stop: at.stop ?? undefined})}`,
-      o
-    ),
+  variantTimes: (variantRef: string, stop: string | null, o?: Options) =>
+    request<RouteTimes>(`/variant/times/${refPath(variantRef)}${query({stop: stop ?? undefined})}`, o),
 
   lineBuses: (provider: string, line: string, o?: Options) =>
     request<Bus[]>(`/line/buses/${provider}/${encodeURIComponent(line)}`, o),

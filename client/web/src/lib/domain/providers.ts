@@ -50,7 +50,7 @@ const PROVIDERS: Record<string, ProviderInfo> = {
   salto: {service: 'neutral', letter: 'P', label: 'Paradas', numbered: false}, // salto has no urban/suburban split
 };
 
-const WITHOUT_LINES = new Set(['mdoturismo', 'micro', 'guscapar', 'copay', 'microrivera', 'rocha', 'salto']); // live only, no lines
+const WITHOUT_LINES = new Set(['mdoturismo', 'micro', 'guscapar', 'copay', 'microrivera', 'rocha']); // live only, no lines
 
 export const DEFAULT_PROVIDER = PROVIDERS.stm; // unknown -> urban
 

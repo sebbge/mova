@@ -10,10 +10,22 @@ pub struct Ends {
   pub destination: String,
 }
 
+/// Ids from the same feed's GTFS
+pub struct Variant {
+  pub id: String,
+  pub route: String,
+  pub direction: u8,
+  pub origin: Option<String>,
+  pub destination: String,
+  pub stops: Vec<String>,
+  pub shape: Option<String>,
+}
+
 pub struct Static {
   pub gtfs: Vec<u8>,
+  pub variants: Vec<Variant>,
   pub lines_by_stop: Option<LinesByStop>,
-  /// Per shape, overrides `trip_headsign`
+  /// Per shape, overrides the destination
   pub ends: Option<EndsByShape>,
 }
 

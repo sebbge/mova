@@ -1,5 +1,5 @@
 import {createEffect, For, Show} from 'solid-js';
-import type {Bus, RouteShape, StopArrival, StopLine} from '~/lib/api/types';
+import type {Bus, Variant, StopArrival, StopLine} from '~/lib/api/types';
 import {arrivalLabel, arrivalSpoken, clockOf, fullStopName} from '~/lib/format';
 import BusIcon from '~/lib/ui/icons/BusIcon';
 import {freshnessVar} from '~/lib/ui/palette';
@@ -15,7 +15,7 @@ function liveArrival(lines: StopLine[], line: string, headsign?: string): StopAr
 }
 
 export default function StopTrack(props: {
-  shape: RouteShape;
+  shape: Variant;
   line: string;
   here: number; // -1 if none
   times: (number | null)[]; // aligned with `shape.stops`

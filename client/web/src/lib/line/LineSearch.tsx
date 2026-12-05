@@ -20,13 +20,12 @@ export default function LineSearch() {
   });
 
   const lines = createMemo(() => {
-    const byName = new Map<string, BusRoute[]>();
+    const byLine = new Map<string, BusRoute[]>();
     for (const r of results()) {
-      const group = byName.get(r.route_short_name) ?? [];
-      group.push(r);
-      byName.set(r.route_short_name, group);
+      const key = `${r.area}:${r.route_short_name}`;
+      byLine.set(key, [...(byLine.get(key) ?? []), r]);
     }
-    return [...byName.entries()].map(([short, variants]) => ({short, variants}));
+    return [...byLine.values()].map((routes) => ({short: routes[0].route_short_name, routes}));
   });
 
   const query = () => term().trim();
@@ -80,12 +79,12 @@ export default function LineSearch() {
             <For each={lines()}>
               {(line) => (
                 <li>
-                  <a class={styles.item} href={href.lineOrMap(line.variants[0].area, line.short)}>
+                  <a class={styles.item} href={href.lineOrMap(line.routes[0].area, line.short)}>
                     <LineBadge line={line.short} />
                     <span class={styles.names}>
-                      {line.variants[0].route_long_name ?? ''}
-                      <Show when={line.variants.length > 1}>
-                        <span class={styles.variants}>{line.variants.length} recorridos</span>
+                      {line.routes[0].route_long_name ?? ''}
+                      <Show when={line.routes.length > 1}>
+                        <span class={styles.variants}>{line.routes.length} recorridos</span>
                       </Show>
                     </span>
                   </a>

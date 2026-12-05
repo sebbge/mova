@@ -36,8 +36,9 @@ impl StopLine {
 
     let q = r#"
     WITH here AS MATERIALIZED (
-      SELECT st.*, t.route_id, t.service_id, t.trip_headsign FROM stop_times st
+      SELECT st.*, v.route_id, t.service_id, v.destination FROM stop_times st
       JOIN trips t ON t.region = st.region AND t.provider = st.provider AND t.trip_id = st.trip_id
+      JOIN variants v ON v.region = t.region AND v.provider = t.provider AND v.variant_id = t.variant_id
       WHERE st.region = $3 AND st.provider = $4 AND st.stop_id = $2
         AND EXISTS (SELECT 1 FROM stop_times nx WHERE nx.region = st.region AND nx.provider = st.provider
                     AND nx.trip_id = st.trip_id AND nx.stop_sequence > st.stop_sequence)
@@ -46,7 +47,7 @@ impl StopLine {
         -- today's, past 24:00 too
         SELECT
             r.route_short_name                                             AS line,
-            st.trip_headsign                                                AS destination,
+            st.destination                                                  AS destination,
             EXTRACT(EPOCH FROM (st.departure_time - $1::interval))::bigint AS secs,
             st.zonal, st.interpolated
         FROM here        st
@@ -67,7 +68,7 @@ impl StopLine {
         -- yesterday's past 24:00
         SELECT
             r.route_short_name                                                             AS line,
-            st.trip_headsign                                                                AS destination,
+            st.destination                                                                  AS destination,
             EXTRACT(EPOCH FROM (st.departure_time - INTERVAL '1 day' - $1::interval))::bigint AS secs,
             st.zonal, st.interpolated
         FROM here        st
@@ -89,7 +90,7 @@ impl StopLine {
         -- tomorrow's, fills up to 3
         SELECT
             r.route_short_name                                                             AS line,
-            st.trip_headsign                                                                AS destination,
+            st.destination                                                                  AS destination,
             EXTRACT(EPOCH FROM (st.departure_time + INTERVAL '1 day' - $1::interval))::bigint AS secs,
             st.zonal, st.interpolated
         FROM here        st
@@ -209,10 +210,11 @@ impl StopLine {
       return Ok(HashMap::new());
     }
     let q = r#"
-    SELECT DISTINCT ON (shape_id) shape_id, trip_headsign FROM trips
-    WHERE region = $1 AND provider = $2 AND shape_id = ANY($3) AND trip_headsign IS NOT NULL
-    GROUP BY shape_id, trip_headsign
-    ORDER BY shape_id, count(*) DESC
+    SELECT DISTINCT ON (v.shape_id) v.shape_id, v.destination FROM variants v
+    LEFT JOIN trips t ON t.region = v.region AND t.provider = v.provider AND t.variant_id = v.variant_id
+    WHERE v.region = $1 AND v.provider = $2 AND v.shape_id = ANY($3) AND v.destination IS NOT NULL
+    GROUP BY v.shape_id, v.destination
+    ORDER BY v.shape_id, count(t.trip_id) DESC, v.destination
     "#;
     let rows: Vec<(String, String)> =
       sqlx::query_as(q).bind(scope.region.id()).bind(scope.provider).bind(shape_ids).fetch_all(db).await?;
@@ -229,12 +231,12 @@ impl StopLine {
       return Ok(HashSet::new());
     }
     let q = r#"
-    SELECT t.shape_id FROM stop_times st
-    JOIN trips t ON t.region = st.region AND t.provider = st.provider AND t.trip_id = st.trip_id
-    WHERE st.region = $1 AND st.provider = $2 AND st.stop_id = $3 AND t.shape_id = ANY($4)
-    GROUP BY t.shape_id
-    HAVING NOT bool_or(EXISTS (SELECT 1 FROM stop_times nx WHERE nx.region = st.region AND nx.provider = st.provider
-                               AND nx.trip_id = st.trip_id AND nx.stop_sequence > st.stop_sequence))
+    SELECT v.shape_id FROM variant_stops s
+    JOIN variants v ON v.region = s.region AND v.provider = s.provider AND v.variant_id = s.variant_id
+    WHERE s.region = $1 AND s.provider = $2 AND s.stop_id = $3 AND v.shape_id = ANY($4)
+    GROUP BY v.shape_id
+    HAVING NOT bool_or(EXISTS (SELECT 1 FROM variant_stops nx WHERE nx.region = s.region AND nx.provider = s.provider
+                               AND nx.variant_id = s.variant_id AND nx.stop_sequence > s.stop_sequence))
     "#;
     let rows: Vec<String> = sqlx::query_scalar(q)
       .bind(scope.region.id())
@@ -251,8 +253,8 @@ impl StopLine {
     let q = r#"
     SELECT DISTINCT r.route_short_name FROM routes r
     WHERE r.region = $1 AND r.provider = $2 AND r.route_short_name = ANY($3)
-      AND NOT EXISTS (SELECT 1 FROM trips t WHERE t.region = r.region AND t.provider = r.provider
-                      AND t.route_id = r.route_id AND t.shape_id IS NOT NULL)
+      AND NOT EXISTS (SELECT 1 FROM variants v WHERE v.region = r.region AND v.provider = r.provider
+                      AND v.route_id = r.route_id AND v.shape_id IS NOT NULL)
     "#;
     Ok(sqlx::query_scalar(q).bind(scope.region.id()).bind(scope.provider).bind(lines).fetch_all(db).await?)
   }
@@ -275,14 +277,15 @@ impl StopSchedule {
     // yesterday past 24 h
     let q = r#"
     WITH here AS MATERIALIZED (
-      SELECT st.*, t.route_id, t.service_id, t.trip_headsign FROM stop_times st
+      SELECT st.*, v.route_id, t.service_id, v.destination FROM stop_times st
       JOIN trips t ON t.region = st.region AND t.provider = st.provider AND t.trip_id = st.trip_id
+      JOIN variants v ON v.region = t.region AND v.provider = t.provider AND v.variant_id = t.variant_id
       WHERE st.region = $2 AND st.stop_id = $1
         AND EXISTS (SELECT 1 FROM stop_times nx WHERE nx.region = st.region AND nx.provider = st.provider
                     AND nx.trip_id = st.trip_id AND nx.stop_sequence > st.stop_sequence)
     )
     SELECT r.route_short_name AS line,
-           st.trip_headsign     AS destination,
+           st.destination       AS destination,
            EXTRACT(EPOCH FROM st.departure_time)::bigint AS secs, st.zonal, st.interpolated
     FROM here st
     JOIN routes   r ON r.region = st.region AND r.provider = st.provider AND r.route_id = st.route_id
@@ -300,7 +303,7 @@ impl StopSchedule {
     UNION ALL
 
     SELECT r.route_short_name AS line,
-           st.trip_headsign     AS destination,
+           st.destination       AS destination,
            EXTRACT(EPOCH FROM st.departure_time - INTERVAL '1 day')::bigint AS secs, st.zonal, st.interpolated
     FROM here st
     JOIN routes   r ON r.region = st.region AND r.provider = st.provider AND r.route_id = st.route_id
@@ -347,7 +350,8 @@ impl StopSchedule {
       .into_iter()
       .map(|(line, mut acc)| {
         acc.departures.sort_unstable();
-        let destination = acc.destinations.into_iter().max_by_key(|(_, n)| *n).map(|(d, _)| d);
+        let destination =
+          acc.destinations.into_iter().max_by(|a, b| a.1.cmp(&b.1).then_with(|| b.0.cmp(&a.0))).map(|(d, _)| d);
         let zonal = acc.zonal_count == acc.departures.len();
         let interpolated = acc.interpolated_count == acc.departures.len();
         ScheduledLine { line, destination, departures: acc.departures, zonal, interpolated }
@@ -395,17 +399,18 @@ impl Stop {
     // roster lines, no destination
     let q = r#"
     WITH here AS MATERIALIZED (
-      SELECT t.region, t.provider, t.route_id, t.trip_headsign FROM stop_times st
+      SELECT v.region, v.provider, v.route_id, v.destination FROM stop_times st
       JOIN trips t ON t.region = st.region AND t.provider = st.provider AND t.trip_id = st.trip_id
+      JOIN variants v ON v.region = t.region AND v.provider = t.provider AND v.variant_id = t.variant_id
       WHERE st.region = $2 AND st.stop_id = $1
         AND EXISTS (SELECT 1 FROM stop_times nx WHERE nx.region = st.region AND nx.provider = st.provider
                     AND nx.trip_id = st.trip_id AND nx.stop_sequence > st.stop_sequence)
     ),
     scheduled AS (
-      SELECT a.provider, r.route_short_name AS line, a.trip_headsign AS destination, COUNT(*) AS n
+      SELECT a.provider, r.route_short_name AS line, a.destination, COUNT(*) AS n
       FROM here a
       JOIN routes r ON r.region = a.region AND r.provider = a.provider AND r.route_id = a.route_id
-      GROUP BY a.provider, r.route_short_name, a.trip_headsign
+      GROUP BY a.provider, r.route_short_name, a.destination
     ),
     roster_only AS (
       SELECT sl.provider, sl.line, NULL::text AS destination, 0::bigint AS n
@@ -415,7 +420,10 @@ impl Stop {
     )
     SELECT provider, line, destination,
            (SELECT r.area FROM routes r WHERE r.region = $2 AND r.provider = u.provider
-              AND r.route_short_name = u.line AND r.area IS NOT NULL LIMIT 1) AS area
+              AND r.route_short_name = u.line AND r.area IS NOT NULL
+            ORDER BY EXISTS (SELECT 1 FROM here h WHERE h.provider = r.provider AND h.route_id = r.route_id) DESC,
+              r.area
+            LIMIT 1) AS area
     FROM (
       SELECT * FROM scheduled UNION ALL SELECT * FROM roster_only
     ) u
@@ -625,11 +633,12 @@ impl Stop {
   pub async fn absorb_zonal_schedules(db: &crate::Db, radius_m: f64) -> crate::Result<u64> {
     let q = r#"
     WITH candidate_pairs AS (
-      SELECT DISTINCT z.region, st.provider, z.stop_id AS zid, t.shape_id
+      SELECT DISTINCT z.region, st.provider, z.stop_id AS zid, v.shape_id
       FROM stops z
       JOIN stop_times st ON st.region = z.region AND st.stop_id = z.stop_id
       JOIN trips t ON t.region = st.region AND t.provider = st.provider AND t.trip_id = st.trip_id
-      WHERE z.zonal AND t.shape_id IS NOT NULL
+      JOIN variants v ON v.region = t.region AND v.provider = t.provider AND v.variant_id = t.variant_id
+      WHERE z.zonal AND v.shape_id IS NOT NULL
     ),
     chosen AS (
       SELECT DISTINCT ON (p.region, p.provider, p.zid, p.shape_id)
@@ -654,16 +663,17 @@ impl Stop {
     ),
     crossed AS (
       DELETE FROM stop_times o
-      USING chosen e, trips t
+      USING chosen e, trips t, variants v
       WHERE o.region = e.region AND o.provider = e.provider AND o.stop_id = e.cid AND o.interpolated
-        AND t.region = o.region AND t.provider = o.provider AND t.trip_id = o.trip_id AND t.shape_id = e.shape_id
+        AND t.region = o.region AND t.provider = o.provider AND t.trip_id = o.trip_id
+        AND v.region = t.region AND v.provider = t.provider AND v.variant_id = t.variant_id AND v.shape_id = e.shape_id
         AND EXISTS (SELECT 1 FROM stop_times m WHERE m.region = o.region AND m.provider = o.provider
                     AND m.trip_id = o.trip_id AND m.stop_id = e.zid)
     )
     UPDATE stop_times st SET stop_id = e.cid, zonal = TRUE
-    FROM chosen e, trips t
+    FROM chosen e, trips t, variants v
     WHERE t.region = st.region AND t.provider = st.provider AND t.trip_id = st.trip_id
-      AND t.shape_id = e.shape_id
+      AND v.region = t.region AND v.provider = t.provider AND v.variant_id = t.variant_id AND v.shape_id = e.shape_id
       AND st.region = e.region AND st.provider = e.provider AND st.stop_id = e.zid
     "#;
     let mut moved = sqlx::query(q).bind(radius_m).execute(db).await?.rows_affected();
@@ -675,9 +685,10 @@ impl Stop {
       FROM stops z
       JOIN stop_times st ON st.region = z.region AND st.stop_id = z.stop_id
       JOIN trips t ON t.region = st.region AND t.provider = st.provider AND t.trip_id = st.trip_id
+      JOIN variants v ON v.region = t.region AND v.provider = t.provider AND v.variant_id = t.variant_id
       WHERE z.zonal
       GROUP BY 1, 2, 3
-      HAVING count(DISTINCT t.direction_id) = 1
+      HAVING count(DISTINCT v.direction_id) = 1
     ),
     chosen AS (
       SELECT DISTINCT ON (u.region, u.provider, u.stop_id) u.region, u.provider, u.stop_id AS zid, c.stop_id AS cid
@@ -799,7 +810,6 @@ impl StopDetail {
 
 // bus-stop projection
 
-/// Candidate shapes: from stop_times, else within 30 m
 macro_rules! projection_cte {
   () => {
     r#"
@@ -812,19 +822,19 @@ macro_rules! projection_cte {
           FROM stops s WHERE s.region = $7 AND s.stop_id = $5
       ),
       calls AS (
-          SELECT t.shape_id,
-                 EXISTS (SELECT 1 FROM stop_times nx WHERE nx.region = st.region AND nx.provider = st.provider
-                         AND nx.trip_id = st.trip_id AND nx.stop_sequence > st.stop_sequence) AS boards
-          FROM stop_times st
-          JOIN trips      t ON t.region = st.region AND t.provider = st.provider AND t.trip_id = st.trip_id
-          WHERE st.region = $7 AND st.provider = $8 AND st.stop_id = $5
+          SELECT v.shape_id,
+                 EXISTS (SELECT 1 FROM variant_stops nx WHERE nx.region = vs.region AND nx.provider = vs.provider
+                         AND nx.variant_id = vs.variant_id AND nx.stop_sequence > vs.stop_sequence) AS boards
+          FROM variant_stops vs
+          JOIN variants      v ON v.region = vs.region AND v.provider = vs.provider AND v.variant_id = vs.variant_id
+          WHERE vs.region = $7 AND vs.provider = $8 AND vs.stop_id = $5
       ),
       served AS (SELECT DISTINCT shape_id FROM calls WHERE boards),
       ending AS (SELECT DISTINCT shape_id FROM calls WHERE NOT boards EXCEPT SELECT shape_id FROM served),
       shape_variants AS (
-          SELECT DISTINCT r.route_short_name AS line, t.shape_id, t.trip_headsign AS headsign
+          SELECT DISTINCT r.route_short_name AS line, v.shape_id, v.destination AS headsign
           FROM routes r
-          JOIN trips  t ON t.region = r.region AND t.provider = r.provider AND t.route_id = r.route_id
+          JOIN variants v ON v.region = r.region AND v.provider = r.provider AND v.route_id = r.route_id
           WHERE r.region = $7 AND r.provider = $8 AND r.route_short_name = ANY($1::text[])
       ),
       -- geometry once per shape
@@ -950,7 +960,8 @@ impl StopArrival {
       LEFT JOIN LATERAL (
           SELECT tr.trip_id
           FROM trips tr
-          WHERE tr.region = $7 AND tr.provider = $8 AND tr.shape_id = c.shape_id AND tr.starts IS NOT NULL
+          JOIN variants v ON v.region = tr.region AND v.provider = tr.provider AND v.variant_id = tr.variant_id
+          WHERE tr.region = $7 AND tr.provider = $8 AND v.shape_id = c.shape_id AND tr.starts IS NOT NULL
           ORDER BY
               EXISTS (
                   SELECT 1 FROM calendar k

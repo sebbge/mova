@@ -16,6 +16,7 @@ export default defineConfig({
     },
   },
   vite: {
+    define: {__BUILD__: JSON.stringify(Date.now().toString(36))},
     optimizeDeps: {exclude: ['maplibre-gl']}, // prebundling 404s the maplibre worker
     worker: {format: 'es'}, // maplibre loads its worker as a module
   },

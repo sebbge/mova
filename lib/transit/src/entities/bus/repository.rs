@@ -61,9 +61,15 @@ pub struct NextStopRow {
 }
 
 #[derive(sqlx::FromRow)]
+pub struct ShapeRow {
+  pub bus_id: String,
+  pub shape_id: String,
+}
+
+#[derive(sqlx::FromRow)]
 pub struct HeadsignRow {
   pub direction_id: i16,
-  pub trip_headsign: Option<String>,
+  pub destination: Option<String>,
 }
 
 impl Line {
@@ -104,17 +110,16 @@ impl Line {
   ) -> Vec<BearingRow> {
     let q = r#"
       WITH line_shapes AS (
-        SELECT DISTINCT ON (t.shape_id)
-            t.trip_headsign AS headsign,
-            sh.geom         AS shape
+        SELECT DISTINCT ON (v.shape_id)
+            v.destination AS headsign,
+            sh.geom       AS shape
         FROM routes r
-        JOIN trips  t  ON t.route_id  = r.route_id
-        JOIN shapes sh ON sh.shape_id = t.shape_id
-        WHERE r.region = $6 AND t.region = $6 AND sh.region = $6
-          AND r.provider = $7 AND t.provider = $7 AND sh.provider = $7
-          AND r.route_short_name = $1
-          AND t.direction_id IS NOT NULL
-        ORDER BY t.shape_id
+        JOIN variants v  ON v.region = r.region AND v.provider = r.provider AND v.route_id = r.route_id
+        JOIN shapes   sh ON sh.region = v.region AND sh.provider = v.provider AND sh.shape_id = v.shape_id
+        WHERE r.region = $6 AND r.provider = $7 AND r.route_short_name = $1
+        ORDER BY v.shape_id,
+          (SELECT count(*) FROM trips t
+                  WHERE t.region = v.region AND t.provider = v.provider AND t.variant_id = v.variant_id) DESC, v.variant_id
     ),
     buses AS (
         SELECT * FROM unnest($2::text[], $3::float8[], $4::float8[], $5::text[])
@@ -165,37 +170,41 @@ impl Line {
   pub(super) async fn query_next_stops(db: &crate::Db, scope: &Scope, line: &str, p: &Positions) -> Vec<NextStopRow> {
     let q = r#"
       WITH line_shapes AS (
-        SELECT DISTINCT ON (t.shape_id)
-            t.trip_id, t.trip_headsign AS headsign, sh.geom AS shape
+        SELECT DISTINCT ON (v.shape_id)
+            v.variant_id, v.shape_id, v.destination AS headsign, sh.geom AS shape
         FROM routes r
-        JOIN trips  t  ON t.region = r.region AND t.provider = r.provider AND t.route_id = r.route_id
-        JOIN shapes sh ON sh.region = t.region AND sh.provider = t.provider AND sh.shape_id = t.shape_id
+        JOIN variants v  ON v.region = r.region AND v.provider = r.provider AND v.route_id = r.route_id
+        JOIN shapes   sh ON sh.region = v.region AND sh.provider = v.provider AND sh.shape_id = v.shape_id
         WHERE r.region = $6 AND r.provider = $7 AND r.route_short_name = $1
-          AND t.direction_id IS NOT NULL
-        ORDER BY t.shape_id, t.trip_id
+        ORDER BY v.shape_id,
+          (SELECT count(*) FROM trips t
+                  WHERE t.region = v.region AND t.provider = v.provider AND t.variant_id = v.variant_id) DESC,
+          (SELECT count(*) FROM variant_stops s
+           WHERE s.region = v.region AND s.provider = v.provider AND s.variant_id = v.variant_id) DESC, v.variant_id
       ),
       buses AS (
-        SELECT bus_id, ST_SetSRID(ST_MakePoint(bus_lng, bus_lat), 4326) AS pt, bus_dest
-        FROM unnest($2::text[], $3::float8[], $4::float8[], $5::text[]) AS t(bus_id, bus_lat, bus_lng, bus_dest)
+        SELECT bus_id, ST_SetSRID(ST_MakePoint(bus_lng, bus_lat), 4326) AS pt, bus_dest, bus_shape
+        FROM unnest($2::text[], $3::float8[], $4::float8[], $5::text[], $8::text[])
+          AS t(bus_id, bus_lat, bus_lng, bus_dest, bus_shape)
       ),
       placed AS (
         SELECT DISTINCT ON (b.bus_id)
-            b.bus_id, ls.trip_id, ls.shape, ST_LineLocatePoint(ls.shape::geometry, b.pt) AS frac
+            b.bus_id, ls.variant_id, ls.shape, ST_LineLocatePoint(ls.shape::geometry, b.pt) AS frac
         FROM buses b
         JOIN line_shapes ls ON (
             b.bus_dest IS NULL
             OR ls.headsign IS NULL
             OR UPPER(TRIM(ls.headsign)) = UPPER(TRIM(b.bus_dest))
-        )
+        ) AND (b.bus_shape IS NULL OR ls.shape_id = b.bus_shape)
         WHERE ST_DWithin(ls.shape::geography, b.pt::geography, 250)
         ORDER BY b.bus_id, ST_Distance(ls.shape::geography, b.pt::geography)
       )
       SELECT DISTINCT ON (p.bus_id) p.bus_id, s.stop_id, s.stop_name
       FROM placed p
-      JOIN stop_times st ON st.region = $6 AND st.provider = $7 AND st.trip_id = p.trip_id
-      JOIN stops s ON s.region = st.region AND s.stop_id = st.stop_id
+      JOIN variant_stops vs ON vs.region = $6 AND vs.provider = $7 AND vs.variant_id = p.variant_id
+      JOIN stops s ON s.region = vs.region AND s.stop_id = vs.stop_id
       WHERE ST_LineLocatePoint(p.shape::geometry, s.geom::geometry) > p.frac
-      ORDER BY p.bus_id, st.stop_sequence"#;
+      ORDER BY p.bus_id, vs.stop_sequence"#;
     sqlx::query_as(q)
       .bind(line)
       .bind(&p.ids)
@@ -204,6 +213,59 @@ impl Line {
       .bind(&p.dests)
       .bind(scope.region.id())
       .bind(scope.provider)
+      .bind(&p.shapes)
+      .fetch_all(db)
+      .await
+      .unwrap_or_default()
+  }
+
+  /// deg
+  pub(super) async fn query_shapes(db: &crate::Db, scope: &Scope, p: &Positions) -> Vec<ShapeRow> {
+    let q = r#"
+      WITH buses AS (
+        SELECT bus_id, line, ST_SetSRID(ST_MakePoint(lng, lat), 4326) AS pt, dest, bearing
+        FROM unnest($3::text[], $4::text[], $5::float8[], $6::float8[], $7::text[], $8::float8[])
+          AS t(bus_id, line, lat, lng, dest, bearing)
+      ),
+      line_shapes AS (
+        SELECT l.line, l.shape_id, l.destination, sh.geom AS shape
+        FROM (
+          SELECT DISTINCT r.route_short_name AS line, v.shape_id, v.destination
+          FROM routes r
+          JOIN variants v ON v.region = r.region AND v.provider = r.provider AND v.route_id = r.route_id
+          WHERE r.region = $1 AND r.provider = $2 AND v.shape_id IS NOT NULL
+            AND r.route_short_name IN (SELECT line FROM buses)
+        ) l
+        JOIN shapes sh ON sh.region = $1 AND sh.provider = $2 AND sh.shape_id = l.shape_id
+      ),
+      near AS (
+        SELECT b.bus_id, b.bearing, ls.shape_id, ls.shape, b.pt,
+          ST_Distance(ls.shape::geography, b.pt::geography) AS dist,
+          ST_LineLocatePoint(ls.shape, b.pt) AS frac
+        FROM buses b
+        JOIN line_shapes ls ON ls.line = b.line
+          AND (b.dest IS NULL OR ls.destination IS NULL OR UPPER(TRIM(ls.destination)) = UPPER(TRIM(b.dest)))
+        WHERE ST_DWithin(ls.shape::geography, b.pt::geography, 250)
+      ),
+      headed AS (
+        SELECT n.*, degrees(ST_Azimuth(
+            ST_LineInterpolatePoint(n.shape, GREATEST(0, n.frac - 0.001)),
+            ST_LineInterpolatePoint(n.shape, LEAST(1, n.frac + 0.001)))) - n.bearing AS turn
+        FROM near n
+      )
+      SELECT DISTINCT ON (bus_id) bus_id, shape_id
+      FROM headed
+      WHERE bearing IS NULL OR abs(turn - 360 * round(turn / 360)) < 90
+      ORDER BY bus_id, dist, shape_id"#;
+    sqlx::query_as(q)
+      .bind(scope.region.id())
+      .bind(scope.provider)
+      .bind(&p.ids)
+      .bind(&p.lines)
+      .bind(&p.lats)
+      .bind(&p.lngs)
+      .bind(&p.dests)
+      .bind(&p.bearings)
       .fetch_all(db)
       .await
       .unwrap_or_default()
@@ -211,14 +273,12 @@ impl Line {
 
   pub(super) async fn query_headsigns(db: &crate::Db, scope: &Scope, route_short_name: &str) -> Vec<HeadsignRow> {
     let q = r#"
-      SELECT DISTINCT t.direction_id, t.trip_headsign
-      FROM trips t
-      JOIN routes r ON r.route_id = t.route_id
-      WHERE r.region = $2 AND t.region = $2 AND r.provider = $3 AND t.provider = $3
-        AND r.route_short_name = $1
-        AND t.direction_id IS NOT NULL
-        AND t.trip_headsign IS NOT NULL
-      ORDER BY t.direction_id, t.trip_headsign
+      SELECT DISTINCT v.direction_id, v.destination
+      FROM variants v
+      JOIN routes r ON r.region = v.region AND r.provider = v.provider AND r.route_id = v.route_id
+      WHERE r.region = $2 AND r.provider = $3 AND r.route_short_name = $1
+        AND v.destination IS NOT NULL
+      ORDER BY v.direction_id, v.destination
       "#;
     sqlx::query_as(q)
       .bind(route_short_name)

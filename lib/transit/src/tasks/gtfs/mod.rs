@@ -49,13 +49,13 @@ async fn check_and_sync(
     FROM (SELECT DISTINCT ON (pairs.stop_id)
       pairs.stop_id,
       ST_Azimuth(s1.geom, s2.geom) AS rad
-      FROM (SELECT stop_id, LEAD(stop_id) OVER (PARTITION BY trip_id ORDER BY stop_sequence) AS next_stop_id
-        FROM stop_times WHERE region = $1 AND provider = $2) pairs
+      FROM (SELECT stop_id, LEAD(stop_id) OVER (PARTITION BY variant_id ORDER BY stop_sequence) AS next_stop_id
+        FROM variant_stops WHERE region = $1 AND provider = $2) pairs
           JOIN stops s1 ON s1.region = $1 AND s1.stop_id = pairs.stop_id
           JOIN stops s2 ON s2.region = $1 AND s2.stop_id = pairs.next_stop_id
         WHERE pairs.next_stop_id IS NOT NULL
           AND ST_Distance(s1.geom, s2.geom) > 0
-        ORDER BY pairs.stop_id
+        ORDER BY pairs.stop_id, pairs.next_stop_id
     ) sub WHERE s.region = $1 AND s.stop_id = sub.stop_id AND s.sources[1] = $2
     "#,
     )
@@ -139,6 +139,11 @@ async fn merge_physical_stops(state: &crate::Transit) {
   match Stop::absorb_zonal_schedules(&state.tasks_db, ZONAL_REACH_M).await {
     Ok(n) => tracing::info!(schedules = n, radius_m = ZONAL_REACH_M, "[stops] zonal schedules distributed"),
     Err(e) => tracing::warn!(error = ?e, "[stops] couldn't distribute zonal schedules"),
+  }
+
+  match crate::entities::line::Variants::follow_absorbed(&state.tasks_db).await {
+    Ok(n) => tracing::info!(stops = n, "[stops] absorbed variants follow their trips"),
+    Err(e) => tracing::warn!(error = ?e, "[stops] couldn't update absorbed variants"),
   }
 }
 
