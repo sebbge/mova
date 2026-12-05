@@ -27,6 +27,7 @@ pub struct TransitConfig {
   pub redis_url: String,
   pub providers: Vec<Arc<Provider>>,
   pub rebuild_webhook: Option<String>,
+  pub infer_stops: Vec<String>,
 }
 
 pub struct Network {
@@ -37,6 +38,7 @@ pub struct Network {
   gtfs_versions: GtfsVersions,
   health: Health,
   rebuild_webhook: Option<String>,
+  infer_stops: Vec<String>,
   synced: tokio::sync::watch::Sender<u64>,
 }
 
@@ -45,7 +47,7 @@ pub struct Transit(Arc<Network>);
 
 impl Transit {
   pub async fn connect(config: TransitConfig) -> Result<Self> {
-    let TransitConfig { database_url, redis_url, providers, rebuild_webhook } = config;
+    let TransitConfig { database_url, redis_url, providers, rebuild_webhook, infer_stops } = config;
     let sync = 2 * 3600;
 
     let postgres = sqlx::postgres::PgPoolOptions::new().max_connections(10).connect(&database_url).await?;
@@ -80,6 +82,10 @@ impl Transit {
       }
     }
 
+    for id in infer_stops.iter().filter(|id| !providers.iter().any(|p| p.id == id.as_str())) {
+      tracing::warn!(provider = id, "[bootstrap] infer_stops: unknown provider");
+    }
+
     let (synced, _) = tokio::sync::watch::channel(0);
     Ok(Self(Arc::new(Network {
       providers,
@@ -89,6 +95,7 @@ impl Transit {
       gtfs_versions,
       health: Health::default(),
       rebuild_webhook,
+      infer_stops,
       synced,
     })))
   }
@@ -103,6 +110,10 @@ impl Transit {
 
   pub(crate) fn handles(&self) -> Vec<Arc<Provider>> {
     self.providers.clone()
+  }
+
+  pub(crate) fn infers_stops(&self, provider: &str) -> bool {
+    self.infer_stops.iter().any(|p| p == provider)
   }
 
   pub(crate) fn priority(&self) -> Vec<String> {

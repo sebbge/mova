@@ -10,6 +10,27 @@ struct Envelope<T> {
   data: Option<T>,
 }
 
+#[derive(Deserialize, Hash)]
+pub struct Route {
+  pub id: u32,
+  pub short_name: String, // L1
+  pub long_name: String,
+}
+
+#[derive(Deserialize, Hash)]
+pub struct RouteStop {
+  pub name: String,
+  lat: String,
+  lng: String,
+  pub stop_sequence: u32,
+}
+
+impl RouteStop {
+  pub fn location(&self) -> Option<Point> {
+    Some(Point { lat: self.lat.parse().ok()?, lng: self.lng.parse().ok()? })
+  }
+}
+
 #[derive(Deserialize)]
 pub struct LiveBus {
   id: String,
@@ -27,12 +48,25 @@ pub struct LiveBus {
 //# GET <base>/live_buses.php?max_age=
 pub async fn live_buses(client: &reqwest::Client, base: &str, tag: &str) -> Result<Vec<LiveBus>> {
   let url = format!("{base}/live_buses.php?max_age={}", LiveBus::STALE_S);
-  let envelope: Envelope<Vec<serde_json::Value>> = http::json(http::fetch(client.get(url), tag).await?, tag).await?;
+  let buses: Vec<serde_json::Value> = data(client, url, tag).await?;
+  Ok(buses.into_iter().filter_map(|bus| serde_json::from_value(bus).ok()).collect())
+}
+
+//# GET <base>/routes.php
+pub async fn routes(client: &reqwest::Client, base: &str, tag: &str) -> Result<Vec<Route>> {
+  data(client, format!("{base}/routes.php"), tag).await
+}
+
+//# GET <base>/route_stops.php?route_id=&source=db
+pub async fn route_stops(client: &reqwest::Client, base: &str, route: u32, tag: &str) -> Result<Vec<RouteStop>> {
+  data(client, format!("{base}/route_stops.php?route_id={route}&source=db"), tag).await
+}
+
+async fn data<T: serde::de::DeserializeOwned>(client: &reqwest::Client, url: String, tag: &str) -> Result<T> {
+  let envelope: Envelope<T> = http::json(http::fetch(client.get(&url), tag).await?, tag).await?;
   match envelope {
-    Envelope { success: true, data: Some(buses) } => {
-      Ok(buses.into_iter().filter_map(|bus| serde_json::from_value(bus).ok()).collect())
-    }
-    _ => Err(Error::External("live_buses.php answered without success".into())),
+    Envelope { success: true, data: Some(data) } => Ok(data),
+    _ => Err(Error::External(format!("{url} answered without success"))),
   }
 }
 

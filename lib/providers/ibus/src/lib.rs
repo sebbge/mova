@@ -2,6 +2,7 @@ use mova_sdk as sdk;
 use sdk::prelude::*;
 
 mod api;
+mod feed;
 mod provider;
 
 pub struct IbusConfig {
@@ -11,5 +12,5 @@ pub struct IbusConfig {
 // salto, uruguay
 pub fn salto(config: IbusConfig) -> Result<Provider> {
   let ibus = provider::Ibus::new("salto", "SALTO", &config)?;
-  Ok(Provider::new("salto", Region::UySa, &[Region::UySa]).fleet(ibus))
+  Ok(Provider::new("salto", Region::UySa, &[Region::UySa]).feed(ibus.clone()).fleet(ibus))
 }

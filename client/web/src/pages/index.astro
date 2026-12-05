@@ -30,7 +30,7 @@ const stops = demo.flatMap((result, i): DemoStop[] => {
     {
       id: stop.stop_id,
       label: DEMO_STOPS[i].label,
-      kicker: stopKicker(service, stop.stop_name, number, stop.station),
+      kicker: stopKicker(stop.sources, stop.stop_name, number, stop.station),
       name: fullStopName(stop.stop_name, stop.station),
       place: regionById(stop.area)?.name ?? DEMO_STOPS[i].label,
       service,

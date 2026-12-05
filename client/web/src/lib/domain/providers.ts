@@ -20,13 +20,20 @@ export interface ProviderInfo {
   letter: string;
   label: string;
   only?: string; // single-service stop
+  numbered?: false; // ids aren't public numbers
   attribution?: {label: string; source: string; license: string; href: string}; // license credit
 }
 
 const PROVIDERS: Record<string, ProviderInfo> = {
   stm: {service: 'urban', letter: 'U', label: 'Urbanos', only: 'Solo urbano'},
   dnt: {service: 'suburban', letter: 'S', label: 'Suburbanos', only: 'Solo suburbano'},
-  inter: {service: 'inter', letter: 'I', label: 'Interdepartamentales', only: 'Solo interdepartamental'},
+  inter: {
+    service: 'inter',
+    letter: 'I',
+    label: 'Interdepartamentales',
+    only: 'Solo interdepartamental',
+    numbered: false,
+  },
   codesa: {service: 'neutral', letter: 'P', label: 'Paradas'}, // maldonado has no urban/suburban split
   solantigua: {
     service: 'urban',
@@ -40,6 +47,7 @@ const PROVIDERS: Record<string, ProviderInfo> = {
       href: 'https://github.com/manufarfaro/colonia-gtfs',
     },
   },
+  salto: {service: 'neutral', letter: 'P', label: 'Paradas', numbered: false}, // salto has no urban/suburban split
 };
 
 const WITHOUT_LINES = new Set(['mdoturismo', 'micro', 'guscapar', 'copay', 'microrivera', 'rocha', 'salto']); // live only, no lines
@@ -79,11 +87,14 @@ export function isTerminalStop(name: string, station?: string | null): boolean {
   return /^(terminal|intercambiador)\b/i.test(name);
 }
 
-// terminals and inter without number
-export function stopKicker(service: Service, name: string, number: string, station?: string | null): string {
+export function isNumbered(sources: readonly string[]): boolean {
+  return providerInfo(sources[0]).numbered !== false;
+}
+
+export function stopKicker(sources: readonly string[], name: string, number: string, station?: string | null): string {
   if (station) return station;
   if (isTerminalStop(name)) return 'Terminal';
-  return service === 'inter' ? 'Parada' : `Parada N° ${number}`;
+  return isNumbered(sources) ? `Parada N° ${number}` : 'Parada';
 }
 
 function order(sources: readonly string[]): number {

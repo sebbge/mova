@@ -18,8 +18,10 @@ impl Route {
     let routes = sqlx::query_as::<_, Route>(
       r#"
     SELECT provider || '-' || route_id AS route_id, route_short_name, route_long_name, agency_id, region, area
-    FROM routes
-    WHERE route_short_name ILIKE $1 OR route_long_name ILIKE $1
+    FROM routes r
+    WHERE (route_short_name ILIKE $1 OR route_long_name ILIKE $1)
+      -- without trips, no line to open
+      AND EXISTS (SELECT 1 FROM trips t WHERE t.region = r.region AND t.provider = r.provider AND t.route_id = r.route_id)
     ORDER BY
       CASE WHEN UPPER(route_short_name) = UPPER($2) THEN 0 ELSE 1 END,
       route_short_name
@@ -39,7 +41,8 @@ impl Route {
   pub async fn list(db: &crate::Db) -> crate::Result<Vec<Self>> {
     let q = r#"
     SELECT provider || '-' || route_id AS route_id, route_short_name, route_long_name, agency_id, region, area
-    FROM routes
+    FROM routes r
+    WHERE EXISTS (SELECT 1 FROM trips t WHERE t.region = r.region AND t.provider = r.provider AND t.route_id = r.route_id)
     ORDER BY NULLIF(regexp_replace(route_short_name, '\D', '', 'g'), '')::bigint NULLS LAST,
              route_short_name, route_id
     "#;

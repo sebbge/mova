@@ -7,7 +7,7 @@ use super::{
 use crate::cache::Encoding;
 use crate::scope::Scope;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 impl Stop {
   pub async fn name(db: &crate::Db, key: &StopKey) -> crate::Result<Option<String>> {
@@ -43,7 +43,7 @@ impl StopLine {
                     AND nx.trip_id = st.trip_id AND nx.stop_sequence > st.stop_sequence)
     ),
     all_departures AS (
-        -- Today's normal trips (departure_time up to 24:00:00)
+        -- today's, past 24:00 too
         SELECT
             r.route_short_name                                             AS line,
             st.trip_headsign                                                AS destination,
@@ -53,7 +53,6 @@ impl StopLine {
         JOIN routes      r  ON r.region = st.region AND r.provider = st.provider AND r.route_id = st.route_id
         JOIN calendar    c  ON c.region = st.region AND c.provider = st.provider AND c.service_id = st.service_id
         WHERE st.departure_time > $1::interval
-          AND st.departure_time <= INTERVAL '1 day'
           AND c.start_date <= $5::date
           AND c.end_date   >= $5::date
           AND CASE EXTRACT(DOW FROM $5::date)::int
@@ -65,7 +64,7 @@ impl StopLine {
 
         UNION ALL
 
-        -- Yesterday's overnight trips (departure_time > 24:00:00)
+        -- yesterday's past 24:00
         SELECT
             r.route_short_name                                                             AS line,
             st.trip_headsign                                                                AS destination,
@@ -84,6 +83,26 @@ impl StopLine {
                 WHEN 5 THEN c.friday    WHEN 6 THEN c.saturday
                 WHEN 0 THEN c.sunday
               END = true
+
+        UNION ALL
+
+        -- tomorrow's, fills up to 3
+        SELECT
+            r.route_short_name                                                             AS line,
+            st.trip_headsign                                                                AS destination,
+            EXTRACT(EPOCH FROM (st.departure_time + INTERVAL '1 day' - $1::interval))::bigint AS secs,
+            st.zonal, st.interpolated
+        FROM here        st
+        JOIN routes      r  ON r.region = st.region AND r.provider = st.provider AND r.route_id = st.route_id
+        JOIN calendar    c  ON c.region = st.region AND c.provider = st.provider AND c.service_id = st.service_id
+        WHERE c.start_date <= $5::date + 1
+          AND c.end_date   >= $5::date + 1
+          AND CASE EXTRACT(DOW FROM $5::date + 1)::int
+                WHEN 1 THEN c.monday    WHEN 2 THEN c.tuesday
+                WHEN 3 THEN c.wednesday WHEN 4 THEN c.thursday
+                WHEN 5 THEN c.friday    WHEN 6 THEN c.saturday
+                WHEN 0 THEN c.sunday
+              END = true
     ),
     ranked AS (
         SELECT
@@ -93,6 +112,7 @@ impl StopLine {
                 ORDER BY secs
             ) AS rn
         FROM all_departures
+        WHERE secs < 86400
     )
     SELECT line, destination, secs, rn, zonal, interpolated
     FROM ranked
@@ -171,15 +191,12 @@ impl StopLine {
       .into_iter()
       .collect();
 
-    let mut lines: Vec<StopLine> = map.into_values().collect();
-    for l in &mut lines {
+    for l in map.values_mut() {
       if let Some(company) = companies.get(&l.line) {
         l.company.clone_from(company);
       }
     }
-    lines.sort_by(|a, b| a.cmp_by_first_eta(b));
-    lines.truncate(20);
-    Ok(lines.into_iter().map(|l| (l.key(), l)).collect())
+    Ok(map)
   }
 
   /// Most frequent headsign per shape
@@ -199,6 +216,33 @@ impl StopLine {
     "#;
     let rows: Vec<(String, String)> =
       sqlx::query_as(q).bind(scope.region.id()).bind(scope.provider).bind(shape_ids).fetch_all(db).await?;
+    Ok(rows.into_iter().collect())
+  }
+
+  pub async fn ending_shapes(
+    db: &crate::Db,
+    scope: &Scope,
+    stop_id: &str,
+    shape_ids: &[String],
+  ) -> crate::Result<HashSet<String>> {
+    if shape_ids.is_empty() {
+      return Ok(HashSet::new());
+    }
+    let q = r#"
+    SELECT t.shape_id FROM stop_times st
+    JOIN trips t ON t.region = st.region AND t.provider = st.provider AND t.trip_id = st.trip_id
+    WHERE st.region = $1 AND st.provider = $2 AND st.stop_id = $3 AND t.shape_id = ANY($4)
+    GROUP BY t.shape_id
+    HAVING NOT bool_or(EXISTS (SELECT 1 FROM stop_times nx WHERE nx.region = st.region AND nx.provider = st.provider
+                               AND nx.trip_id = st.trip_id AND nx.stop_sequence > st.stop_sequence))
+    "#;
+    let rows: Vec<String> = sqlx::query_scalar(q)
+      .bind(scope.region.id())
+      .bind(scope.provider)
+      .bind(stop_id)
+      .bind(shape_ids)
+      .fetch_all(db)
+      .await?;
     Ok(rows.into_iter().collect())
   }
 
@@ -767,12 +811,16 @@ macro_rules! projection_cte {
                            ORDER BY h.stop_id LIMIT 1)) AS heading
           FROM stops s WHERE s.region = $7 AND s.stop_id = $5
       ),
-      served AS (
-          SELECT DISTINCT t.shape_id
+      calls AS (
+          SELECT t.shape_id,
+                 EXISTS (SELECT 1 FROM stop_times nx WHERE nx.region = st.region AND nx.provider = st.provider
+                         AND nx.trip_id = st.trip_id AND nx.stop_sequence > st.stop_sequence) AS boards
           FROM stop_times st
           JOIN trips      t ON t.region = st.region AND t.provider = st.provider AND t.trip_id = st.trip_id
           WHERE st.region = $7 AND st.provider = $8 AND st.stop_id = $5
       ),
+      served AS (SELECT DISTINCT shape_id FROM calls WHERE boards),
+      ending AS (SELECT DISTINCT shape_id FROM calls WHERE NOT boards EXCEPT SELECT shape_id FROM served),
       shape_variants AS (
           SELECT DISTINCT r.route_short_name AS line, t.shape_id, t.trip_headsign AS headsign
           FROM routes r
@@ -789,7 +837,8 @@ macro_rules! projection_cte {
           JOIN shapes sh ON sh.region = $7 AND sh.provider = $8 AND sh.shape_id = v.shape_id
           CROSS JOIN target p
           WHERE v.shape_id IN (SELECT shape_id FROM served)
-             OR ST_DWithin(sh.geom::geography, p.geom::geography, 30)
+             OR (ST_DWithin(sh.geom::geography, p.geom::geography, 30)
+                 AND v.shape_id NOT IN (SELECT shape_id FROM ending))
       ),
       line_shapes AS (
           SELECT rc.*

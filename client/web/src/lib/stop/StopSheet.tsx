@@ -41,7 +41,7 @@ export default function StopSheet(props: {
     <>
       <div class={`${parts.band} ${styles.band} ${styles[service()] ?? ''}`}>
         <SheetHeader
-          kicker={stopKicker(service(), title(), rawId(props.stop?.siblings?.[0]?.id ?? ref()), props.stop?.station)}
+          kicker={stopKicker(sources(), title(), rawId(props.stop?.siblings?.[0]?.id ?? ref()), props.stop?.station)}
           title={title()}
           lead={<StopIcon />}
         />

@@ -3,10 +3,13 @@ import {PUBLIC_SITE_URL} from 'astro:env/client';
 import Base from '~/layouts/Base.astro';
 import {api} from '~/lib/api/client';
 import {
+  hasLines,
+  isNumbered,
   isTerminalStop,
   mainService,
   orderedSiblings,
   providerInfo,
+  providerOf,
   servicesOf,
   stopKicker,
 } from '~/lib/domain/providers';
@@ -18,21 +21,30 @@ import Header from '~/lib/ui/Header.astro';
 import {href} from '~/lib/ui/href';
 import MapLink from '~/lib/ui/MapLink.astro';
 import SourceCredit from '~/lib/ui/SourceCredit';
-import {lineAreas, stopPaths} from '../../_paths';
+import {stopPaths} from '../../_paths';
 
 export const getStaticPaths = stopPaths;
 
 const {region} = Astro.props as {region: Region};
 const stop = await api.stop(Astro.params.id!);
-const lineArea = new Map((await lineAreas()).map((l) => [l.line, l.area]));
+const lineArea = new Map<string, string | undefined>();
+for (const r of await api.routes()) {
+  const key = `${providerOf(r.route_id)}:${r.route_short_name}`;
+  if (!lineArea.has(key)) lineArea.set(key, r.area);
+}
+const lines = stop.lines.map((l) => ({
+  line: l.line,
+  destinations: l.destinations.join(' · '),
+  href: hasLines(l.provider) ? href.lineOrMap(lineArea.get(`${l.provider}:${l.line}`), l.line) : undefined,
+}));
 const name = stop.stop_name;
 const number = rawId(stop.siblings[0]?.id ?? stop.stop_id);
 const siblings = orderedSiblings(stop.siblings);
 const service = mainService(stop.sources);
 const only = servicesOf(stop.sources).length === 1 ? providerInfo(stop.sources[0]).only : undefined;
 const place = fullStopName(name, stop.station);
-const kicker = stopKicker(service, name, number, stop.station);
-const numbered = service !== 'inter' && !isTerminalStop(name, stop.station);
+const kicker = stopKicker(stop.sources, name, number, stop.station);
+const numbered = isNumbered(stop.sources) && !isTerminalStop(name, stop.station);
 const label = stop.station ? place : numbered ? `${kicker} · ${name}` : name;
 const lineList = stop.lines
   .map((l) => l.line)
@@ -91,12 +103,19 @@ const jsonLd = JSON.stringify({
         <p class='note'>Ninguna línea registrada en esta parada.</p>
       ) : (
         <ul class='rows lines'>
-          {stop.lines.map((line) => (
+          {lines.map((line) => (
             <li>
-              <a href={href.lineOrMap(lineArea.get(line.line), line.line)}>
-                <LineBadge line={line.line} size='sm' />
-                {line.destinations.length > 0 && <span class='destinations'>{line.destinations.join(' · ')}</span>}
-              </a>
+              {line.href ? (
+                <a href={line.href}>
+                  <LineBadge line={line.line} size='sm' />
+                  {line.destinations && <span class='destinations'>{line.destinations}</span>}
+                </a>
+              ) : (
+                <div class='row'>
+                  <LineBadge line={line.line} size='sm' />
+                  {line.destinations && <span class='destinations'>{line.destinations}</span>}
+                </div>
+              )}
             </li>
           ))}
         </ul>
@@ -199,7 +218,8 @@ const jsonLd = JSON.stringify({
   }
 
   .lines {
-    a {
+    a,
+    .row {
       display: flex;
       align-items: center;
       gap: var(--space-3);

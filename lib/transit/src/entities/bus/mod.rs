@@ -41,7 +41,7 @@ impl BusFreshness {
 }
 
 //# Line def
-use super::stop::StopKey;
+use super::stop::{StopKey, StopPass};
 use crate::cache::Tracked;
 use crate::sdk::arrivals::UpcomingByLine;
 use crate::sdk::geo::Point;
@@ -256,16 +256,23 @@ impl Line {
       tracker.forget(provider).await;
     }
 
+    let inferring = state.infers_stops(provider);
     let mut by_line: HashMap<String, Vec<Bus>> = HashMap::new();
     let mut seen_ids = HashSet::new();
+    let mut passes = Vec::new();
     for mut obs in fleet {
       if !seen_ids.insert(obs.id.clone()) {
         continue;
       }
       Self::own_stops(scope, &mut obs);
+      if inferring {
+        let before = tracker.get(provider, &obs.id).await;
+        passes.extend(StopPass::detect(scope, before.as_ref(), &obs));
+      }
       let bus = tracker.observe(provider, obs).await;
       by_line.entry(bus.seen.line.clone()).or_default().push(bus);
     }
+    StopPass::save(&state.db, scope, &passes).await;
 
     let ghosts = Self::ghosts(tracker, provider, &seen_ids).await;
     tracing::debug!(provider, live = seen_ids.len(), ghosts = ghosts.len(), "[fleet] observed");

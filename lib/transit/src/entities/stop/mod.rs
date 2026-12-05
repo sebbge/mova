@@ -2,6 +2,7 @@ use super::*;
 
 mod corridor;
 mod key;
+mod pass;
 mod repository;
 mod sources;
 use super::bus::{Bus, BusFreshness, Line};
@@ -11,6 +12,7 @@ use crate::sdk::vehicles::BusEntry;
 
 pub(crate) use corridor::forget_shapes;
 pub use key::StopKey;
+pub(crate) use pass::StopPass;
 pub(crate) use sources::SourceStops;
 
 pub type StopLines = HashMap<ServiceKey, StopLine>;
@@ -352,9 +354,10 @@ impl StopLine {
     let shape_ids: Vec<String> =
       upcoming.values().flatten().filter_map(|u| u.bus.shape_id.clone()).collect::<HashSet<_>>().into_iter().collect();
     let headsigns = Self::shape_headsigns(&state.db, scope, &shape_ids).await.unwrap_or_default();
+    let ending = Self::ending_shapes(&state.db, scope, stop_id, &shape_ids).await.unwrap_or_default();
     let mut by_service: HashMap<ServiceKey, (String, Option<String>, Vec<StopArrival>)> = HashMap::new();
     for (line_id, buses) in upcoming {
-      for u in &buses {
+      for u in buses.iter().filter(|u| u.bus.shape_id.as_ref().is_none_or(|s| !ending.contains(s))) {
         let destination =
           u.bus.shape_id.as_ref().and_then(|s| headsigns.get(s)).cloned().or_else(|| u.bus.destination.clone());
         let mut arrival = StopArrival::from_upcoming(u);

@@ -16,6 +16,14 @@ pub struct Writer {
   files: Vec<(&'static str, String)>,
 }
 impl Writer {
+  const REQUIRED: [(&'static str, &'static str); 5] = [
+    (Agency::<'static>::FILE, Agency::<'static>::HEADER),
+    (Stop::<'static>::FILE, Stop::<'static>::HEADER),
+    (Route::<'static>::FILE, Route::<'static>::HEADER),
+    (Trip::<'static>::FILE, Trip::<'static>::HEADER),
+    (StopTime::<'static>::FILE, StopTime::<'static>::HEADER),
+  ];
+
   pub fn add<R: Row>(&mut self, row: R) {
     let i = match self.files.iter().position(|(file, _)| *file == R::FILE) {
       Some(i) => i,
@@ -27,7 +35,12 @@ impl Writer {
     row.write(&mut self.files[i].1);
   }
 
-  pub fn finish(self) -> Result<Vec<u8>> {
+  pub fn finish(mut self) -> Result<Vec<u8>> {
+    for (file, header) in Self::REQUIRED {
+      if !self.files.iter().any(|(f, _)| *f == file) {
+        self.files.push((file, format!("{header}\n")));
+      }
+    }
     let mut out = zip::ZipWriter::new(Cursor::new(Vec::new()));
     let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
     for (file, body) in self.files {
@@ -160,13 +173,13 @@ fn quote(s: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-  use super::{Stop, StopTime, Writer};
+  use super::{Row, Stop, StopTime, Trip, Writer};
   use crate::geo::Point;
 
   use std::io::Read;
 
   #[test]
-  fn writes_one_file_per_row_type() {
+  fn writes_rows_and_required_files() {
     let mut feed = Writer::default();
     feed.add(StopTime { trip: "t1", stop: "s1", time: 25 * 3600 + 61, sequence: 0 });
     feed.add(Stop { id: "s1", name: "Plaza \"Artigas\"", location: Point { lat: -34.9, lng: -54.9 } });
@@ -183,5 +196,6 @@ mod tests {
       "trip_id,arrival_time,departure_time,stop_id,stop_sequence\nt1,25:01:01,25:01:01,s1,0\nt1,00:00:00,00:00:00,s1,1\n"
     );
     assert_eq!(text("stops.txt"), "stop_id,stop_name,stop_lat,stop_lon\ns1,\"Plaza \"\"Artigas\"\"\",-34.9,-54.9\n");
+    assert_eq!(text("trips.txt"), format!("{}\n", Trip::HEADER));
   }
 }

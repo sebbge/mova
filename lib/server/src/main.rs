@@ -77,8 +77,11 @@ impl State {
     let database_url = std::env::var("DATABASE_URL").expect("DATABASE_URL must be set");
     let redis_url = std::env::var("REDIS_URL").expect("REDIS_URL must be set");
     let rebuild_webhook = std::env::var("REBUILD_WEBHOOK_URL").ok().filter(|u| !u.trim().is_empty());
+    let infer_stops = std::env::var("INFER_STOPS").unwrap_or_default();
+    let infer_stops = infer_stops.split(',').map(str::trim).filter(|p| !p.is_empty()).map(str::to_string).collect();
 
-    let config = TransitConfig { database_url, redis_url, providers: Server::providers(), rebuild_webhook };
+    let config =
+      TransitConfig { database_url, redis_url, providers: Server::providers(), rebuild_webhook, infer_stops };
     let transit = Transit::connect(config).await.expect("failed to start transit");
 
     let planner = Planner::start(transit.clone());
