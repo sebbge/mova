@@ -7,6 +7,12 @@ use std::collections::HashMap;
 use std::io::{Cursor, Read};
 
 pub const URL: &str = "https://github.com/manufarfaro/colonia-gtfs/releases/latest/download/gtfs.zip";
+pub const ATTRIBUTION: Attribution = Attribution {
+  label: "Horarios y paradas",
+  source: "colonia-gtfs",
+  license: "CC BY 4.0",
+  href: "https://github.com/manufarfaro/colonia-gtfs",
+};
 const TAG: &str = "[solantigua/gtfs]";
 
 //# HEAD <GITHUB>/colonia-gtfs/releases/latest/download/gtfs.zip

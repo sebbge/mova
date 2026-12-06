@@ -3,6 +3,7 @@ use axum::extract::{FromRequestParts, Path, Query, State};
 use axum::http::StatusCode;
 
 pub mod bus;
+pub mod catalog;
 pub mod health;
 pub mod place;
 pub mod plan;

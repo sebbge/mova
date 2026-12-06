@@ -1,6 +1,6 @@
 import {For, Match, Show, Switch} from 'solid-js';
 import type {Stop, StopLine} from '~/lib/api/types';
-import {mainService, orderedSiblings, providerInfo, servicesOf, stopKicker} from '~/lib/domain/providers';
+import {mainService, orderedSiblings, SERVICE_INFO, stopKicker} from '~/lib/domain/providers';
 import {rawId} from '~/lib/format';
 import ServiceIcon from '~/lib/ui/icons/ServiceIcon';
 import StopIcon from '~/lib/ui/icons/StopIcon';
@@ -26,14 +26,14 @@ export default function StopSheet(props: {
   onSelectService?: (ref: string) => void; // same shelter, already loaded
 }) {
   const ref = () => props.stop?.stop_id ?? props.stopRef;
-  const sources = () => props.stop?.sources ?? [];
-  const service = () => mainService(sources());
+  const services = () => props.stop?.services ?? [];
+  const service = () => mainService(services());
   const title = () => props.stop?.stop_name ?? props.stopName ?? 'Cargando…';
-  const current = () => providerInfo(sources()[0]);
-  const only = () => (servicesOf(sources()).length === 1 ? current().only : undefined);
+  const current = () => SERVICE_INFO[service()];
+  const only = () => (services().length === 1 ? current().only : undefined);
   const tabs = () =>
     orderedSiblings(props.stop?.siblings ?? []).map((s) => {
-      const info = providerInfo(s.sources[0]);
+      const info = SERVICE_INFO[mainService(s.services)];
       return {id: s.id, letter: info.letter, label: info.label};
     });
 
@@ -41,7 +41,7 @@ export default function StopSheet(props: {
     <>
       <div class={`${parts.band} ${styles.band} ${styles[service()] ?? ''}`}>
         <SheetHeader
-          kicker={stopKicker(sources(), title(), rawId(props.stop?.siblings?.[0]?.id ?? ref()), props.stop?.station)}
+          kicker={stopKicker(props.stop ?? {sources: []}, rawId(props.stop?.siblings?.[0]?.id ?? ref()))}
           title={title()}
           lead={<StopIcon />}
         />
@@ -120,7 +120,7 @@ export default function StopSheet(props: {
             </p>
           </Match>
         </Switch>
-        <SourceCredit provider={sources()[0]} tinted />
+        <SourceCredit provider={props.stop?.sources[0]} tinted />
       </div>
     </>
   );

@@ -1,5 +1,6 @@
 use crate::fare::{Fare, Rider};
 use mova_core::{Ref, geo::Point};
+use mova_sdk::provider::Service;
 use mova_transit::entities::stop::StopKey;
 
 use chrono::NaiveDateTime;
@@ -47,6 +48,7 @@ pub enum Leg {
   Bus {
     provider: String,
     line: String,
+    service: Service,
     headsign: Option<String>,
     variant: Ref,
     from: Place,

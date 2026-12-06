@@ -9,6 +9,13 @@ pub fn client(timeout: Duration) -> Result<reqwest::Client> {
   builder.build().map_err(|e| Error::Config(format!("http client: {e}")))
 }
 
+pub fn client_trusting(timeout: Duration, pem: &[u8]) -> Result<reqwest::Client> {
+  let _ = rustls::crypto::ring::default_provider().install_default();
+  let certs = reqwest::Certificate::from_pem_bundle(pem).map_err(|e| Error::Config(format!("certificates: {e}")))?;
+  let builder = reqwest::Client::builder().tls_backend_rustls().tls_certs_merge(certs).timeout(timeout);
+  builder.build().map_err(|e| Error::Config(format!("http client: {e}")))
+}
+
 pub fn legacy_tls_client(timeout: Duration) -> Result<reqwest::Client> {
   let builder = reqwest::Client::builder().tls_backend_native().timeout(timeout);
   builder.build().map_err(|e| Error::Config(format!("http client: {e}")))

@@ -32,6 +32,7 @@ impl Server {
 
     // GTFS
     let gtfs = axum::Router::new()
+      .route("/catalog", get(handlers::catalog::catalog))
       .route("/stops", get(handlers::stop::list))
       .route("/stops/search", get(handlers::stop::search))
       .route("/stop/{region}/{id}", get(handlers::stop::stop))

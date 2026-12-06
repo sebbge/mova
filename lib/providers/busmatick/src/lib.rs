@@ -54,5 +54,10 @@ pub fn rocha(config: BusmatickConfig) -> Result<Provider> {
 // colonia, uruguay
 pub fn solantigua(config: BusmatickConfig) -> Result<Provider> {
   let sol = provider::Solantigua::new(&config)?;
-  Ok(Provider::new("solantigua", Region::UyCo, &[Region::UyCo]).feed(sol.clone()).fleet(sol))
+  Ok(
+    Provider::new("solantigua", Region::UyCo, &[Region::UyCo])
+      .profile(Profile { service: Service::Urban, attribution: Some(api::colonia::ATTRIBUTION), ..Profile::default() })
+      .feed(sol.clone())
+      .fleet(sol),
+  )
 }

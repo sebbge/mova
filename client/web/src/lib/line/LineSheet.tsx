@@ -1,6 +1,6 @@
 import {createSignal, For, Show} from 'solid-js';
 import type {Bus, CourseSide, LineCourse, Variant, StopLine} from '~/lib/api/types';
-import {courseName, courseSides, sideOf} from '~/lib/domain/courses';
+import {courseName, sideOf} from '~/lib/domain/courses';
 import {providerOf} from '~/lib/domain/providers';
 import {isSelected, type StopSelection} from '~/lib/domain/selection';
 import {fullStopName, splitCompanyLine} from '~/lib/format';
@@ -41,14 +41,7 @@ export default function LineSheet(props: {
 }) {
   const [picking, setPicking] = createSignal(false);
 
-  const anyRoute = () => props.courses?.flatMap(courseSides)[0]?.route_id ?? '';
-  const inter = () => providerOf(props.variantRef ?? anyRoute()) === 'inter';
-  const split = () =>
-    props.company
-      ? splitCompanyLine(props.line, props.company)
-      : inter()
-        ? splitCompanyLine(props.line)
-        : {line: props.line};
+  const split = () => (props.company ? splitCompanyLine(props.line, props.company) : {line: props.line});
   // bus sheet's color
   const route = () => companySheetVar(props.company || split().company);
   // both always, a missing one is information

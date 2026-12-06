@@ -1,6 +1,6 @@
 import {createEffect, createSignal, For, on, Show, untrack} from 'solid-js';
 import type {Bus, BusFreshness} from '~/lib/api/types';
-import {delayLabel, splitCompanyLine} from '~/lib/format';
+import {busLineParts, delayLabel} from '~/lib/format';
 import MapTip from '~/lib/map/MapTip';
 import BusIcon from '~/lib/ui/icons/BusIcon';
 import MetaIcon from '~/lib/ui/icons/MetaIcon';
@@ -26,8 +26,7 @@ export default function BusPin(props: {
   onHover?: (bus: Bus) => void; // mouse only
 }) {
   const hasDirection = () => props.bus.bearing_deg != null;
-  const parts = () =>
-    props.bus.company ? splitCompanyLine(props.bus.line, props.bus.company) : {line: props.bus.line};
+  const parts = () => busLineParts(props.bus);
   const number = () => parts().line;
 
   // shortest turn, 350° -> 10° is 20°
@@ -81,7 +80,7 @@ export default function BusPin(props: {
           if (e.pointerType === 'mouse') props.onHover?.(props.bus);
         }}
         onPointerLeave={() => setHovering(false)}
-        aria-label={`Bus de la línea ${props.bus.line}${PRECISION[props.bus.freshness]}`}>
+        aria-label={`${props.bus.line ? `Bus de la línea ${props.bus.line}` : 'Bus sin línea confirmada'}${PRECISION[props.bus.freshness]}`}>
         <Show when={hasDirection()}>
           <span class={styles.dir} style={{rotate: `${onScreen()}deg`, '--reach': `${reach()}px`}} aria-hidden='true'>
             <svg viewBox='0 0 12 12' width='12' height='12'>
@@ -104,7 +103,7 @@ export default function BusPin(props: {
 
         <Show when={parts().company && !props.compact}>
           <span class={styles.company} aria-hidden='true'>
-            {props.bus.company}
+            {parts().company}
           </span>
         </Show>
       </button>

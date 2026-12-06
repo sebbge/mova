@@ -25,7 +25,7 @@ impl Timetable {
         .map(|st| Time { arrival: st.arrival, departure: st.departure.max(st.arrival), interpolated: st.interpolated })
         .collect();
       groups.entry(sequence).or_default().push((trips.len() as u32, times));
-      trips.push(Trip { variant: trip.variant, line: trip.line, headsign: trip.headsign });
+      trips.push(Trip { variant: trip.variant, line: trip.line, service: trip.service, headsign: trip.headsign });
     }
 
     let mut patterns = Vec::new();

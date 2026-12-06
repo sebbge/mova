@@ -121,6 +121,7 @@ impl Marker {
       shape_id: shape(&m.line, &m.subline),
       unit: m.bus,
       line: format::line_name(&m.line),
+      line_hint: None,
       company: m.company.to_string(),
       location: m.location,
       speed: m.speed,

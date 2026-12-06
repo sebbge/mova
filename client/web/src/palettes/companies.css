@@ -59,6 +59,10 @@
     var(--map-outline)
   );
 
+  --company-salto: oklch(0.416 0.1733 262.52);
+  --company-salto-list: color-mix(in srgb, var(--company-salto) var(--company-list-mix), var(--company-list-base));
+  --company-salto-outline: color-mix(in oklch, var(--company-salto) var(--company-outline-mix), var(--map-outline));
+
   /* uy */
   --company-cita: oklch(0.8 0.17 84);
   --company-cita-pin: oklch(0.72 0.17 82);

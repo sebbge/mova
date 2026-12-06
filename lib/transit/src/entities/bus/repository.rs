@@ -1,4 +1,7 @@
 use super::{Bus, Headsigns, Line, Positions};
+use crate::sdk::provider::Service;
+
+use sqlx::types::Json;
 
 //- cache
 impl Line {
@@ -269,6 +272,20 @@ impl Line {
       .fetch_all(db)
       .await
       .unwrap_or_default()
+  }
+
+  pub(super) async fn query_routes(
+    db: &crate::Db,
+    scope: &Scope,
+    lines: &[&str],
+  ) -> Vec<(String, Json<Service>, Option<String>)> {
+    let q = r#"
+      SELECT DISTINCT ON (route_short_name) route_short_name, to_jsonb(service), company
+      FROM routes
+      WHERE region = $1 AND provider = $2 AND route_short_name = ANY($3)
+      ORDER BY route_short_name, service
+      "#;
+    sqlx::query_as(q).bind(scope.region.id()).bind(scope.provider).bind(lines).fetch_all(db).await.unwrap_or_default()
   }
 
   pub(super) async fn query_headsigns(db: &crate::Db, scope: &Scope, route_short_name: &str) -> Vec<HeadsignRow> {

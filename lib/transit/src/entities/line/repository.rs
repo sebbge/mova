@@ -17,7 +17,8 @@ impl Route {
 
     let routes = sqlx::query_as::<_, Route>(
       r#"
-    SELECT provider || '-' || route_id AS route_id, route_short_name, route_long_name, agency_id, region, area
+    SELECT provider || '-' || route_id AS route_id, route_short_name, route_long_name, agency_id, region, area,
+           to_jsonb(service) AS service
     FROM routes r
     WHERE (route_short_name ILIKE $1 OR route_long_name ILIKE $1)
       AND EXISTS (SELECT 1 FROM variants v WHERE v.region = r.region AND v.provider = r.provider AND v.route_id = r.route_id)
@@ -39,7 +40,8 @@ impl Route {
 impl Route {
   pub async fn list(db: &crate::Db) -> crate::Result<Vec<Self>> {
     let q = r#"
-    SELECT provider || '-' || route_id AS route_id, route_short_name, route_long_name, agency_id, region, area
+    SELECT provider || '-' || route_id AS route_id, route_short_name, route_long_name, agency_id, region, area,
+           to_jsonb(service) AS service
     FROM routes r
     WHERE EXISTS (SELECT 1 FROM variants v WHERE v.region = r.region AND v.provider = r.provider AND v.route_id = r.route_id)
     ORDER BY NULLIF(regexp_replace(route_short_name, '\D', '', 'g'), '')::bigint NULLS LAST,
@@ -338,7 +340,7 @@ impl LineCourse {
   pub async fn get(db: &crate::Db, scope: &Scope, line: &str, stop: Option<&str>) -> crate::Result<Vec<Self>> {
     let q = r#"
       WITH counted AS (
-        SELECT v.*, r.route_long_name,
+        SELECT v.*, r.route_long_name, r.company,
                (SELECT count(*) FROM trips t
                 WHERE t.region = v.region AND t.provider = v.provider AND t.variant_id = v.variant_id) AS trips,
                (SELECT count(*) FROM variant_stops s
@@ -349,11 +351,12 @@ impl LineCourse {
         JOIN variants v ON v.region = r.region AND v.provider = r.provider AND v.route_id = r.route_id
         WHERE r.region = $1 AND r.provider = $2 AND r.route_short_name = $3
       )
-      SELECT provider || '-' || route_id AS route_id, route_long_name, direction_id, shape_id, destination, origin,
+      SELECT provider || '-' || route_id AS route_id, route_long_name, company, direction_id, shape_id, destination,
+             origin,
              sum(trips)::int8 AS trips, bool_or(serves) AS serves,
              array_agg(provider || '-' || variant_id ORDER BY trips DESC, stops DESC, variant_id) AS variants
       FROM counted
-      GROUP BY provider, route_id, route_long_name, direction_id, shape_id, destination, origin
+      GROUP BY provider, route_id, route_long_name, company, direction_id, shape_id, destination, origin
       ORDER BY trips DESC, route_id, direction_id, shape_id, destination, origin
     "#;
     let rows: Vec<VariantRow> =

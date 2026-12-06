@@ -18,6 +18,8 @@ pub struct BusEntry {
   pub id: String,
   pub unit: String,
   pub line: String,
+  /// Unconfirmed line, `line` left empty
+  pub line_hint: Option<String>,
   pub company: String,
   pub location: Point,
   pub speed: Option<f64>,

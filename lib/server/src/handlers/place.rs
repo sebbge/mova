@@ -11,7 +11,7 @@ pub async fn search(State(state): State<crate::State>, Query(query): Query<Searc
   Ok(Json(hits))
 }
 
-///# GET <MOVA>/place/:id
+///# GET <MOVA>/place/{id}
 pub async fn place(State(state): State<crate::State>, Path(id): Path<String>) -> crate::Res<Place> {
   let place = Place::load(&state.transit, &id).await?;
   tracing::info!(id, "GET 200 /place/:id");

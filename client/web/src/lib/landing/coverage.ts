@@ -1,9 +1,8 @@
-import type {BusRoute, StopItem} from '~/lib/api/types';
-import {providerOf, servicesOf} from '~/lib/domain/providers';
-import {REGIONS, type Region} from '~/lib/domain/regions';
+import catalog from 'virtual:catalog';
+import type {Coverage} from '~/lib/api/types';
+import {REGIONS} from '~/lib/domain/regions';
 
-// inter lines reach every department
-export type Coverage = 'urban' | 'suburban' | 'inter';
+export type {Coverage};
 
 export const COVERAGE_LABEL: Record<Coverage, string> = {
   urban: 'Líneas urbanas',
@@ -27,34 +26,14 @@ export interface CoverageSummary {
   stops: number;
 }
 
-const names = (rs: BusRoute[]) => new Set(rs.map((r) => r.route_short_name)).size;
+const BY_ID = new Map(catalog.regions.map((r) => [r.id, r]));
 
-// own: the lines anchored here
-export function department(region: Region, own: BusRoute[], stops: StopItem[]): Department {
-  const urban = region.allBuses || own.some((r) => !['dnt', 'inter'].includes(providerOf(r.route_id)));
-  const suburban = own.length > 0 || stops.some((s) => servicesOf(s.sources).includes('suburban'));
-  const lines = names(own);
-  return {
-    id: region.id,
-    slug: region.slug,
-    name: region.name,
-    coverage: urban ? 'urban' : suburban ? 'suburban' : 'inter',
-    lines,
-    stops: stops.length,
-    liveOnly: Boolean(region.allBuses) && lines === 0,
-  };
+export function department(id: string): Department {
+  const {slug, name, coverage, lines, stops, live_only} = BY_ID.get(id)!;
+  return {id, slug, name, coverage, lines, stops, liveOnly: live_only};
 }
 
-export function coverage(routes: BusRoute[], stopsByRegion: StopItem[][]): CoverageSummary {
-  // national lines have no area
-  const anchored = new Map<string, BusRoute[]>();
-  for (const r of routes) anchored.set(r.area ?? '', [...(anchored.get(r.area ?? '') ?? []), r]);
-
-  const departments = REGIONS.map((region, i) => department(region, anchored.get(region.id) ?? [], stopsByRegion[i]));
-
-  return {
-    departments,
-    lines: departments.reduce((n, d) => n + d.lines, names(anchored.get('') ?? [])),
-    stops: departments.reduce((n, d) => n + d.stops, 0),
-  };
+export function coverage(): CoverageSummary {
+  const {lines, stops} = catalog.country;
+  return {departments: REGIONS.map((r) => department(r.id)), lines, stops};
 }

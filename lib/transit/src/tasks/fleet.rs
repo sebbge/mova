@@ -2,7 +2,6 @@ use crate::entities::bus::Line;
 
 use std::time::Duration;
 
-/// One poller per fleet provider, awake on-demand or always when inferring stops
 pub struct FleetPoller;
 impl FleetPoller {
   const INTERVAL: Duration = Duration::from_secs(10);
@@ -14,7 +13,7 @@ impl FleetPoller {
 
       tokio::spawn(async move {
         let tracker = state.cache.tracker();
-        let always = state.infers_stops(scope.provider);
+        let always = scope.tracked() || state.infers_stops(scope.provider);
         loop {
           if !always && !tracker.demanded(scope.provider, Self::DEMAND) {
             tracing::info!(provider = scope.provider, "[fleet] idle");

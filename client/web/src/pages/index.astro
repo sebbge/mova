@@ -14,23 +14,19 @@ import {href} from '~/lib/ui/href';
 import ThemeToggle from '~/lib/ui/ThemeToggle';
 
 // build time only
-const [routes, stopsByRegion, demo] = await Promise.all([
-  api.routes(),
-  Promise.all(REGIONS.map((r) => api.stops(r.id))),
-  Promise.allSettled(DEMO_STOPS.map((d) => api.stop(d.id))),
-]);
+const demo = await Promise.allSettled(DEMO_STOPS.map((d) => api.stop(d.id)));
 
 // unpublished stops leave the demo
 const stops = demo.flatMap((result, i): DemoStop[] => {
   if (result.status === 'rejected') return [];
   const stop = result.value;
   const number = rawId(stop.siblings[0]?.id ?? stop.stop_id);
-  const service = mainService(stop.sources);
+  const service = mainService(stop.services);
   return [
     {
       id: stop.stop_id,
       label: DEMO_STOPS[i].label,
-      kicker: stopKicker(stop.sources, stop.stop_name, number, stop.station),
+      kicker: stopKicker(stop, number),
       name: fullStopName(stop.stop_name, stop.station),
       place: regionById(stop.area)?.name ?? DEMO_STOPS[i].label,
       service,
@@ -72,7 +68,7 @@ const stops = demo.flatMap((result, i): DemoStop[] => {
 
     <div class='band surface'>
       <div class='column'>
-        <UruguayMap client:visible coverage={coverage(routes, stopsByRegion)} />
+        <UruguayMap client:visible coverage={coverage()} />
       </div>
     </div>
   </main>

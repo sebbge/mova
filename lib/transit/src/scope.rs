@@ -22,4 +22,8 @@ impl Scope {
   pub fn arrivals(&self) -> Option<&dyn Arrivals> {
     self.handle.arrivals.as_deref()
   }
+
+  pub fn tracked(&self) -> bool {
+    self.handle.profile.tracked
+  }
 }

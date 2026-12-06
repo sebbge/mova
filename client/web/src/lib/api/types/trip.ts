@@ -1,3 +1,5 @@
+import type {Service} from './catalog';
+
 export type Payment = 'card' | 'cash';
 export type Category = 'common' | 'student_a' | 'student_b' | 'retiree_a' | 'retiree_b';
 export type TravelMode = 'transit' | 'walk';
@@ -39,6 +41,7 @@ export interface BusLeg {
   mode: 'bus';
   provider: string;
   line: string;
+  service: Service;
   headsign: string | null;
   variant: string;
   from: TripStop;

@@ -230,6 +230,7 @@ impl Itinerary {
           legs.push(Leg::Bus {
             provider: trip.variant.provider.clone(),
             line: trip.line.clone(),
+            service: trip.service,
             headsign: trip.headsign.clone(),
             variant: trip.variant.clone(),
             from: place(p.stops[board as usize]),

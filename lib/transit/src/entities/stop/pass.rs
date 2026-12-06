@@ -67,7 +67,6 @@ impl StopPass {
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::entities::bus::BusFreshness;
   use crate::sdk::geo::Point;
   use crate::sdk::provider::Provider;
   use crate::sdk::region::Region;
@@ -80,6 +79,7 @@ mod tests {
       id: "7".into(),
       unit: "7".into(),
       line: "8".into(),
+      line_hint: None,
       company: "GUSCAPAR".into(),
       location: Point { lat: -34.9, lng: -55.0 },
       speed: Some(0.0),
@@ -95,14 +95,10 @@ mod tests {
     }
   }
 
-  fn bus(seen: BusEntry) -> Bus {
-    Bus { seen, headsign: None, bearing_deg: None, freshness: BusFreshness::Live, still: false, past_stop: false }
-  }
-
   #[test]
   fn counts_only_a_fresh_change() {
     let scope = Scope::new(std::sync::Arc::new(Provider::new("guscapar", Region::UyMa, &[Region::UyMa])));
-    let before = bus(reading(0, "34"));
+    let before = Bus::live(reading(0, "34"));
 
     let pass = StopPass::detect(&scope, Some(&before), &reading(1, "35")).expect("changed stop");
     assert_eq!(pass.stop_id, "35");

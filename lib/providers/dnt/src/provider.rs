@@ -32,6 +32,10 @@ impl Feed for Dnt {
     Ok(Static { gtfs: gtfs?, variants: vec![], lines_by_stop, ends: None })
   }
 
+  fn place(&self, raw: &str) -> String {
+    crate::names::place_name(raw)
+  }
+
   fn route(&self, raw: &str) -> String {
     crate::names::route_name(raw)
   }
@@ -83,6 +87,10 @@ impl Feed for Inter {
 
     *self.index.write().await = Some(Arc::new(index));
     Ok(Static { gtfs, variants: vec![], lines_by_stop: None, ends: None })
+  }
+
+  fn place(&self, raw: &str) -> String {
+    crate::names::place_name(raw)
   }
 }
 

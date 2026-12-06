@@ -1,4 +1,5 @@
 import type {Bus} from './bus';
+import type {Service} from './catalog';
 
 export interface StopRef {
   id: string;
@@ -46,10 +47,12 @@ export interface StopDetail {
 export interface Stop {
   stop_id: string;
   sources: string[]; // by priority
+  services: Service[]; // display order
   stop_name: string;
   area?: string; // ISO 3166-2
   station?: string; // platforms only
   platform?: string;
+  terminal?: boolean;
   lat: number;
   lng: number;
   bearing_rad?: number;
@@ -60,6 +63,7 @@ export interface Stop {
 export interface Sibling {
   id: string;
   sources: string[];
+  services: Service[];
 }
 
 export interface StopRoute {
@@ -74,8 +78,10 @@ export interface StopItem {
   lat: number;
   lng: number;
   sources: string[]; // own first
+  services: Service[];
   station?: string; // platforms only
   platform?: string;
+  terminal?: boolean;
   footprint?: number[];
 }
 

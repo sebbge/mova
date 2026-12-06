@@ -96,6 +96,7 @@ impl From<StmBus> for BusEntry {
       id: BusEntry::identity(&company, &unit),
       unit,
       line: bus.line,
+      line_hint: None,
       company,
       location: bus.location,
       speed: None,

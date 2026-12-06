@@ -1,6 +1,6 @@
 import {createEffect, createSignal, For, on, onCleanup, Show} from 'solid-js';
 import type {Bus, BusFreshness} from '~/lib/api/types';
-import {ago, delayLabel, splitCompanyLine} from '~/lib/format';
+import {ago, busLineParts, delayLabel} from '~/lib/format';
 import LineLead from '~/lib/line/LineLead';
 import MetaIcon from '~/lib/ui/icons/MetaIcon';
 import {metaTags} from '~/lib/ui/icons/MetaIcons';
@@ -23,8 +23,7 @@ export default function BusSheet(props: {
   previewStop?: string | null; // marked on the map
   onSelectStop?: (stopId: string, name?: string) => void;
 }) {
-  const split = () =>
-    props.bus.company ? splitCompanyLine(props.bus.line, props.bus.company) : {line: props.bus.line};
+  const split = () => busLineParts(props.bus);
   // pin color, lower in dark
   const company = () => companySheetVar(props.bus.company);
   const previewing = () => props.previewStop != null && props.previewStop === props.bus.next_stop?.id;
@@ -60,7 +59,7 @@ export default function BusSheet(props: {
     <>
       <div class={`${parts.band} ${styles.band}`} style={{'--sheet-header-bg': company()}}>
         <SheetHeader
-          title={props.bus.destination ?? `Línea ${split().line}`}
+          title={props.bus.destination ?? (props.bus.line ? `Línea ${split().line}` : 'Línea sin confirmar')}
           subtitle={subtitle()}
           lead={<LineLead line={split().line} company={split().company} />}
         />

@@ -1,20 +1,25 @@
 import {createRoot, createSignal} from 'solid-js';
+import catalog from 'virtual:catalog';
 import type {Category, Payment} from '~/lib/api/types';
 
 const KEY = 'mova.fare-profile';
 
-export const PAYMENTS: {id: Payment; label: string}[] = [
-  {id: 'card', label: 'Tarjeta STM'},
-  {id: 'cash', label: 'Efectivo'},
-];
+export const PAYMENTS = (
+  [
+    {id: 'card', label: 'Tarjeta STM'},
+    {id: 'cash', label: 'Efectivo'},
+  ] satisfies {id: Payment; label: string}[]
+).filter((p) => catalog.fares.payments.includes(p.id));
 
-export const CATEGORIES: {id: Category; label: string}[] = [
-  {id: 'common', label: 'Común'},
-  {id: 'student_a', label: 'Estudiante A'},
-  {id: 'student_b', label: 'Estudiante B'},
-  {id: 'retiree_a', label: 'Jubilado A'},
-  {id: 'retiree_b', label: 'Jubilado B'},
-];
+export const CATEGORIES = (
+  [
+    {id: 'common', label: 'Común'},
+    {id: 'student_a', label: 'Estudiante A'},
+    {id: 'student_b', label: 'Estudiante B'},
+    {id: 'retiree_a', label: 'Jubilado A'},
+    {id: 'retiree_b', label: 'Jubilado B'},
+  ] satisfies {id: Category; label: string}[]
+).filter((c) => catalog.fares.categories.includes(c.id));
 
 // remembered across visits
 class FareProfile {

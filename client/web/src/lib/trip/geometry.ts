@@ -1,7 +1,6 @@
 import type {Feature, FeatureCollection} from 'geojson';
 import {api} from '~/lib/api/client';
 import type {BusLeg, Itinerary, TripPlace} from '~/lib/api/types';
-import {providerInfo} from '~/lib/domain/providers';
 import type {Place} from './TripFeed';
 
 type Coord = [number, number];
@@ -38,7 +37,7 @@ export function tripFeatures(
       });
       return;
     }
-    const service = providerInfo(leg.provider).service;
+    const service = leg.service;
     features.push({
       type: 'Feature',
       geometry: {type: 'LineString', coordinates: paths.get(i) ?? leg.path},

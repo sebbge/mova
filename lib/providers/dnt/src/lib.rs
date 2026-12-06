@@ -34,6 +34,7 @@ pub fn metropolitan(im: Arc<StmApi>) -> Result<Provider> {
   let dnt = provider::Dnt::new(im)?;
   Ok(
     Provider::new("dnt", Region::UyMo, &[Region::UyMo, Region::UyCa, Region::UySj, Region::UyFd])
+      .profile(Profile { service: Service::Suburban, ..Profile::default() })
       .feed(dnt.clone())
       .fleet(dnt),
   )
@@ -41,5 +42,10 @@ pub fn metropolitan(im: Arc<StmApi>) -> Result<Provider> {
 
 pub fn interdepartmental() -> Result<Provider> {
   let inter = provider::Inter::new()?;
-  Ok(Provider::new("inter", Region::Uy, URUGUAY).feed(inter.clone()).fleet(inter))
+  Ok(
+    Provider::new("inter", Region::Uy, URUGUAY)
+      .profile(Profile { service: Service::Inter, numbered: false, ..Profile::default() })
+      .feed(inter.clone())
+      .fleet(inter),
+  )
 }

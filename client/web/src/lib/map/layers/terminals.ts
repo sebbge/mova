@@ -1,7 +1,7 @@
 import type {FeatureCollection} from 'geojson';
 import type {GeoJSONSource, Map as MapLibreMap} from 'maplibre-gl';
 import type {StopItem} from '~/lib/api/types';
-import {servicesOf, type Service} from '~/lib/domain/providers';
+import type {Service} from '~/lib/domain/providers';
 import {serviceColor} from '~/lib/map/paint';
 import type {Faded} from './fade';
 
@@ -79,7 +79,7 @@ function features(stops: StopItem[], isSelected: (id: string) => boolean): Featu
       if (!stop.footprint) return [];
       const ring: [number, number][] = [];
       for (let i = 0; i + 1 < stop.footprint.length; i += 2) ring.push([stop.footprint[i], stop.footprint[i + 1]]);
-      const services = new Set(servicesOf(stop.sources));
+      const services = new Set(stop.services);
       return [
         {
           type: 'Feature' as const,

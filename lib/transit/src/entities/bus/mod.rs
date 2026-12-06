@@ -11,6 +11,8 @@ pub struct Bus {
   pub seen: BusEntry,
 
   pub headsign: Option<String>,
+  pub service: Option<Service>,
+  pub line_company: Option<String>,
   pub bearing_deg: Option<f64>,
   pub freshness: BusFreshness,
   pub still: bool,
@@ -45,6 +47,7 @@ use super::stop::{StopKey, StopPass};
 use crate::cache::Tracked;
 use crate::sdk::arrivals::UpcomingByLine;
 use crate::sdk::geo::Point;
+use crate::sdk::provider::Service;
 use crate::sdk::vehicles::{BusEntry, StopRef};
 
 use std::time::Duration;
@@ -102,7 +105,16 @@ impl Bus {
   const STALE_THRESHOLD: u8 = 3;
 
   pub fn live(seen: BusEntry) -> Self {
-    Self { seen, headsign: None, bearing_deg: None, freshness: BusFreshness::Live, still: false, past_stop: false }
+    Self {
+      seen,
+      headsign: None,
+      service: None,
+      line_company: None,
+      bearing_deg: None,
+      freshness: BusFreshness::Live,
+      still: false,
+      past_stop: false,
+    }
   }
 
   pub fn from_observation(mut obs: BusEntry, prev: Option<&Tracked>) -> (Self, u8) {
@@ -294,6 +306,7 @@ impl Line {
       by_line.entry(ghost.seen.line.clone()).or_default().push(ghost);
     }
     Self::bind_shapes(&state.db, scope, &mut by_line).await;
+    Self::bind_routes(&state.db, scope, &mut by_line).await;
 
     Self::remember_companies(&state.db, scope, by_line.values().flatten()).await;
     tracker.publish(provider, by_line).await;
@@ -310,6 +323,25 @@ impl Line {
     for bus in by_line.values_mut().flatten() {
       if bus.seen.shape_id.is_none() {
         bus.seen.shape_id = shapes.get(&bus.seen.id).cloned();
+      }
+    }
+  }
+
+  async fn bind_routes(db: &crate::Db, scope: &Scope, by_line: &mut HashMap<String, Vec<Bus>>) {
+    let lines: Vec<&str> = by_line.keys().map(String::as_str).filter(|l| !l.is_empty()).collect();
+    if lines.is_empty() {
+      return;
+    }
+    let mut routes: HashMap<String, (Service, Option<String>)> = Self::query_routes(db, scope, &lines)
+      .await
+      .into_iter()
+      .map(|(line, service, company)| (line, (service.0, company)))
+      .collect();
+    for (line, buses) in by_line.iter_mut() {
+      let (service, company) = routes.remove(line).map_or((None, None), |(s, c)| (Some(s), c));
+      for bus in buses {
+        bus.service = service;
+        bus.line_company.clone_from(&company);
       }
     }
   }

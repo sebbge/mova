@@ -5,7 +5,7 @@ import {Protocol} from 'pmtiles';
 import {createEffect, createMemo, createSignal, Match, on, onCleanup, onMount, Show, Switch} from 'solid-js';
 import type {FeatureCollection} from 'geojson';
 import type {Bus, Variant} from '~/lib/api/types';
-import {servicesOf, type Service} from '~/lib/domain/providers';
+import type {Service} from '~/lib/domain/providers';
 import {here} from '~/lib/domain/here';
 import {DEFAULT_REGION, regionsInView, type MapCamera} from '~/lib/domain/regions';
 import {isSelected} from '~/lib/domain/selection';
@@ -196,7 +196,7 @@ export default function MapCanvas(props: {
     hoverStops(instance, stopHits, (hit) => {
       if (!hit) return setHovered(null);
       const known = stops.find(hit.cluster);
-      const services = hit.service ? (hit.service.split('+') as Service[]) : known ? servicesOf(known.sources) : [];
+      const services = hit.service ? (hit.service.split('+') as Service[]) : (known?.services ?? []);
       const {x, y} = instance.project([hit.at.lng, hit.at.lat]);
       setHovered({name: hit.name, services, x, y});
     });

@@ -7,6 +7,7 @@ use std::collections::HashMap;
 pub(super) struct VariantRow {
   pub route_id: String,
   pub route_long_name: Option<String>,
+  pub company: Option<String>,
   pub direction_id: i16,
   pub shape_id: Option<String>,
   pub destination: Option<String>,
@@ -20,6 +21,7 @@ pub(super) struct VariantRow {
 struct Path {
   route_id: String,
   long_name: Option<String>,
+  company: Option<String>,
   direction_id: i16,
   shape_id: Option<String>,
   destination: Option<String>,
@@ -40,6 +42,7 @@ impl Path {
     Some(Self {
       route_id: main.route_id,
       long_name: main.route_long_name,
+      company: main.company,
       direction_id: main.direction_id,
       shape_id: main.shape_id,
       destination: main.destination,
@@ -79,6 +82,7 @@ impl Side {
   fn new(v: Path) -> Option<Self> {
     let side = CourseSide {
       route_id: v.route_id,
+      company: v.company,
       direction_id: v.direction_id,
       variant: v.variants.first()?.clone(),
       variants: v.variants,
@@ -202,6 +206,7 @@ mod tests {
     VariantRow {
       route_id: route.into(),
       route_long_name: Some(long_name.into()),
+      company: None,
       direction_id: dir,
       shape_id: Some(shape.into()),
       destination: Some(to.into()),

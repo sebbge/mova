@@ -86,6 +86,7 @@ CREATE TABLE stops (
     zonal       BOOLEAN NOT NULL DEFAULT FALSE,
     station     TEXT,
     platform    TEXT,
+    services    TEXT[] NOT NULL DEFAULT '{}',
     PRIMARY KEY (region, stop_id)
 );
 
@@ -102,6 +103,8 @@ CREATE TABLE routes (
     route_long_name  TEXT,
     agency_id        TEXT,
     area             TEXT REFERENCES areas(code),
+    service          TEXT NOT NULL DEFAULT 'neutral',
+    company          TEXT,
     PRIMARY KEY (region, provider, route_id)
 );
 

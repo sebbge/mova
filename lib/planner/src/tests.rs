@@ -2,6 +2,7 @@ use crate::fare::Rider;
 use crate::query::{Itinerary, Leg, Mode, Query};
 use crate::timetable::Timetable;
 use mova_core::{Ref, geo::Point, region::Region};
+use mova_sdk::provider::Service;
 use mova_transit::entities::service_day::{DayStop, DayStopTime, DayTrip, ServiceDay};
 use mova_transit::entities::stop::StopKey;
 
@@ -30,6 +31,7 @@ fn trip(provider: &str, line: &str, times: &[(u32, i32)]) -> DayTrip {
   DayTrip {
     variant: Ref::new(provider, line),
     line: line.to_string(),
+    service: Service::Urban,
     headsign: None,
     stop_times: times
       .iter()

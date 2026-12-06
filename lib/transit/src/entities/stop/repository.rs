@@ -6,6 +6,8 @@ use super::{
 };
 use crate::cache::Encoding;
 use crate::scope::Scope;
+use crate::sdk::provider::Service;
+use crate::sdk::region::Region;
 
 use std::collections::{HashMap, HashSet};
 
@@ -366,10 +368,19 @@ impl StopSchedule {
 
 //- sql
 impl Stop {
+  /// Same shelter across providers (m)
+  pub(crate) const SAME_STOP_M: f64 = 31.0;
+  /// Max stop to terminal outline distance (m)
+  pub(crate) const TERMINAL_REACH_M: f64 = 50.0;
+  /// Search radius for the real stop of a zone schedule (m)
+  pub(crate) const ZONAL_REACH_M: f64 = 80.0;
+
   pub async fn get(db: &crate::Db, key: &StopKey) -> crate::Result<Self> {
     #[derive(sqlx::FromRow)]
     struct StopRow {
       sources: Vec<String>,
+      #[sqlx(json)]
+      services: Vec<Service>,
       stop_name: String,
       area: Option<String>,
       lat: f64,
@@ -379,7 +390,7 @@ impl Stop {
 
     let (region, stop_id) = (key.region.id(), key.id.as_str());
     let q = r#"
-    SELECT s.sources, s.stop_name, s.area, s.bearing_rad,
+    SELECT s.sources, to_jsonb(s.services) AS services, s.stop_name, s.area, s.bearing_rad,
            round(ST_Y(s.geom::geometry)::numeric, 5)::float8 AS lat,
            round(ST_X(s.geom::geometry)::numeric, 5)::float8 AS lng
     FROM stops s WHERE s.region = $2 AND s.stop_id = $1
@@ -460,7 +471,7 @@ impl Stop {
       SELECT region, COALESCE(cluster, stop_id) AS grp
       FROM stops WHERE region = $2 AND stop_id = $1
     )
-    SELECT s.region, s.stop_id, s.sources, s.stop_name, s.station, s.platform
+    SELECT s.region, s.stop_id, s.sources, to_jsonb(s.services) AS services, s.stop_name, s.station, s.platform
     FROM stops s JOIN this_stop e ON s.region = e.region
     WHERE COALESCE(s.cluster, s.stop_id) = e.grp
     ORDER BY (s.stop_id = e.grp) DESC, s.sources[1], s.stop_id
@@ -471,6 +482,8 @@ impl Stop {
       #[sqlx(flatten)]
       id: StopKey,
       sources: Vec<String>,
+      #[sqlx(json)]
+      services: Vec<Service>,
       stop_name: String,
       station: Option<String>,
       platform: Option<String>,
@@ -483,11 +496,14 @@ impl Stop {
       Some(s) => (s.stop_name.clone(), s.station.clone(), s.platform.clone()),
       None => (row.stop_name, None, None),
     };
-    let siblings: Vec<Sibling> = group.into_iter().map(|s| Sibling { id: s.id, sources: s.sources }).collect();
+    let siblings: Vec<Sibling> =
+      group.into_iter().map(|s| Sibling { id: s.id, sources: s.sources, services: sorted(s.services) }).collect();
 
     Ok(Self {
       stop_id: key.clone(),
       sources: row.sources,
+      services: sorted(row.services),
+      terminal: Self::is_terminal(&stop_name, station.as_deref()),
       stop_name,
       station,
       platform,
@@ -500,17 +516,24 @@ impl Stop {
     })
   }
 
+  pub(crate) const LISTED: &str = "(s.cluster IS NULL OR s.cluster = s.stop_id)
+    AND (NOT s.zonal OR EXISTS (SELECT 1 FROM stop_times t WHERE t.region = s.region AND t.stop_id = s.stop_id))";
+
   /// 5 decimals (~1 m), by area not region
   pub async fn list(db: &crate::Db, area: &str) -> crate::Result<Vec<StopItem>> {
     // area is nullable
-    let q = r#"
+    let q = format!(
+      r#"
     SELECT s.region, s.stop_id, s.stop_name AS name,
            round(ST_Y(s.geom::geometry)::numeric, 5)::float8 AS lat,
            round(ST_X(s.geom::geometry)::numeric, 5)::float8 AS lng,
-           COALESCE(g.sources, s.sources) AS sources, s.station, s.platform, f.footprint
+           COALESCE(g.sources, s.sources) AS sources, to_jsonb(COALESCE(g.services, s.services)) AS services,
+           s.station, s.platform, f.footprint
     FROM stops s
     LEFT JOIN LATERAL (
-      SELECT array_agg(u.source ORDER BY u.rank) AS sources
+      SELECT array_agg(u.source ORDER BY u.rank) AS sources,
+             (SELECT array_agg(DISTINCT k) FROM stops c, unnest(c.services) AS k
+              WHERE c.region = s.region AND c.cluster = s.cluster) AS services
       FROM (
         SELECT o.source, min((c.stop_id <> s.stop_id)::int * 100 + o.i) AS rank
         FROM stops c, unnest(c.sources) WITH ORDINALITY AS o(source, i)
@@ -530,15 +553,17 @@ impl Stop {
       ORDER BY ST_Area(t.geom) DESC
       LIMIT 1
     ) f ON true
-    WHERE COALESCE(s.area, s.region) = $1
-      -- shared shelter: leader only
-      AND (s.cluster IS NULL OR s.cluster = s.stop_id)
-      -- zone markers hidden once their schedules moved
-      AND (NOT s.zonal OR EXISTS (
-        SELECT 1 FROM stop_times t WHERE t.region = s.region AND t.stop_id = s.stop_id))
+    WHERE COALESCE(s.area, s.region) = $1 AND {listed}
     ORDER BY s.stop_id
-    "#;
-    Ok(sqlx::query_as(q).bind(area).fetch_all(db).await?)
+    "#,
+      listed = Self::LISTED
+    );
+    let mut stops: Vec<StopItem> = sqlx::query_as(sqlx::AssertSqlSafe(q)).bind(area).fetch_all(db).await?;
+    for stop in &mut stops {
+      stop.services.sort();
+      stop.terminal = Self::is_terminal(&stop.name, stop.station.as_deref());
+    }
+    Ok(stops)
   }
 
   pub async fn load_search(
@@ -570,7 +595,7 @@ impl Stop {
     Ok(sqlx::query_as(q).bind(term).bind(near.map(|p| p.lat)).bind(near.map(|p| p.lng)).fetch_all(&transit.db).await?)
   }
 
-  pub async fn rebuild_terminals(db: &crate::Db, reach_m: f64) -> crate::Result<u64> {
+  pub async fn rebuild_terminals(db: &crate::Db) -> crate::Result<u64> {
     sqlx::query("UPDATE terminals SET region = NULL, stop_id = NULL").execute(db).await?;
 
     let q = r#"
@@ -585,10 +610,10 @@ impl Stop {
     ) d
     WHERE d.osm_id = t.osm_id
     "#;
-    Ok(sqlx::query(q).bind(reach_m).execute(db).await?.rows_affected())
+    Ok(sqlx::query(q).bind(Self::TERMINAL_REACH_M).execute(db).await?.rows_affected())
   }
 
-  pub async fn rebuild_clusters(db: &crate::Db, priority: &[String], radius_m: f64) -> crate::Result<u64> {
+  pub async fn rebuild_clusters(db: &crate::Db, priority: &[String]) -> crate::Result<u64> {
     sqlx::query("UPDATE stops SET cluster = NULL WHERE cluster IS NOT NULL").execute(db).await?;
 
     // leader: lowest (rank of its first source, stop_id)
@@ -625,12 +650,66 @@ impl Stop {
     WHERE s.region = m.region AND s.stop_id = m.aid
     "#;
 
-    let done = sqlx::query(q).bind(priority).bind(radius_m).execute(db).await?;
+    let done = sqlx::query(q).bind(priority).bind(Self::SAME_STOP_M).execute(db).await?;
     Ok(done.rows_affected())
   }
 
+  pub async fn rebuild_bearings(db: &crate::Db, region: Region, provider: &str) -> crate::Result<u64> {
+    let q = r#"
+    UPDATE stops s
+    SET bearing_rad = sub.rad
+    FROM (SELECT DISTINCT ON (pairs.stop_id)
+      pairs.stop_id,
+      ST_Azimuth(s1.geom, s2.geom) AS rad
+      FROM (SELECT stop_id, LEAD(stop_id) OVER (PARTITION BY variant_id ORDER BY stop_sequence) AS next_stop_id
+        FROM variant_stops WHERE region = $1 AND provider = $2) pairs
+          JOIN stops s1 ON s1.region = $1 AND s1.stop_id = pairs.stop_id
+          JOIN stops s2 ON s2.region = $1 AND s2.stop_id = pairs.next_stop_id
+        WHERE pairs.next_stop_id IS NOT NULL
+          AND ST_Distance(s1.geom, s2.geom) > 0
+        ORDER BY pairs.stop_id, pairs.next_stop_id
+    ) sub WHERE s.region = $1 AND s.stop_id = sub.stop_id AND s.sources[1] = $2
+    "#;
+    Ok(sqlx::query(q).bind(region.id()).bind(provider).execute(db).await?.rows_affected())
+  }
+
+  pub async fn rebuild_services(db: &crate::Db, defaults: &[(&str, Service)], partial: &[&str]) -> crate::Result<u64> {
+    let (providers, services): (Vec<&str>, Vec<&str>) = defaults.iter().map(|&(p, s)| (p, s.id())).unzip();
+    let q = r#"
+    WITH served AS (
+      SELECT vs.region, vs.stop_id, CASE WHEN r.provider = ANY($3) THEN 'neutral' ELSE r.service END AS service
+      FROM variant_stops vs
+      JOIN variants v ON v.region = vs.region AND v.provider = vs.provider AND v.variant_id = vs.variant_id
+      JOIN routes r ON r.region = v.region AND r.provider = v.provider AND r.route_id = v.route_id
+      UNION
+      SELECT sl.region, sl.stop_id, CASE WHEN r.provider = ANY($3) THEN 'neutral' ELSE r.service END AS service
+      FROM stop_lines sl
+      JOIN routes r ON r.region = sl.region AND r.provider = sl.provider AND r.route_short_name = sl.line
+    ),
+    fallback AS (
+      SELECT s.region, s.stop_id, d.service
+      FROM stops s
+      CROSS JOIN LATERAL unnest(s.sources) AS o(source)
+      JOIN unnest($1::text[], $2::text[]) AS d(provider, service) ON d.provider = o.source
+      WHERE NOT EXISTS (SELECT 1 FROM served x WHERE x.region = s.region AND x.stop_id = s.stop_id)
+    ),
+    computed AS (
+      SELECT s.region, s.stop_id,
+             COALESCE(array_agg(DISTINCT k.service) FILTER (WHERE k.service IS NOT NULL), '{}') AS services
+      FROM stops s
+      LEFT JOIN (SELECT * FROM served UNION ALL SELECT * FROM fallback) k
+        ON k.region = s.region AND k.stop_id = s.stop_id
+      GROUP BY s.region, s.stop_id
+    )
+    UPDATE stops s SET services = c.services
+    FROM computed c
+    WHERE s.region = c.region AND s.stop_id = c.stop_id AND s.services IS DISTINCT FROM c.services
+    "#;
+    Ok(sqlx::query(q).bind(&providers).bind(&services).bind(partial).execute(db).await?.rows_affected())
+  }
+
   /// Moves zone marker schedules to real stops by side of the road, returns the count
-  pub async fn absorb_zonal_schedules(db: &crate::Db, radius_m: f64) -> crate::Result<u64> {
+  pub async fn absorb_zonal_schedules(db: &crate::Db) -> crate::Result<u64> {
     let q = r#"
     WITH candidate_pairs AS (
       SELECT DISTINCT z.region, st.provider, z.stop_id AS zid, v.shape_id
@@ -676,7 +755,7 @@ impl Stop {
       AND v.region = t.region AND v.provider = t.provider AND v.variant_id = t.variant_id AND v.shape_id = e.shape_id
       AND st.region = e.region AND st.provider = e.provider AND st.stop_id = e.zid
     "#;
-    let mut moved = sqlx::query(q).bind(radius_m).execute(db).await?.rows_affected();
+    let mut moved = sqlx::query(q).bind(Self::ZONAL_REACH_M).execute(db).await?.rows_affected();
 
     // second pass, one-direction markers
     let q = r#"
@@ -709,7 +788,7 @@ impl Stop {
     FROM chosen e
     WHERE st.region = e.region AND st.provider = e.provider AND st.stop_id = e.zid
     "#;
-    moved += sqlx::query(q).bind(radius_m).execute(db).await?.rows_affected();
+    moved += sqlx::query(q).bind(Self::ZONAL_REACH_M).execute(db).await?.rows_affected();
 
     Ok(moved)
   }
@@ -719,6 +798,11 @@ impl Stop {
     let q = "SELECT DISTINCT COALESCE(area, region) AS area FROM stops ORDER BY 1";
     Ok(sqlx::query_scalar(q).fetch_all(db).await?)
   }
+}
+
+fn sorted(mut services: Vec<Service>) -> Vec<Service> {
+  services.sort();
+  services
 }
 
 //- cache
@@ -1147,7 +1231,7 @@ impl Polyline {
 
 #[cfg(test)]
 mod tests {
-  use super::ScheduledLine;
+  use super::{ScheduledLine, Stop};
 
   #[test]
   fn sorts_lines_naturally() {
@@ -1162,5 +1246,14 @@ mod tests {
     lines.sort_by(ScheduledLine::by_line);
     let names: Vec<&str> = lines.iter().map(|l| l.line.as_str()).collect();
     assert_eq!(names, ["BT1", "L1", "2", "17", "100", "124 SD", "G"]);
+  }
+
+  #[test]
+  fn terminals_by_station_or_leading_word() {
+    assert!(Stop::is_terminal("Andén 4", Some("Tres Cruces")));
+    assert!(Stop::is_terminal("Terminal Colón", None));
+    assert!(Stop::is_terminal("INTERCAMBIADOR BELLONI", None));
+    assert!(!Stop::is_terminal("Terminales del Puerto", None));
+    assert!(!Stop::is_terminal("Avenida Terminal", None));
   }
 }

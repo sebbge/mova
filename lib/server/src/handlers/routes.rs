@@ -40,7 +40,7 @@ pub async fn courses(
   Ok(Json(courses))
 }
 
-///# GET <MOVA>/shape/:provider/:id
+///# GET <MOVA>/shape/{provider}/{id}
 pub async fn shape(
   State(state): State<crate::State>,
   Scoped { scope, provider, id: shape_id }: Scoped,

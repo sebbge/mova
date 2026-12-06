@@ -1,4 +1,5 @@
 use super::stop::StopKey;
+use crate::sdk::provider::Service;
 use serde::{Deserialize, Serialize};
 
 mod course;
@@ -18,6 +19,8 @@ pub struct LineCourse {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CourseSide {
   pub route_id: String,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub company: Option<String>,
   pub direction_id: i16,
   pub variant: String,
   pub variants: Vec<String>,
@@ -37,10 +40,12 @@ pub struct Route {
   pub region: String,
   /// Department with most of its stops
   pub area: Option<String>,
+  #[sqlx(json)]
+  pub service: Service,
 }
 
 ///# GET <MOVA>/variant/{provider}/{id}
-///# GET <MOVA>/shape/:provider/:shape_id
+///# GET <MOVA>/shape/{provider}/{shape_id}
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Variant {
   pub variant_id: String,
@@ -96,7 +101,7 @@ pub enum DayType {
   Sunday,
 }
 
-///# GET <MOVA>/route/schedule/:provider/:route_id?direction_id=0&stop=<id>&day=habil|sabado|domingo
+///# GET <MOVA>/route/schedule/{provider}/{route_id}?direction_id=0&stop=<id>&day=habil|sabado|domingo
 #[derive(Debug, Serialize, Deserialize)]
 pub struct RouteSchedule {
   pub day: DayType,

@@ -29,12 +29,7 @@ export default function ScheduleSheet(props: {
   failed: boolean;
   onDay?: (day: DayType) => void;
 }) {
-  const split = () =>
-    props.company
-      ? splitCompanyLine(props.line, props.company)
-      : providerOf(props.variantRef ?? '') === 'inter'
-        ? splitCompanyLine(props.line)
-        : {line: props.line};
+  const split = () => (props.company ? splitCompanyLine(props.line, props.company) : {line: props.line});
   const color = () => companySheetVar(props.company || split().company);
   // server's mark, not the clock
   const nextHour = () => props.schedule?.hours.findIndex((h) => h.departures.some((d) => d.next)) ?? -1;

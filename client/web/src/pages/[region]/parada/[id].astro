@@ -5,12 +5,10 @@ import {api} from '~/lib/api/client';
 import {
   hasLines,
   isNumbered,
-  isTerminalStop,
   mainService,
   orderedSiblings,
-  providerInfo,
   providerOf,
-  servicesOf,
+  SERVICE_INFO,
   stopKicker,
 } from '~/lib/domain/providers';
 import type {Region} from '~/lib/domain/regions';
@@ -40,11 +38,11 @@ const lines = stop.lines.map((l) => ({
 const name = stop.stop_name;
 const number = rawId(stop.siblings[0]?.id ?? stop.stop_id);
 const siblings = orderedSiblings(stop.siblings);
-const service = mainService(stop.sources);
-const only = servicesOf(stop.sources).length === 1 ? providerInfo(stop.sources[0]).only : undefined;
+const service = mainService(stop.services);
+const only = stop.services.length === 1 ? SERVICE_INFO[service].only : undefined;
 const place = fullStopName(name, stop.station);
-const kicker = stopKicker(stop.sources, name, number, stop.station);
-const numbered = isNumbered(stop.sources) && !isTerminalStop(name, stop.station);
+const kicker = stopKicker(stop, number);
+const numbered = isNumbered(stop.sources) && !stop.terminal;
 const label = stop.station ? place : numbered ? `${kicker} · ${name}` : name;
 const lineList = stop.lines
   .map((l) => l.line)
@@ -84,7 +82,7 @@ const jsonLd = JSON.stringify({
               href={href.stop(region.slug, s.id)}
               class:list={{current: s.id === stop.stop_id}}
               aria-current={s.id === stop.stop_id ? 'page' : undefined}>
-              {providerInfo(s.sources[0]).label}
+              {SERVICE_INFO[mainService(s.services)].label}
             </a>
           ))}
         </nav>

@@ -3,6 +3,7 @@ use serde_with::skip_serializing_none;
 use std::collections::{HashMap, HashSet};
 
 pub mod bus;
+pub mod catalog;
 pub mod line;
 pub mod place;
 pub mod service_day;

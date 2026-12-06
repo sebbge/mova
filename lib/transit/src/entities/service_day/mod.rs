@@ -1,5 +1,5 @@
 use super::stop::StopKey;
-use crate::sdk::{Ref, geo::Point};
+use crate::sdk::{Ref, geo::Point, provider::Service};
 
 use chrono::NaiveDate;
 
@@ -21,6 +21,7 @@ pub struct DayStop {
 pub struct DayTrip {
   pub variant: Ref,
   pub line: String,
+  pub service: Service,
   pub headsign: Option<String>,
   pub stop_times: Vec<DayStopTime>,
 }

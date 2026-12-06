@@ -8,6 +8,7 @@ mod sources;
 use super::bus::{Bus, BusFreshness, Line};
 use crate::sdk::arrivals::{UpcomingArrival, UpcomingByLine};
 use crate::sdk::geo::Point;
+use crate::sdk::provider::Service;
 use crate::sdk::vehicles::BusEntry;
 
 pub(crate) use corridor::forget_shapes;
@@ -62,10 +63,13 @@ pub struct Stop {
   pub stop_id: StopKey,
   /// By priority
   pub sources: Vec<String>,
+  pub services: Vec<Service>,
   pub stop_name: String,
   /// Platforms only: station and number
   pub station: Option<String>,
   pub platform: Option<String>,
+  #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+  pub terminal: bool,
   /// Department of the point
   pub area: Option<String>,
   pub lat: f64,
@@ -80,6 +84,7 @@ pub struct Stop {
 pub struct Sibling {
   pub id: StopKey,
   pub sources: Vec<String>,
+  pub services: Vec<Service>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -103,8 +108,13 @@ pub struct StopItem {
   pub lng: f64,
   /// Whole shelter's, own first
   pub sources: Vec<String>,
+  #[sqlx(json)]
+  pub services: Vec<Service>,
   pub station: Option<String>,
   pub platform: Option<String>,
+  #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+  #[sqlx(skip)]
+  pub terminal: bool,
   /// Terminal outline, `[lng, lat, lng, lat, …]`
   pub footprint: Option<Vec<f64>>,
 }
@@ -595,6 +605,7 @@ impl StopLine {
         if let Some(bus) = best {
           snap.bearing_deg = snap.bearing_deg.or(bus.bearing_deg);
           snap.headsign = snap.headsign.clone().or(bus.headsign.clone());
+          snap.service = snap.service.or(bus.service);
           snap.still = bus.still;
           snap.seen.speed = bus.seen.speed;
           if bus.freshness != BusFreshness::Live {
@@ -719,6 +730,14 @@ use crate::scope::Scope;
 impl Stop {
   fn at(&self) -> Point {
     Point { lat: self.lat, lng: self.lng }
+  }
+
+  fn is_terminal(name: &str, station: Option<&str>) -> bool {
+    let lower = name.to_lowercase();
+    station.is_some()
+      || ["terminal", "intercambiador"].iter().any(|word| {
+        lower.strip_prefix(word).is_some_and(|rest| !rest.starts_with(|c: char| c.is_alphanumeric() || c == '_'))
+      })
   }
 
   fn served(&self, state: &crate::Transit) -> Vec<(Scope, Vec<String>)> {

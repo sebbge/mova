@@ -1,6 +1,5 @@
 ---
 import Base from '~/layouts/Base.astro';
-import {api} from '~/lib/api/client';
 import type {Region} from '~/lib/domain/regions';
 import {COVERAGE_LABEL, department} from '~/lib/landing/coverage';
 import DepartmentShape from '~/lib/landing/DepartmentShape';
@@ -14,12 +13,7 @@ export const getStaticPaths = regionPaths;
 
 const {region} = Astro.props as {region: Region};
 
-const [routes, stops] = await Promise.all([api.routes(), api.stops(region.id)]);
-const d = department(
-  region,
-  routes.filter((r) => r.area === region.id),
-  stops
-);
+const d = department(region.id);
 
 const count = (n: number) => n.toLocaleString('es-UY');
 const stats = [

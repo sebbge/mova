@@ -15,9 +15,10 @@ pub struct Ibus {
 }
 impl Ibus {
   const SITE: &str = "https://ibus.salto.gub.uy";
+  const INTERMEDIATES: &[u8] = include_bytes!("../certs/lets-encrypt-yr.pem");
 
   pub fn new(id: &'static str, company: &'static str, config: &IbusConfig) -> Result<Self> {
-    let http = http::client(Duration::from_secs(15))?;
+    let http = http::client_trusting(Duration::from_secs(15), Self::INTERMEDIATES)?;
     Ok(Self { http, base: config.base.clone(), id, company, tag: format!("[{id}/live]") })
   }
 

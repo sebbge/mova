@@ -1,6 +1,6 @@
 use super::super::stop::StopKey;
 use super::{DayStop, DayStopTime, DayTrip, ServiceDay};
-use crate::sdk::{Ref, geo::Point};
+use crate::sdk::{Ref, geo::Point, provider::Service};
 
 use chrono::NaiveDate;
 use futures_util::TryStreamExt;
@@ -91,12 +91,15 @@ impl ServiceDay {
       provider: String,
       variant_id: String,
       line: String,
+      #[sqlx(json)]
+      service: Service,
       destination: Option<String>,
     }
 
     let q = with_nodes!(
       r#"
-      SELECT a.provider, a.variant_id, COALESCE(r.route_short_name, '') AS line, v.destination
+      SELECT a.provider, a.variant_id, COALESCE(r.route_short_name, '') AS line,
+             to_jsonb(COALESCE(r.service, 'neutral')) AS service, v.destination
       FROM active a
       JOIN variants v ON v.region = a.region AND v.provider = a.provider AND v.variant_id = a.variant_id
       LEFT JOIN routes r ON r.region = v.region AND r.provider = v.provider AND r.route_id = v.route_id
@@ -109,6 +112,7 @@ impl ServiceDay {
         .map(|r| DayTrip {
           variant: Ref::new(r.provider, r.variant_id),
           line: r.line,
+          service: r.service,
           headsign: r.destination,
           stop_times: Vec::new(),
         })

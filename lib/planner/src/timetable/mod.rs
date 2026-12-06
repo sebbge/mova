@@ -1,5 +1,6 @@
 use crate::fare::FareCatalog;
 use mova_core::{Ref, geo::Point};
+use mova_sdk::provider::Service;
 use mova_transit::entities::stop::StopKey;
 
 use chrono::NaiveDate;
@@ -16,6 +17,7 @@ pub struct Stop {
 pub struct Trip {
   pub variant: Ref,
   pub line: String,
+  pub service: Service,
   pub headsign: Option<String>,
 }
 

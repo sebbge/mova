@@ -1,7 +1,7 @@
 import {createEffect, createMemo, createSignal, onCleanup, untrack, type Accessor, type Setter} from 'solid-js';
 import type {Bus, BusLeg, CourseSide, DayType, RouteStop} from '~/lib/api/types';
 import {follows} from '~/lib/domain/buses';
-import {mainSide, sideTo} from '~/lib/domain/courses';
+import {courseSides, mainSide, sideTo} from '~/lib/domain/courses';
 import {hasLines, providerOf} from '~/lib/domain/providers';
 import {LineFeed} from '~/lib/line/LineFeed';
 import {StopFeed} from '~/lib/stop/StopFeed';
@@ -215,7 +215,13 @@ export class MapSelection {
   }
 
   get lineCompany(): string | undefined {
-    return this.#lineCompany() ?? this.line.buses[0]?.company;
+    const bus = this.line.buses[0];
+    return (
+      this.#lineCompany() ??
+      bus?.line_company ??
+      bus?.company ??
+      this.line.courses?.flatMap(courseSides).find((s) => s.company)?.company
+    );
   }
 
   get settlingLine(): boolean {
@@ -346,7 +352,7 @@ export class MapSelection {
   openBus(bus: Bus) {
     // fb line's provider, or the bus list empties
     const provider = this.fleet.providerOf(bus.id) ?? this.#lineProvider() ?? this.#stopLineProvider(bus.line);
-    if (provider && !hasLines(provider)) {
+    if (!bus.line || (provider && !hasLines(provider))) {
       this.openBusOnly(bus);
       return;
     }
@@ -361,7 +367,7 @@ export class MapSelection {
     }
     const shapeRef = bus.shape_id && provider ? `${provider}-${bus.shape_id}` : null;
     this.#setDirectionHint(shapeRef ? null : (bus.destination ?? null));
-    this.#setLineCompany(bus.company);
+    this.#setLineCompany(bus.line_company ?? bus.company);
     this.#setLineFromBus(null);
     this.url.select({...LINE_CLEARED, [P.line]: bus.line, [P.shape]: shapeRef, [P.bus]: bus.id});
   }

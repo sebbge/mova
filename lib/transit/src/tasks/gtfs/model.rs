@@ -47,7 +47,7 @@ impl LocalGtfs {
 
     let mut loaded = Loaded::default();
     Self::insert_stops(&mut tx, gtfs, handle, priority, names, &mut loaded).await?;
-    Self::insert_routes(&mut tx, gtfs, provider, region, names, &mut loaded).await?;
+    Self::insert_routes(&mut tx, gtfs, handle, names, &mut loaded).await?;
     Self::insert_shapes(&mut tx, gtfs, provider, region, &mut loaded).await?;
     Self::insert_calendar(&mut tx, gtfs, provider, region, &mut loaded).await?;
 
@@ -207,8 +207,7 @@ impl LocalGtfs {
   async fn insert_routes<'g>(
     tx: &mut Tx<'_>,
     gtfs: &'g Gtfs,
-    provider: &str,
-    region: &str,
+    handle: &Provider,
     names: &dyn Feed,
     loaded: &mut Loaded<'g>,
   ) -> crate::Result<()> {
@@ -219,6 +218,7 @@ impl LocalGtfs {
     let mut short_names: Vec<String> = Vec::with_capacity(len);
     let mut long_names: Vec<Option<String>> = Vec::with_capacity(len);
     let mut agency_ids: Vec<Option<String>> = Vec::with_capacity(len);
+    let mut companies: Vec<Option<String>> = Vec::with_capacity(len);
 
     for (id, route) in &gtfs.routes {
       let short_name = match &route.short_name {
@@ -231,26 +231,41 @@ impl LocalGtfs {
 
       loaded.routes.insert(id);
       route_ids.push(id.clone());
+      companies.push(Self::company_in_name(gtfs, route, &short_name));
       short_names.push(short_name);
       long_names.push(route.long_name.as_deref().filter(|s| !s.is_empty()).map(|n| names.route(n)));
       agency_ids.push(route.agency_id.clone());
     }
 
     let q = r#"
-      INSERT INTO routes (region, provider, route_id, route_short_name, route_long_name, agency_id)
-      SELECT $5, $6, t.route_id, t.short_name, t.long_name, t.agency_id
-      FROM UNNEST($1::text[], $2::text[], $3::text[], $4::text[]) AS t(route_id, short_name, long_name, agency_id)
+      INSERT INTO routes (region, provider, route_id, route_short_name, route_long_name, agency_id, company, service)
+      SELECT $6, $7, t.route_id, t.short_name, t.long_name, t.agency_id, t.company, $8
+      FROM UNNEST($1::text[], $2::text[], $3::text[], $4::text[], $5::text[])
+        AS t(route_id, short_name, long_name, agency_id, company)
       "#;
     sqlx::query(q)
       .bind(&route_ids)
       .bind(&short_names)
       .bind(&long_names)
       .bind(&agency_ids)
-      .bind(region)
-      .bind(provider)
+      .bind(&companies)
+      .bind(handle.authority.id())
+      .bind(handle.id)
+      .bind(handle.profile.service.id())
       .execute(tx.as_mut())
       .await?;
     Ok(())
+  }
+
+  /// `COT 65` -> `COT`
+  fn company_in_name(gtfs: &Gtfs, route: &gtfs_structures::Route, line: &str) -> Option<String> {
+    let agency = match &route.agency_id {
+      Some(id) => gtfs.agencies.iter().find(|a| a.id.as_ref() == Some(id)),
+      None => gtfs.agencies.first().filter(|_| gtfs.agencies.len() == 1),
+    }?;
+    let name = agency.name.trim();
+    let head = line.get(..name.len()).filter(|head| !name.is_empty() && head.eq_ignore_ascii_case(name))?;
+    line[name.len()..].starts_with(' ').then(|| head.to_string())
   }
 
   async fn insert_shapes<'g>(

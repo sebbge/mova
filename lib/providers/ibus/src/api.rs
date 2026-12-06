@@ -104,18 +104,24 @@ impl LiveBus {
   const FORMAT: &str = "%Y-%m-%d %H:%M:%S";
 
   pub fn into_bus(self, company: &str) -> Option<BusEntry> {
-    let trusted = matches!(self.autoline_visual_state.as_deref(), Some("confirmed" | "probable"));
-    let line = self.display_line.or(self.line).filter(|_| trusted && self.in_service != Some(false))?;
-    if self.age_seconds.is_some_and(|age| age > Self::STALE_S) || self.lat == 0.0 || self.lng == 0.0 {
+    let stale = self.age_seconds.is_some_and(|age| age > Self::STALE_S);
+    if self.in_service == Some(false) || stale || self.lat == 0.0 || self.lng == 0.0 {
       return None;
     }
+
+    let trusted = matches!(self.autoline_visual_state.as_deref(), Some("confirmed" | "probable"));
+    let (line, line_hint) = match self.display_line.or(self.line).map(|l| format::line_name(&l.to_string())) {
+      Some(line) if trusted => (line, None),
+      hint => (String::new(), hint),
+    };
 
     let unit = self.vehicle.filter(|v| !v.is_empty()).unwrap_or(self.id);
     Some(BusEntry {
       id: BusEntry::identity(company, &unit),
       timestamp: Self::timestamp(&self.received_at),
       unit,
-      line: format::line_name(&line.to_string()),
+      line,
+      line_hint,
       company: company.to_string(),
       location: Point { lat: self.lat, lng: self.lng },
       speed: None,
@@ -160,9 +166,11 @@ mod tests {
   }
 
   #[test]
-  fn drops_unsure_or_idle_buses() {
-    assert!(bus(Some(7), Some(7), "unknown", true).into_bus("SALTO").is_none());
+  fn unsure_line_is_a_hint() {
+    let entry = bus(Some(7), Some(7), "unknown", true).into_bus("SALTO").unwrap();
+    assert_eq!((entry.line.as_str(), entry.line_hint.as_deref()), ("", Some("7")));
+    let entry = bus(None, None, "confirmed", true).into_bus("SALTO").unwrap();
+    assert_eq!((entry.line.as_str(), entry.line_hint), ("", None));
     assert!(bus(Some(7), Some(7), "confirmed", false).into_bus("SALTO").is_none());
-    assert!(bus(None, None, "confirmed", true).into_bus("SALTO").is_none());
   }
 }
