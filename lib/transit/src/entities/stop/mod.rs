@@ -783,7 +783,7 @@ impl StopLine {
     let upcoming = async {
       let Some(arrivals) = scope.arrivals() else { return Default::default() };
       let upcoming = arrivals.upcoming(stop_id, &scheduled).await.map_err(crate::Error::from);
-      state.health.observe(scope.provider, &upcoming);
+      state.health.observe_arrivals(scope.provider, &upcoming);
       upcoming.unwrap_or_default()
     };
     let (mut upcoming, positions) = tokio::join!(upcoming, Line::fetch(state, scope, &served));

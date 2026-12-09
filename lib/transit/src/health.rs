@@ -1,4 +1,6 @@
+use crate::sdk::arrivals::UpcomingByLine;
 use crate::sdk::provider::Provider;
+use crate::sdk::vehicles::BusEntry;
 use crate::tasks::FleetPoller;
 
 use serde::Serialize;
@@ -7,25 +9,46 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
 
+enum Reading {
+  Data,
+  Empty,
+  Failed(Reason),
+}
+
 #[derive(Default)]
 pub(crate) struct Health {
-  live: RwLock<HashMap<&'static str, (Instant, Option<Reason>)>>,
+  live: RwLock<HashMap<&'static str, (Instant, Reading)>>,
   started: AtomicBool,
   syncing: AtomicBool,
 }
 impl Health {
   const WINDOW: Duration = FleetPoller::DEMAND;
 
-  pub fn observe<T>(&self, provider: &'static str, result: &crate::Result<T>) {
-    let reason = match result {
-      Ok(_) => None,
-      Err(e) => match e.reason() {
-        Some(reason) => Some(reason),
-        None => return,
-      },
-    };
+  pub fn observe_fleet(&self, provider: &'static str, result: &crate::Result<Vec<BusEntry>>) {
+    match result {
+      Ok(buses) if buses.is_empty() => self.record(provider, Reading::Empty),
+      Ok(_) => self.record(provider, Reading::Data),
+      Err(e) => self.fail(provider, e),
+    }
+  }
+
+  pub fn observe_arrivals(&self, provider: &'static str, result: &crate::Result<UpcomingByLine>) {
+    match result {
+      Ok(upcoming) if upcoming.values().any(|buses| !buses.is_empty()) => self.record(provider, Reading::Data),
+      Ok(_) => {}
+      Err(e) => self.fail(provider, e),
+    }
+  }
+
+  fn fail(&self, provider: &'static str, error: &crate::Error) {
+    if let Some(reason) = error.reason() {
+      self.record(provider, Reading::Failed(reason));
+    }
+  }
+
+  fn record(&self, provider: &'static str, reading: Reading) {
     let mut live = self.live.write().unwrap_or_else(|e| e.into_inner());
-    live.insert(provider, (Instant::now(), reason));
+    live.insert(provider, (Instant::now(), reading));
   }
 
   pub fn begin_sync(&self) {
@@ -44,8 +67,10 @@ impl Health {
       .map(|p| {
         let live = match live.get(p.id) {
           Some((at, _)) if at.elapsed() >= Self::WINDOW => Live::Idle,
-          Some((_, Some(reason))) => Live::Down { reason: *reason },
-          Some((_, None)) => Live::Up,
+          Some((_, Reading::Data)) => Live::Up,
+          Some((_, Reading::Empty)) if p.profile.massive => Live::Down { reason: Reason::Empty },
+          Some((_, Reading::Empty)) => Live::Empty,
+          Some((_, Reading::Failed(reason))) => Live::Down { reason: *reason },
           None => Live::Idle,
         };
         (p.id, ProviderHealth { schedule: versions.contains_key(p.id), live })
@@ -92,6 +117,7 @@ pub struct ProviderHealth {
 #[serde(tag = "live", rename_all = "snake_case")]
 pub enum Live {
   Up,
+  Empty,
   Down { reason: Reason },
   Idle,
 }
@@ -103,35 +129,48 @@ pub enum Reason {
   Timeout,
   Unreachable,
   BadResponse,
+  Empty,
 }
 
 #[cfg(test)]
 mod tests {
-  use super::{Health, Live, Reason, Stage};
+  use super::{Health, Live, Reading, Reason, Stage};
   use crate::Error;
-  use crate::sdk::{provider::Provider, region::Region};
+  use crate::sdk::provider::{Profile, Provider};
+  use crate::sdk::region::Region;
 
   use std::collections::BTreeMap;
   use std::sync::Arc;
 
-  fn live(health: &Health) -> Live {
-    let providers = [Arc::new(Provider::new("p", Region::UyMo, &[Region::UyMo]))];
-    health.snapshot(&providers, &BTreeMap::new()).providers.remove("p").map(|p| p.live).unwrap_or(Live::Idle)
+  fn live(health: &Health, massive: bool) -> Live {
+    let provider = Provider::new("p", Region::UyMo, &[Region::UyMo]).profile(Profile { massive, ..Profile::default() });
+    health.snapshot(&[Arc::new(provider)], &BTreeMap::new()).providers.remove("p").map(|p| p.live).unwrap_or(Live::Idle)
   }
 
   #[test]
   fn readings() {
     let health = Health::default();
-    assert!(matches!(live(&health), Live::Idle));
+    assert!(matches!(live(&health, false), Live::Idle));
 
-    health.observe::<()>("p", &Err(Error::RateLimited));
-    assert!(matches!(live(&health), Live::Down { reason: Reason::RateLimited }));
+    health.observe_fleet("p", &Err(Error::RateLimited));
+    assert!(matches!(live(&health, false), Live::Down { reason: Reason::RateLimited }));
 
-    health.observe::<()>("p", &Err(Error::NotFound("stop".into())));
-    assert!(matches!(live(&health), Live::Down { reason: Reason::RateLimited }));
+    health.observe_fleet("p", &Err(Error::NotFound("stop".into())));
+    assert!(matches!(live(&health, false), Live::Down { reason: Reason::RateLimited }));
 
-    health.observe("p", &Ok(()));
-    assert!(matches!(live(&health), Live::Up));
+    health.record("p", Reading::Data);
+    assert!(matches!(live(&health, false), Live::Up));
+  }
+
+  #[test]
+  fn empty_fleet() {
+    let health = Health::default();
+    health.observe_fleet("p", &Ok(vec![]));
+    assert!(matches!(live(&health, false), Live::Empty));
+    assert!(matches!(live(&health, true), Live::Down { reason: Reason::Empty }));
+
+    health.observe_arrivals("p", &Ok([("1".to_owned(), vec![])].into()));
+    assert!(matches!(live(&health, false), Live::Empty));
   }
 
   #[test]

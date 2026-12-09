@@ -22,7 +22,7 @@ pub fn provider(api: Arc<StmApi>) -> Result<Provider> {
   let stm = provider::Stm::new(api);
   Ok(
     Provider::new("stm", Region::UyMo, &[Region::UyMo, Region::UyCa, Region::UySj])
-      .profile(Profile { service: Service::Urban, ..Profile::default() })
+      .profile(Profile { service: Service::Urban, massive: true, ..Profile::default() })
       .feed(stm.clone())
       .fleet(stm.clone())
       .arrivals(stm)

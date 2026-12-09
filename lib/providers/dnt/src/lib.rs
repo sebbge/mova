@@ -34,7 +34,7 @@ pub fn metropolitan(im: Arc<StmApi>) -> Result<Provider> {
   let dnt = provider::Dnt::new(im)?;
   Ok(
     Provider::new("dnt", Region::UyMo, &[Region::UyMo, Region::UyCa, Region::UySj, Region::UyFd])
-      .profile(Profile { service: Service::Suburban, ..Profile::default() })
+      .profile(Profile { service: Service::Suburban, massive: true, ..Profile::default() })
       .feed(dnt.clone())
       .fleet(dnt),
   )

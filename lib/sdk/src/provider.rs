@@ -53,6 +53,8 @@ pub struct Profile {
   pub partial: bool,
   /// Fleet polled even unwatched
   pub tracked: bool,
+  /// An empty fleet is an outage
+  pub massive: bool,
 }
 
 impl Profile {
@@ -63,7 +65,14 @@ impl Profile {
 
 impl Default for Profile {
   fn default() -> Self {
-    Self { service: Service::Neutral, numbered: true, attribution: None, partial: false, tracked: false }
+    Self {
+      service: Service::Neutral,
+      numbered: true,
+      attribution: None,
+      partial: false,
+      tracked: false,
+      massive: false,
+    }
   }
 }
 
