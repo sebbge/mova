@@ -11,6 +11,7 @@ use std::collections::{HashMap, HashSet};
 pub(super) struct Census {
   lines: HashMap<String, (u32, Vec<Service>)>,
   stops: HashMap<String, (u32, Vec<Service>)>,
+  issued: HashMap<String, u32>,
   with_lines: HashSet<String>,
 }
 
@@ -21,6 +22,10 @@ impl Census {
 
   pub fn line_services(&self, region: Region) -> &[Service] {
     self.lines.get(region.id()).map_or(&[], |(_, s)| s)
+  }
+
+  pub fn issued_lines(&self, authority: Region) -> u32 {
+    self.issued.get(authority.id()).copied().unwrap_or(0)
   }
 
   pub fn stops(&self, region: Region) -> u32 {
@@ -38,17 +43,34 @@ impl Census {
 
 //- sql
 impl Census {
+  const SERVED: &str = "EXISTS (SELECT 1 FROM variants v WHERE v.region = r.region AND v.provider = r.provider AND v.route_id = r.route_id)";
+
   async fn get(db: &crate::Db) -> crate::Result<Self> {
     type Row = (String, i64, Json<Vec<Service>>);
     let tally = |rows: Vec<Row>| rows.into_iter().map(|(area, n, services)| (area, (n as u32, services.0))).collect();
 
-    let q = r#"
+    let q = format!(
+      r#"
     SELECT COALESCE(r.area, r.region), count(DISTINCT r.route_short_name), to_jsonb(array_agg(DISTINCT r.service))
     FROM routes r
-    WHERE EXISTS (SELECT 1 FROM variants v WHERE v.region = r.region AND v.provider = r.provider AND v.route_id = r.route_id)
+    WHERE {served}
     GROUP BY 1
-    "#;
-    let lines = tally(sqlx::query_as(q).fetch_all(db).await?);
+    "#,
+      served = Self::SERVED
+    );
+    let lines = tally(sqlx::query_as(sqlx::AssertSqlSafe(q)).fetch_all(db).await?);
+
+    let q = format!(
+      r#"
+    SELECT r.region, count(DISTINCT r.route_short_name)
+    FROM routes r
+    WHERE {served}
+    GROUP BY 1
+    "#,
+      served = Self::SERVED
+    );
+    let rows: Vec<(String, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(q)).fetch_all(db).await?;
+    let issued = rows.into_iter().map(|(region, n)| (region, n as u32)).collect();
 
     let q = format!(
       r#"
@@ -65,7 +87,7 @@ impl Census {
     let q = "SELECT DISTINCT provider FROM variants";
     let with_lines = sqlx::query_scalar(q).fetch_all(db).await?.into_iter().collect();
 
-    Ok(Self { lines, stops, with_lines })
+    Ok(Self { lines, stops, issued, with_lines })
   }
 }
 

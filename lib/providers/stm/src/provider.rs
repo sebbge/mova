@@ -9,8 +9,6 @@ pub struct Stm {
   api: Arc<StmApi>,
 }
 impl Stm {
-  const SUBSYSTEMS: &[Subsystem] = &[Subsystem::Montevideo];
-
   pub fn new(api: Arc<StmApi>) -> Self {
     Self { api }
   }
@@ -38,18 +36,28 @@ impl Feed for Stm {
 }
 
 #[async_trait::async_trait]
-impl Fleet for Stm {
-  async fn fleet(&self) -> Result<Vec<BusEntry>> {
-    self.api.buses(Self::SUBSYSTEMS).await
-  }
-}
-
-#[async_trait::async_trait]
 impl Arrivals for Stm {
   async fn upcoming(&self, stop_id: &str, lines: &[String]) -> Result<UpcomingByLine> {
     let by_line = self.api.upcoming_lines(stop_id, lines).await?;
     Ok(
       by_line.into_iter().map(|(line, buses)| (line, buses.into_iter().map(UpcomingArrival::from).collect())).collect(),
     )
+  }
+}
+
+pub struct StmFleet {
+  api: Arc<StmApi>,
+  subsystems: &'static [Subsystem],
+}
+impl StmFleet {
+  pub fn new(api: Arc<StmApi>, subsystems: &'static [Subsystem]) -> Self {
+    Self { api, subsystems }
+  }
+}
+
+#[async_trait::async_trait]
+impl Fleet for StmFleet {
+  async fn fleet(&self) -> Result<Vec<BusEntry>> {
+    self.api.buses(self.subsystems).await
   }
 }

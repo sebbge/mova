@@ -6,14 +6,19 @@ pub(super) struct Company {
 }
 
 impl Company {
-  const ALL: [Self; 28] = [
+  const ALL: [Self; 33] = [
     Self { slug: "cutcsa", names: &["CUTCSA"] },
     Self { slug: "come", names: &["COME"] },
     Self { slug: "ucot", names: &["UCOT"] },
     Self { slug: "coetc", names: &["COETC"] },
+    Self { slug: "codeleste", names: &["CODELESTE"] },
+    Self { slug: "rutasdelnorte", names: &["RUTAS DEL NORTE"] },
+    Self { slug: "sanantonio", names: &["SAN ANTONIO"] },
+    Self { slug: "zeballos", names: &["ZEBALLOS HERMANOS"] },
     Self { slug: "codesa", names: &["CODESA"] },
     Self { slug: "mdoturismo", names: &["MALDONADO TURISMO"] },
     Self { slug: "micro", names: &["MICRO"] },
+    Self { slug: "guscapar", names: &["GUSCAPAR"] },
     Self { slug: "solantigua", names: &["SOL ANTIGUA"] },
     Self { slug: "salto", names: &["SALTO"] },
     Self { slug: "cita", names: &["CITA"] },
@@ -22,7 +27,7 @@ impl Company {
     Self { slug: "cot", names: &["COT"] },
     Self { slug: "turismar", names: &["TURISMAR", "BRUNO TI"] },
     Self { slug: "casanova", names: &["CASANOVA"] },
-    Self { slug: "tpm", names: &["TALA-PANDO-MONTEVIDEO"] },
+    Self { slug: "tpm", names: &["TALA-PANDO"] },
     Self { slug: "nunez", names: &["NUÑEZ T. Y T."] },
     Self { slug: "agenciacentral", names: &["AGENCIA CENTRAL"] },
     Self { slug: "chadre", names: &["CHADRE"] },

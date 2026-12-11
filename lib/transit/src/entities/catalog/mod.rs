@@ -54,6 +54,8 @@ pub enum Coverage {
 #[derive(Debug, Serialize)]
 pub struct ProviderEntry {
   pub id: &'static str,
+  pub name: &'static str,
+  pub long_name: Option<&'static str>,
   pub authority: &'static str,
   pub regions: Vec<&'static str>,
   pub numbered: bool,
@@ -95,7 +97,7 @@ impl Catalog {
   fn region(region: Region, census: &Census, handles: &[Arc<Provider>]) -> RegionEntry {
     let area = Area::new(region, census);
     let fleet = handles.iter().any(|p| p.authority == region && p.fleet.is_some());
-    let all_buses = fleet && area.lines <= Self::ALL_BUSES_MAX_LINES;
+    let all_buses = fleet && census.issued_lines(region) <= Self::ALL_BUSES_MAX_LINES;
 
     let own = census.line_services(region);
     let urban = all_buses || own.iter().any(|s| matches!(s, Service::Urban | Service::Neutral));
@@ -128,6 +130,8 @@ impl ProviderEntry {
   fn new(provider: &Provider, census: &Census) -> Self {
     Self {
       id: provider.id,
+      name: provider.name,
+      long_name: provider.long_name,
       authority: provider.authority.id(),
       regions: provider.regions.iter().map(|r| r.id()).collect(),
       numbered: provider.profile.numbered,

@@ -143,7 +143,8 @@ mod tests {
   use std::sync::Arc;
 
   fn live(health: &Health, massive: bool) -> Live {
-    let provider = Provider::new("p", Region::UyMo, &[Region::UyMo]).profile(Profile { massive, ..Profile::default() });
+    let provider =
+      Provider::new("p", "P", Region::UyMo, &[Region::UyMo]).profile(Profile { massive, ..Profile::default() });
     health.snapshot(&[Arc::new(provider)], &BTreeMap::new()).providers.remove("p").map(|p| p.live).unwrap_or(Live::Idle)
   }
 

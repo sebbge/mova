@@ -102,7 +102,7 @@ impl Server {
       client_id: var("IM_CLIENT_ID"),
       client_secret: var("IM_CLIENT_SECRET"),
     };
-    // stm and dnt share its quota
+    // stm, canelones and dnt share its quota
     let im = Arc::new(stm::StmApi::new(im).unwrap_or_else(|e| panic!("im: invalid config: {e:?}")));
     let base = |key: &str| busmatick::BusmatickConfig { base: var(key) };
 
@@ -119,6 +119,7 @@ impl Server {
       ("microrivera", busmatick::microrivera(base("MICRORIVERA_URL"))),
       ("rocha", busmatick::rocha(base("ROCHA_URL"))),
       ("salto", ibus::salto(ibus::IbusConfig { base: var("IBUS_URL") })),
+      ("canelones", stm::canelones(im.clone())),
     ]
     .into_iter()
     .map(|(name, provider)| Arc::new(provider.unwrap_or_else(|e| panic!("{name}: invalid config: {e:?}"))))

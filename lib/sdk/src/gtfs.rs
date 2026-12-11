@@ -153,7 +153,7 @@ impl Row for Trip<'_> {
 pub struct StopTime<'a> {
   pub trip: &'a str,
   pub stop: &'a str,
-  pub time: u32, // s since midnight
+  pub time: Option<u32>, // s since midnight, None between timepoints
   pub sequence: usize,
 }
 impl Row for StopTime<'_> {
@@ -161,8 +161,7 @@ impl Row for StopTime<'_> {
   const HEADER: &'static str = "trip_id,arrival_time,departure_time,stop_id,stop_sequence";
 
   fn write(&self, out: &mut String) {
-    let s = self.time;
-    let time = format!("{:02}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60);
+    let time = self.time.map(|s| format!("{:02}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60)).unwrap_or_default();
     let _ = writeln!(out, "{},{time},{time},{},{}", self.trip, self.stop, self.sequence);
   }
 }
@@ -181,9 +180,10 @@ mod tests {
   #[test]
   fn writes_rows_and_required_files() {
     let mut feed = Writer::default();
-    feed.add(StopTime { trip: "t1", stop: "s1", time: 25 * 3600 + 61, sequence: 0 });
+    feed.add(StopTime { trip: "t1", stop: "s1", time: Some(25 * 3600 + 61), sequence: 0 });
     feed.add(Stop { id: "s1", name: "Plaza \"Artigas\"", location: Point { lat: -34.9, lng: -54.9 } });
-    feed.add(StopTime { trip: "t1", stop: "s1", time: 0, sequence: 1 });
+    feed.add(StopTime { trip: "t1", stop: "s1", time: Some(0), sequence: 1 });
+    feed.add(StopTime { trip: "t1", stop: "s1", time: None, sequence: 2 });
 
     let mut zip = zip::ZipArchive::new(std::io::Cursor::new(feed.finish().unwrap())).unwrap();
     let mut text = |file: &str| {
@@ -193,7 +193,7 @@ mod tests {
     };
     assert_eq!(
       text("stop_times.txt"),
-      "trip_id,arrival_time,departure_time,stop_id,stop_sequence\nt1,25:01:01,25:01:01,s1,0\nt1,00:00:00,00:00:00,s1,1\n"
+      "trip_id,arrival_time,departure_time,stop_id,stop_sequence\nt1,25:01:01,25:01:01,s1,0\nt1,00:00:00,00:00:00,s1,1\nt1,,,s1,2\n"
     );
     assert_eq!(text("stops.txt"), "stop_id,stop_name,stop_lat,stop_lon\ns1,\"Plaza \"\"Artigas\"\"\",-34.9,-54.9\n");
     assert_eq!(text("trips.txt"), format!("{}\n", Trip::HEADER));

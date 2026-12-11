@@ -32,6 +32,8 @@ export interface Attribution {
 
 export interface CatalogProvider {
   id: string;
+  name: string;
+  long_name: string | null;
   authority: string;
   regions: string[];
   numbered: boolean;

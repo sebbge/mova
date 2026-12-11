@@ -97,7 +97,7 @@ mod tests {
 
   #[test]
   fn counts_only_a_fresh_change() {
-    let scope = Scope::new(std::sync::Arc::new(Provider::new("guscapar", Region::UyMa, &[Region::UyMa])));
+    let scope = Scope::new(std::sync::Arc::new(Provider::new("guscapar", "Guscapar", Region::UyMa, &[Region::UyMa])));
     let before = Bus::live(reading(0, "34"));
 
     let pass = StopPass::detect(&scope, Some(&before), &reading(1, "35")).expect("changed stop");

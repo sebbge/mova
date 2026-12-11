@@ -9,6 +9,8 @@ use std::sync::Arc;
 
 pub struct Provider {
   pub id: &'static str,
+  pub name: &'static str,
+  pub long_name: Option<&'static str>,
   pub authority: Region,
   pub regions: &'static [Region],
   pub profile: Profile,
@@ -19,8 +21,23 @@ pub struct Provider {
 }
 
 impl Provider {
-  pub fn new(id: &'static str, authority: Region, regions: &'static [Region]) -> Self {
-    Self { id, authority, regions, profile: Profile::default(), feed: None, fleet: None, arrivals: None, fares: None }
+  pub fn new(id: &'static str, name: &'static str, authority: Region, regions: &'static [Region]) -> Self {
+    Self {
+      id,
+      name,
+      long_name: None,
+      authority,
+      regions,
+      profile: Profile::default(),
+      feed: None,
+      fleet: None,
+      arrivals: None,
+      fares: None,
+    }
+  }
+
+  pub fn long_name(self, long_name: &'static str) -> Self {
+    Self { long_name: Some(long_name), ..self }
   }
 
   pub fn profile(self, profile: Profile) -> Self {

@@ -51,7 +51,7 @@ pub fn gtfs(
       headsign: &t.destination,
     });
     for (sequence, p) in placed.iter().enumerate() {
-      feed.add(gtfs::StopTime { trip: &t.id, stop: &p.place, time: p.minute * 60, sequence });
+      feed.add(gtfs::StopTime { trip: &t.id, stop: &p.place, time: Some(p.minute * 60), sequence });
       used.entry(p.place.as_str()).or_insert(());
     }
 

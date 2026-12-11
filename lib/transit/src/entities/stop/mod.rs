@@ -287,7 +287,7 @@ impl StopArrival {
   /// ETA from scheduled time between bus and stop
   /// Observed pace, else a plausible schedule, else commercial speed
   pub fn from_approaching_bus(bus: &Bus, row: &ApproachingBusRow, had_eta: bool, observed_s: Option<f64>) -> Self {
-    let waiting = !had_eta && bus.seen.speed.unwrap_or(0.0) < Self::DEPARTED_KMH;
+    let waiting = !had_eta && bus.seen.speed.is_some_and(|kmh| kmh < Self::DEPARTED_KMH);
     let scheduled = row.scheduled_s.filter(|&s| Self::PLAUSIBLE_KMH.contains(&(row.remaining_m / s * 3.6)));
     let fallback = row.remaining_m / (Self::FALLBACK_KMH / 3.6);
     let (secs, source) = match (observed_s, scheduled) {

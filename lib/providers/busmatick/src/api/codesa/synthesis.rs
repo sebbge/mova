@@ -31,10 +31,10 @@ pub fn gtfs(trips: &[Trip], variants: &Variants, agency: gtfs::Agency) -> Result
       continue;
     };
     let anchors = anchor(v, &variant.stops, &table);
-    if anchors.len() < 2 {
+    let &[(first, _), .., (last, _)] = anchors.as_slice() else {
       unanchored += 1;
       continue;
-    }
+    };
 
     let shape = variant.shape.as_ref().map(|_| {
       shapes.insert((&v.line, &v.subline));
@@ -46,12 +46,12 @@ pub fn gtfs(trips: &[Trip], variants: &Variants, agency: gtfs::Agency) -> Result
       service: v.days.service_id(),
       direction: u8::from(v.inbound),
       shape: shape.as_deref(),
-      headsign: anchors.last().map_or("", |&(i, _)| variant.stops[i].name.as_str()),
+      headsign: &variant.stops[last].name,
     });
 
-    for (i, time) in times(&variant.stops, &anchors) {
-      let stop = &variant.stops[i];
-      feed.add(gtfs::StopTime { trip: &v.service, stop: &stop.code, time, sequence: i });
+    let timed: HashMap<usize, u32> = anchors.iter().map(|&(i, minute)| (i, minute * 60)).collect();
+    for (i, stop) in variant.stops.iter().enumerate().take(last + 1).skip(first) {
+      feed.add(gtfs::StopTime { trip: &v.service, stop: &stop.code, time: timed.get(&i).copied(), sequence: i });
       stops.entry(&stop.code).or_insert(stop);
     }
     services.insert(v.days);
@@ -117,28 +117,6 @@ pub fn anchor(trip: &Trip, stops: &[Stop], table: &HashMap<String, Vec<&str>>) -
       }
     }
     out.push((i, minute));
-  }
-  out
-}
-
-fn times(stops: &[Stop], anchors: &[(usize, u32)]) -> Vec<(usize, u32)> {
-  let mut distance = vec![0.0; stops.len()];
-  for i in 1..stops.len() {
-    distance[i] = distance[i - 1] + stops[i - 1].location.distance_to(&stops[i].location);
-  }
-
-  let mut out = Vec::new();
-  for pair in anchors.windows(2) {
-    let [(a, ta), (b, tb)] = [pair[0], pair[1]];
-    let (ta, tb) = (f64::from(ta * 60), f64::from(tb * 60));
-    let span = distance[b] - distance[a];
-    for i in a..b {
-      let f = if span > 0.0 { (distance[i] - distance[a]) / span } else { (i - a) as f64 / (b - a) as f64 };
-      out.push((i, (ta + f * (tb - ta)).round() as u32));
-    }
-  }
-  if let Some(&(b, tb)) = anchors.last() {
-    out.push((b, tb * 60));
   }
   out
 }
