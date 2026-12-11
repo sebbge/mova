@@ -5,6 +5,7 @@ type LngLat = [number, number];
 const M_PER_DEG = 111_320;
 const NEAR_M = 100; // m
 const LOOKAHEAD_M = 1500; // m
+const HEADING_M = 10;
 
 // stops projected onto the line, cut stop to stop
 export class RouteTrack {
@@ -47,6 +48,22 @@ export class RouteTrack {
       type: 'FeatureCollection',
       features: bounds.filter(([a, b]) => b - a > 0.5).map(([a, b]) => this.#slice(a, b)),
     };
+  }
+
+  span(from: number, to: number): LngLat[] {
+    return this.#slice(this.#along[from], this.#along[to]).geometry.coordinates as LngLat[];
+  }
+
+  // degrees clockwise from north
+  static heading(from: LngLat, to: LngLat): number {
+    const kx = Math.cos((from[1] * Math.PI) / 180);
+    return (Math.atan2((to[0] - from[0]) * kx, to[1] - from[1]) * 180) / Math.PI;
+  }
+
+  bearing(i: number): number {
+    const total = this.#distances[this.#distances.length - 1] ?? 0;
+    const along = this.#along[i];
+    return RouteTrack.heading(this.#at(Math.max(0, along - HEADING_M)), this.#at(Math.min(total, along + HEADING_M)));
   }
 
   // in route order, a street run twice passes the stop twice

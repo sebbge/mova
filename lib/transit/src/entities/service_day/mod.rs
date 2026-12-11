@@ -21,6 +21,7 @@ pub struct DayStop {
 pub struct DayTrip {
   pub variant: Ref,
   pub line: String,
+  pub company: Option<String>,
   pub service: Service,
   pub headsign: Option<String>,
   pub stop_times: Vec<DayStopTime>,

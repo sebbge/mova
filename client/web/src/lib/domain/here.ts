@@ -14,23 +14,29 @@ class Here {
 
   readonly #fix: Accessor<Fix | null>;
   readonly #setFix: Setter<Fix | null>;
+  readonly #granted: Accessor<boolean>;
+  readonly #setGranted: Setter<boolean>;
   #watching: number | null = null;
   readonly #waiting: ((fix: Fix) => void)[] = [];
+  readonly #permission: Promise<void>;
 
   constructor() {
     [this.#fix, this.#setFix] = createSignal<Fix | null>(null);
+    [this.#granted, this.#setGranted] = createSignal(false);
+    this.#permission = this.#trackPermission();
   }
 
   get fix(): Fix | null {
     return this.#fix();
   }
 
+  get granted(): boolean {
+    return this.#granted();
+  }
+
   async allowed(): Promise<boolean> {
-    try {
-      return (await navigator.permissions.query({name: 'geolocation'})).state === 'granted';
-    } catch {
-      return false;
-    }
+    await this.#permission;
+    return this.#granted();
   }
 
   first(): Promise<Fix> {
@@ -71,7 +77,17 @@ class Here {
     });
   }
 
+  async #trackPermission() {
+    if (typeof navigator === 'undefined' || !('permissions' in navigator)) return;
+    const status = await navigator.permissions.query({name: 'geolocation'}).catch(() => null);
+    if (!status) return;
+    const sync = () => this.#setGranted(status.state === 'granted');
+    sync();
+    status.addEventListener('change', sync);
+  }
+
   #keep(p: GeolocationPosition): Fix {
+    this.#setGranted(true);
     const fix = {lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy, at: Date.now()};
     this.#setFix(fix);
     for (const resolve of this.#waiting.splice(0)) resolve(fix);

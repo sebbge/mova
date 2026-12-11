@@ -91,6 +91,7 @@ impl ServiceDay {
       provider: String,
       variant_id: String,
       line: String,
+      company: Option<String>,
       #[sqlx(json)]
       service: Service,
       destination: Option<String>,
@@ -99,10 +100,12 @@ impl ServiceDay {
     let q = with_nodes!(
       r#"
       SELECT a.provider, a.variant_id, COALESCE(r.route_short_name, '') AS line,
+             COALESCE(r.company, lc.company) AS company,
              to_jsonb(COALESCE(r.service, 'neutral')) AS service, v.destination
       FROM active a
       JOIN variants v ON v.region = a.region AND v.provider = a.provider AND v.variant_id = a.variant_id
       LEFT JOIN routes r ON r.region = v.region AND r.provider = v.provider AND r.route_id = v.route_id
+      LEFT JOIN line_company lc ON lc.region = r.region AND lc.provider = r.provider AND lc.line = r.route_short_name
       ORDER BY a.idx"#
     );
     let rows: Vec<Row> = sqlx::query_as(q).bind(date).fetch_all(&mut *tx).await?;
@@ -112,6 +115,7 @@ impl ServiceDay {
         .map(|r| DayTrip {
           variant: Ref::new(r.provider, r.variant_id),
           line: r.line,
+          company: r.company,
           service: r.service,
           headsign: r.destination,
           stop_times: Vec::new(),

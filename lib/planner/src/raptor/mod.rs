@@ -1,6 +1,6 @@
 use crate::fare::FareLeg;
-use crate::query::{Itinerary, Leg, Mode, Place, Query};
-use crate::timetable::{Timetable, Walking};
+use crate::query::{Itinerary, Leg, LineChoice, Mode, Place, Query};
+use crate::timetable::{Choice, Timetable, Walking};
 use mova_core::geo::Point;
 use mova_transit::Transit;
 use mova_transit::entities::service_day::ServiceDay;
@@ -205,9 +205,21 @@ impl Itinerary {
       duration_s: secs.into(),
       distance_m: meters.round() as u32,
     };
+    let choice = |c: Choice| {
+      let trip = &tt.trips[c.trip as usize];
+      LineChoice {
+        line: trip.line.clone(),
+        company: trip.company.clone(),
+        headsign: trip.headsign.clone(),
+        variant: trip.variant.clone(),
+        departure: at(c.departure),
+        arrival: at(c.arrival),
+      }
+    };
 
     let mut legs = Vec::new();
     let mut clock: Option<i32> = None;
+    let mut ready = query.at.num_seconds_from_midnight() as i32;
     let mut rides = 0u32;
     let mut walked = 0.0;
 
@@ -218,6 +230,7 @@ impl Itinerary {
             return None;
           };
           let boarding = tt.patterns[*pattern as usize].time(*row as usize, *board as usize).departure;
+          ready += a.secs;
           if a.meters >= 1.0 {
             legs.push(walk(query.from.into(), place(a.stop), boarding - a.secs, a.secs, a.meters));
             walked += a.meters;
@@ -230,6 +243,11 @@ impl Itinerary {
           legs.push(Leg::Bus {
             provider: trip.variant.provider.clone(),
             line: trip.line.clone(),
+            lines: tt
+              .choices(p.stops[board as usize], p.stops[alight as usize], ready)
+              .into_iter()
+              .map(choice)
+              .collect(),
             service: trip.service,
             headsign: trip.headsign.clone(),
             variant: trip.variant.clone(),
@@ -248,10 +266,12 @@ impl Itinerary {
               .collect(),
           });
           clock = Some(off.arrival);
+          ready = off.arrival + Timetable::MIN_CHANGE_S;
           rides += 1;
         }
         Step::Transfer { from, to, secs, meters } => {
           let start = clock?;
+          ready = start + secs;
           let secs = (secs - Timetable::MIN_CHANGE_S).max(0);
           legs.push(walk(place(from), place(to), start, secs, meters));
           clock = Some(start + secs);

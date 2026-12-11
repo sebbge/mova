@@ -31,6 +31,7 @@ fn trip(provider: &str, line: &str, times: &[(u32, i32)]) -> DayTrip {
   DayTrip {
     variant: Ref::new(provider, line),
     line: line.to_string(),
+    company: None,
     service: Service::Urban,
     headsign: None,
     stop_times: times
@@ -92,6 +93,26 @@ fn rides_the_next_direct_bus() {
   assert_eq!(lines(&found[0]), [("stm", "1")]);
   assert_eq!((found[0].departure, found[0].arrival), (at(8, 0), at(8, 10)));
   assert_eq!(found[0].transfers, 0);
+}
+
+#[test]
+fn lines_sorted_by_arrival_within_a_window() {
+  let stops = vec![stop("a", point(0.0), None), stop("b", point(1.0), None), stop("c", point(2.0), None)];
+  let trips = vec![
+    trip("stm", "4", &[(0, hm(7, 0)), (2, hm(7, 10))]),
+    trip("stm", "6", &[(0, hm(7, 58)), (1, hm(8, 5)), (2, hm(8, 12))]),
+    trip("stm", "1", &[(0, hm(8, 0)), (2, hm(8, 10))]),
+    trip("stm", "3", &[(0, hm(8, 5)), (1, hm(8, 10))]),
+    trip("stm", "2", &[(0, hm(8, 10)), (1, hm(8, 15)), (2, hm(8, 20))]),
+    trip("stm", "5", &[(0, hm(8, 30)), (2, hm(8, 40))]),
+  ];
+
+  let found = plan(stops, trips, point(0.0), point(2.0), at(7, 55));
+  let Some(Leg::Bus { line, lines, .. }) = found[0].legs.iter().find(|l| matches!(l, Leg::Bus { .. })) else {
+    panic!("expected a bus leg");
+  };
+  assert_eq!(line, "1");
+  assert_eq!(lines.iter().map(|c| c.line.as_str()).collect::<Vec<_>>(), ["1", "6", "2"]);
 }
 
 #[test]

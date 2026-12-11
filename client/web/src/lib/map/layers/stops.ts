@@ -4,10 +4,14 @@ import type {StopItem} from '~/lib/api/types';
 import {comboKey, SERVICE_COMBOS, type Service} from '~/lib/domain/providers';
 import {STOP_PIN_PIXEL_RATIO, stopDotImage, stopPinImage} from '~/lib/map/images/stopPin';
 import {mapText} from '~/lib/map/paint';
+import {underLabels} from '~/lib/map/style';
 import type {Faded} from './fade';
 
 const SOURCE = 'stops';
+const PASSED_SOURCE = 'stops-passed';
 const PIN_MIN_ZOOM = 15; // dot -> pin
+
+const layerIds = (source: string) => [`${source}-pin`, `${source}-dot`];
 
 const imageId = (kind: 'pin' | 'dot', combo: readonly Service[]) => `stop-${kind}-${comboKey(combo)}`;
 
@@ -17,13 +21,16 @@ const imageExpr = (kind: 'pin' | 'dot'): ExpressionSpecification => [
   ['coalesce', ['get', 'service'], 'urban'],
 ];
 
+const faded = (prefix: string): Faded => [
+  [`${prefix}-dot`, 'icon-opacity'],
+  [`${prefix}-pin`, 'icon-opacity'],
+  [`${prefix}-pin`, 'text-opacity'],
+];
+
 export const stopsLayer = {
-  HITS: ['stops-pin', 'stops-dot'],
-  CONTEXT: [
-    ['stops-dot', 'icon-opacity'],
-    ['stops-pin', 'icon-opacity'],
-    ['stops-pin', 'text-opacity'],
-  ] as Faded,
+  HITS: [SOURCE, PASSED_SOURCE].flatMap(layerIds),
+  CONTEXT: faded(SOURCE),
+  PASSED: faded(PASSED_SOURCE),
 
   // re-baked on theme change
   bakeImages(map: MapLibreMap) {
@@ -39,12 +46,34 @@ export const stopsLayer = {
   },
 
   add(map: MapLibreMap) {
-    const text = mapText();
-    map.addSource(SOURCE, {type: 'geojson', data: features([])});
-    map.addLayer({
-      id: 'stops-dot',
+    addPair(map, SOURCE);
+    addPair(map, PASSED_SOURCE);
+  },
+
+  setAll(map: MapLibreMap, stops: StopItem[]) {
+    (map.getSource(SOURCE) as GeoJSONSource | undefined)?.setData(features(stops));
+  },
+
+  setHidden(map: MapLibreMap, ids: readonly string[]) {
+    const filter: ExpressionSpecification | null = ids.length
+      ? ['!', ['in', ['get', 'stop_id'], ['literal', ids]]]
+      : null;
+    for (const id of layerIds(SOURCE)) if (map.getLayer(id)) map.setFilter(id, filter);
+  },
+
+  setPassed(map: MapLibreMap, stops: StopItem[]) {
+    (map.getSource(PASSED_SOURCE) as GeoJSONSource | undefined)?.setData(features(stops));
+  },
+};
+
+function addPair(map: MapLibreMap, source: string) {
+  const text = mapText();
+  map.addSource(source, {type: 'geojson', data: features([])});
+  map.addLayer(
+    {
+      id: `${source}-dot`,
       type: 'symbol',
-      source: SOURCE,
+      source,
       maxzoom: PIN_MIN_ZOOM,
       layout: {
         'icon-image': imageExpr('dot'),
@@ -53,11 +82,14 @@ export const stopsLayer = {
         'icon-allow-overlap': true,
         'icon-ignore-placement': true,
       },
-    });
-    map.addLayer({
-      id: 'stops-pin',
+    },
+    underLabels(map)
+  );
+  map.addLayer(
+    {
+      id: `${source}-pin`,
       type: 'symbol',
-      source: SOURCE,
+      source,
       minzoom: PIN_MIN_ZOOM,
       layout: {
         'icon-image': imageExpr('pin'),
@@ -78,13 +110,10 @@ export const stopsLayer = {
         'text-halo-color': text.halo,
         'text-halo-width': 1.5,
       },
-    });
-  },
-
-  setAll(map: MapLibreMap, stops: StopItem[]) {
-    (map.getSource(SOURCE) as GeoJSONSource | undefined)?.setData(features(stops));
-  },
-};
+    },
+    underLabels(map)
+  );
+}
 
 export function stopPoint(stop: StopItem): [number, number] {
   return stop.footprint && stop.terminal ? centroid(stop.footprint) : [stop.lng, stop.lat];

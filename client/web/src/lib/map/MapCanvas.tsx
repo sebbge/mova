@@ -2,9 +2,9 @@ import {addProtocol, LngLatBounds, Map as MapLibreMap, setWorkerUrl, type PointL
 import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import {Protocol} from 'pmtiles';
-import {createEffect, createMemo, createSignal, Match, on, onCleanup, onMount, Show, Switch} from 'solid-js';
+import {createEffect, createMemo, createSignal, Match, on, onCleanup, onMount, Show, Switch, untrack} from 'solid-js';
 import type {FeatureCollection} from 'geojson';
-import type {Bus, Variant} from '~/lib/api/types';
+import type {Bounds, Bus, Variant} from '~/lib/api/types';
 import type {Service} from '~/lib/domain/providers';
 import {here} from '~/lib/domain/here';
 import {DEFAULT_REGION, regionsInView, type MapCamera} from '~/lib/domain/regions';
@@ -14,11 +14,11 @@ import {theme} from '~/lib/ui/theme';
 import {BusLayer} from './buses/BusLayer';
 import EdgeGuide, {aimAt, aimAtLine} from './EdgeGuide';
 import {hoverStops} from './hoverStops';
-import {FADE_OUT_MS, Fader} from './layers/fade';
+import {FADE_OUT_MS, Fader, scaled} from './layers/fade';
 import {RouteLayer, type RouteView} from './layers/route';
 import {stopsLayer} from './layers/stops';
 import {terminalsLayer} from './layers/terminals';
-import {tripLayer} from './layers/trip';
+import {tripLayer, type PickedPoint} from './layers/trip';
 import {MapButtons} from './MapButtons';
 import styles from './MapCanvas.module.css';
 import {RegionStops} from './RegionStops';
@@ -34,6 +34,8 @@ const FOLLOW_MS = 600;
 const GUIDE_MS = 600;
 const FAR_ZOOM = 13; // under it buses shrink
 const BUS_GROWTH = 0.45; // growth by z17, 28px -> ~40
+const ON_TRIP = 0.5;
+const OFF_TRIP = 0.2;
 
 export default function MapCanvas(props: {
   camera: MapCamera;
@@ -41,6 +43,7 @@ export default function MapCanvas(props: {
   routeCompany?: string;
   routeLine?: string | null; // compact pins
   buses: Bus[];
+  busEtas?: ReadonlyMap<string, number | undefined>; // min
   selectedStopId: string | null;
   selectedSiblings: readonly string[];
   selectedStop?: {stop_id: string; lat: number; lng: number} | null; // camera before its region loads
@@ -52,12 +55,14 @@ export default function MapCanvas(props: {
   onSelectBus?: (bus: Bus) => void;
   onHoverBus?: (bus: Bus) => void;
   onBackground?: () => void;
-  onView?: (center: {lng: number; lat: number}, km2: number) => void;
+  onView?: (center: {lng: number; lat: number}, km2: number, bounds: Bounds) => void;
   trip?: FeatureCollection | null;
   tripFitKey?: string | null; // a new key frames the trip once
   picking?: boolean;
-  onPick?: (point: {lat: number; lng: number}) => void;
+  onPick?: (point: PickedPoint) => void;
+  focus?: {lat: number; lng: number} | null;
   boot?: {line: boolean; locate: boolean};
+  onProgress?: (done: number, total: number) => void;
   onReady?: () => void;
 }) {
   let container!: HTMLDivElement;
@@ -69,7 +74,13 @@ export default function MapCanvas(props: {
   const stops = new RegionStops();
   const route = new RouteLayer();
   const focused = createMemo(() => Boolean(props.shape?.stops.length) || props.selectedStopId !== null);
-  const context = new Fader([...stopsLayer.CONTEXT, ...terminalsLayer.CONTEXT]);
+  const context = new Fader([...stopsLayer.CONTEXT, ...terminalsLayer.CONTEXT, ...scaled(stopsLayer.PASSED, 0)]);
+  const tripContext = new Fader([
+    ...scaled([...stopsLayer.CONTEXT, ...terminalsLayer.CONTEXT], OFF_TRIP),
+    ...scaled(stopsLayer.PASSED, ON_TRIP),
+  ]);
+  const tripStops = createMemo(() => tripLayer.stops(props.trip));
+  const onTrip = createMemo(() => tripStops() !== null);
   let pins: SelectedStops | undefined;
   const track = createMemo(() => (props.shape?.shape ? new RouteTrack(props.shape.shape, props.shape.stops) : null));
   const selection = () => ({id: props.selectedStopId, siblings: props.selectedSiblings});
@@ -134,14 +145,22 @@ export default function MapCanvas(props: {
     const onView = () => {
       const bounds = instance.getBounds();
       setViewKm2(viewportKm2(bounds));
-      props.onView?.(instance.getCenter(), viewKm2());
+      props.onView?.(instance.getCenter(), viewKm2(), [
+        [bounds.getWest(), bounds.getSouth()],
+        [bounds.getEast(), bounds.getNorth()],
+      ]);
       return stops.load(regionsInView(bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()));
     };
 
     const boot = async (firstStops: Promise<void>) => {
       const {line, locate} = props.boot ?? {line: false, locate: false};
       const place = (await here.allowed()) ? here.first() : null;
-      await Promise.all([firstStops, line ? shaped : null, place]);
+      const steps = [firstStops, line ? shaped : null, place].filter((step) => step !== null);
+      const total = steps.length + 2;
+      let done = 1;
+      props.onProgress?.(done, total);
+      for (const step of steps) void step.then(() => props.onProgress?.(++done, total));
+      await Promise.all(steps);
       const fix = await place;
       if (fix && locate) {
         instance.jumpTo({center: [fix.lng, fix.lat], zoom: Math.max(instance.getZoom(), LocateButton.GO_ZOOM)});
@@ -204,10 +223,14 @@ export default function MapCanvas(props: {
     instance.on('click', (e) => {
       const hit = hitAt(e.point);
       const p = hit?.properties;
+      if (props.picking) {
+        const [lng = e.lngLat.lng, lat = e.lngLat.lat] = hit?.geometry.type === 'Point' ? hit.geometry.coordinates : [];
+        const stop = p?.stop_id ? {id: String(p.stop_id), name: p.stop_name && String(p.stop_name)} : undefined;
+        props.onPick?.({lat, lng, stop});
+        return;
+      }
       if (p?.stop_id) props.onSelectStop?.(String(p.stop_id), p.stop_name && String(p.stop_name));
-      if (hit) return;
-      if (props.picking) props.onPick?.({lat: e.lngLat.lat, lng: e.lngLat.lng});
-      else props.onBackground?.();
+      if (!hit) props.onBackground?.();
     });
 
     // setStyle drops custom layers
@@ -238,7 +261,13 @@ export default function MapCanvas(props: {
     createEffect(
       () =>
         map() &&
-        buses.render(props.buses, props.selectedBusId, props.shape, zoomStep() < FAR_ZOOM, props.routeLine ?? null)
+        buses.render(props.buses, {
+          focusId: props.selectedBusId,
+          shape: props.shape,
+          far: zoomStep() < FAR_ZOOM,
+          line: props.routeLine ?? null,
+          etas: props.busEtas,
+        })
     );
 
     const user = new UserLocation(instance);
@@ -279,6 +308,12 @@ export default function MapCanvas(props: {
     if (m) m.getCanvas().style.cursor = props.picking ? 'crosshair' : '';
   });
 
+  createEffect(() => {
+    const m = map();
+    const focus = props.focus;
+    if (m && focus) m.easeTo({center: [focus.lng, focus.lat], offset: sheetOffset(m), duration: FOCUS_MS});
+  });
+
   let fittedTrip: string | null = null;
   createEffect(() => {
     const m = map();
@@ -298,8 +333,21 @@ export default function MapCanvas(props: {
 
   createEffect(() => {
     const m = map();
+    const trip = tripStops();
+    if (m) stopsLayer.setHidden(m, trip ? [...trip.marked, ...trip.passed] : []);
+  });
+
+  createEffect(() => {
+    const m = map();
+    const passed = tripStops()?.passed;
+    if (m) stopsLayer.setPassed(m, passed && !tooWide() ? stops.all.filter((s) => passed.has(s.id)) : []);
+  });
+
+  createEffect(() => {
+    const m = map();
     if (!m) return;
     if (focused()) context.hide(m);
+    else if (onTrip()) tripContext.show(m);
     else context.show(m);
   });
 
@@ -351,6 +399,21 @@ export default function MapCanvas(props: {
   });
 
   const selectedBus = createMemo(() => props.buses.find((b) => b.id === props.selectedBusId));
+
+  let landing = untrack(() => props.selectedBusId);
+  createEffect(() => {
+    if (props.selectedBusId !== landing) landing = null;
+    const m = map();
+    const bus = selectedBus();
+    if (!m || !landing || !bus) return;
+    landing = null;
+    m.easeTo({
+      center: [bus.location.lng, bus.location.lat],
+      zoom: stopsZoom(m),
+      offset: sheetOffset(m),
+      duration: FOCUS_MS,
+    });
+  });
   const busAim = createMemo(() => {
     const bus = selectedBus();
     return bus ? aimAt([bus.location.lng, bus.location.lat]) : null;

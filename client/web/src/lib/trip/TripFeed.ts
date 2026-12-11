@@ -3,7 +3,7 @@ import {ApiError, api} from '~/lib/api/client';
 import type {Category, Itinerary, Payment, PlaceHit, TravelMode} from '~/lib/api/types';
 import {here} from '~/lib/domain/here';
 import {fullStopName} from '~/lib/format';
-import type {Endpoint} from './endpoint';
+import {POINT_NAME, type Endpoint} from './endpoint';
 
 export interface Place {
   lat: number;
@@ -22,8 +22,6 @@ export interface TripInput {
   payment: Payment;
   category: Category;
 }
-
-const POINT_LABEL = 'Punto en el mapa';
 
 export class TripFeed {
   readonly #a: Accessor<Place | null>;
@@ -168,7 +166,7 @@ async function resolve(endpoint: Endpoint): Promise<Place> {
       return {lat, lng, label: 'Mi ubicación'};
     }
     case 'point':
-      return {lat: endpoint.lat, lng: endpoint.lng, label: POINT_LABEL};
+      return {lat: endpoint.lat, lng: endpoint.lng, label: POINT_NAME};
     case 'stop': {
       const stop = await api.stop(endpoint.ref);
       return {lat: stop.lat, lng: stop.lng, label: fullStopName(stop.stop_name, stop.station), ref: endpoint.ref};
@@ -181,6 +179,6 @@ async function resolve(endpoint: Endpoint): Promise<Place> {
 }
 
 function pointLabel(near: PlaceHit | null): string {
-  if (!near) return POINT_LABEL;
-  return near.kind === 'corner' ? near.name : `${POINT_LABEL}, ${near.name}`;
+  if (!near) return POINT_NAME;
+  return near.kind === 'corner' ? near.name : `${POINT_NAME}, ${near.name}`;
 }

@@ -37,10 +37,20 @@ export interface WalkLeg {
   distance_m: number;
 }
 
+export interface LineChoice {
+  line: string;
+  company: string | null;
+  headsign: string | null;
+  variant: string;
+  departure: string;
+  arrival: string;
+}
+
 export interface BusLeg {
   mode: 'bus';
   provider: string;
   line: string;
+  lines: LineChoice[];
   service: Service;
   headsign: string | null;
   variant: string;

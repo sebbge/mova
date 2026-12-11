@@ -1,5 +1,5 @@
 import {createEffect, createMemo, createSignal, onCleanup, untrack, type Accessor, type Setter} from 'solid-js';
-import type {Bus, BusLeg, CourseSide, DayType, RouteStop} from '~/lib/api/types';
+import type {Bus, CourseSide, DayType, LineChoice, RouteStop} from '~/lib/api/types';
 import {follows} from '~/lib/domain/buses';
 import {courseSides, mainSide, sideTo} from '~/lib/domain/courses';
 import {hasLines, providerOf} from '~/lib/domain/providers';
@@ -76,7 +76,8 @@ export class MapSelection {
 
   constructor(private readonly url: MapUrl) {
     this.fleet = new Fleet(this);
-    this.planner = new TripPlanner(url, () => this.childOpen);
+    if (this.busId && !this.lineId && !this.stopId) this.fleet.seek(this.busId);
+    this.planner = new TripPlanner(url, () => this.forget());
     [this.#directionHint, this.#setDirectionHint] = createSignal<string | null>(null);
     [this.#lineCompany, this.#setLineCompany] = createSignal<string>();
     [this.#knownName, this.#setKnownName] = createSignal<string>();
@@ -264,16 +265,11 @@ export class MapSelection {
     if (this.lineId && this.#originStop()) return () => this.#leaveLine();
     if (!this.lineId && this.stopId && this.#stopFrom()?.stop === this.stopId) return () => this.#backToSheet();
     const trip = this.planner;
-    if (!this.childOpen) return trip.active && trip.option !== null ? () => trip.setOption(null) : undefined;
+    if (!this.childOpen) return trip.active && trip.detail ? () => trip.closeDetail() : undefined;
     return trip.active ? () => this.close() : undefined;
   }
 
   openStop(id: string, name?: string) {
-    const picking = this.planner.picking;
-    if (picking) {
-      this.planner.setPoint(picking, {kind: 'stop', ref: id});
-      return;
-    }
     this.#setKnownName(name);
     this.#setBusFromStop(false);
     this.#setLineFromBus(null);
@@ -291,11 +287,6 @@ export class MapSelection {
   }
 
   pickLineStop(id: string) {
-    const picking = this.planner.picking;
-    if (picking) {
-      this.planner.setPoint(picking, {kind: 'stop', ref: id});
-      return;
-    }
     const line = this.lineId;
     if (!line) return;
     if (this.#lineOrigin()?.line !== line) this.#setLineOrigin({line, stop: this.stopId});
@@ -424,12 +415,12 @@ export class MapSelection {
     this.url.select({[P.variant]: side.variant, [P.shape]: null}, replace);
   }
 
-  openLeg(leg: BusLeg) {
+  openChoice(choice: LineChoice) {
     this.#setDirectionHint(null);
     this.#setLineCompany(undefined);
     this.#setLineFromBus(null);
     this.#setLineOrigin(null);
-    this.url.select({...LINE_CLEARED, [P.line]: leg.line, [P.variant]: leg.variant, [P.bus]: null});
+    this.url.select({...LINE_CLEARED, [P.line]: choice.line, [P.variant]: choice.variant, [P.bus]: null});
   }
 
   // open child first, else the trip
@@ -468,6 +459,16 @@ export class MapSelection {
       this.#setStopFrom(null);
       this.url.select({[P.stop]: null, ...LINE_CLEARED, [P.bus]: null});
     }
+  }
+
+  forget(): Record<string, null> {
+    if (!this.childOpen) return {};
+    this.#setLineOrigin(null);
+    this.#setStopFrom(null);
+    this.#setBusFromStop(false);
+    this.#setLineFromBus(null);
+    this.#setPreviewStop(null);
+    return {[P.stop]: null, ...LINE_CLEARED, [P.bus]: null};
   }
 
   #lineStopId(): string | null {

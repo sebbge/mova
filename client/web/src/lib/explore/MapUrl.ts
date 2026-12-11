@@ -1,4 +1,5 @@
 import {createSignal, onCleanup, type Accessor, type Setter} from 'solid-js';
+import {href} from '~/lib/ui/href';
 
 // shareable links, back closes the sheet
 export class MapUrl {
@@ -16,10 +17,6 @@ export class MapUrl {
     return new URLSearchParams(this.#search()).get(key);
   }
 
-  has(key: string): boolean {
-    return new URLSearchParams(this.#search()).has(key);
-  }
-
   get search(): string {
     return this.#search();
   }
@@ -32,11 +29,13 @@ export class MapUrl {
   }
 
   select(params: Record<string, string | null>, replace = false) {
-    const url = new URL(location.href);
+    const next = new URLSearchParams(location.search);
     for (const [key, value] of Object.entries(params)) {
-      if (value === null) url.searchParams.delete(key);
-      else url.searchParams.set(key, value);
+      if (value === null) next.delete(key);
+      else next.set(key, value);
     }
+    const url = new URL(location.href);
+    url.search = href.query(next);
     history[replace ? 'replaceState' : 'pushState'](null, '', url);
     this.#setSearch(url.search);
   }

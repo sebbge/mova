@@ -8,6 +8,17 @@ CREATE TABLE line_companies (
     PRIMARY KEY (region, provider, line, company)
 );
 
+-- none for shared lines (CE1)
+CREATE VIEW line_company AS
+SELECT region, provider, line, min(company) AS company FROM (
+    SELECT region, provider, line, company, seen_at,
+           max(seen_at) OVER (PARTITION BY region, provider, line) AS newest
+    FROM line_companies
+) c
+WHERE seen_at > newest - INTERVAL '1 day'
+GROUP BY region, provider, line
+HAVING count(*) = 1;
+
 CREATE TABLE stop_passes (
     region    TEXT NOT NULL,
     provider  TEXT NOT NULL,

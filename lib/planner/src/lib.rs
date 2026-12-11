@@ -7,7 +7,7 @@ mod timetable;
 mod tests;
 
 pub use fare::{Fare, Rider};
-pub use query::{Itinerary, Leg, Mode, Place, Query};
+pub use query::{Itinerary, Leg, LineChoice, Mode, Place, Query};
 use raptor::Raptor;
 
 use std::sync::Arc;

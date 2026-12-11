@@ -174,17 +174,7 @@ impl StopLine {
     let mut ids: Vec<&str> = map.values().map(|l| l.line.as_str()).collect();
     ids.sort_unstable();
     ids.dedup();
-    // shared lines (CE1) have no company
-    let q = r#"
-    SELECT line, min(company) FROM (
-      SELECT line, company, seen_at, max(seen_at) OVER (PARTITION BY line) AS newest
-      FROM line_companies
-      WHERE region = $1 AND provider = $2 AND line = ANY($3)
-    ) c
-    WHERE seen_at > newest - INTERVAL '1 day'
-    GROUP BY line
-    HAVING count(*) = 1
-    "#;
+    let q = "SELECT line, company FROM line_company WHERE region = $1 AND provider = $2 AND line = ANY($3)";
     let companies: HashMap<String, String> = sqlx::query_as(q)
       .bind(scope.region.id())
       .bind(scope.provider)

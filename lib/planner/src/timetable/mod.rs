@@ -17,6 +17,7 @@ pub struct Stop {
 pub struct Trip {
   pub variant: Ref,
   pub line: String,
+  pub company: Option<String>,
   pub service: Service,
   pub headsign: Option<String>,
 }
@@ -99,6 +100,55 @@ impl Timetable {
         (d <= radius_m).then_some((s, d))
       })
       .collect()
+  }
+
+  pub fn choices(&self, from: u32, to: u32, ready: i32) -> Vec<Choice> {
+    let mut best: FxHashMap<(&str, &str), Choice> = FxHashMap::default();
+    let mut cutoff = i32::MAX;
+    for &(p, board) in &self.stop_patterns[from as usize] {
+      let (pattern, board) = (&self.patterns[p as usize], board as usize);
+      let Some(alight) = pattern.stops[board + 1..].iter().position(|&s| s == to).map(|i| board + 1 + i) else {
+        continue;
+      };
+      let Some(start) = pattern.earliest(board, ready) else { continue };
+      for row in start..pattern.trips.len() {
+        let index = pattern.trips[row];
+        let found = Choice {
+          trip: index,
+          departure: pattern.time(row, board).departure,
+          arrival: pattern.time(row, alight).arrival,
+        };
+        if found.arrival > cutoff {
+          break;
+        }
+        cutoff = cutoff.min(found.arrival + Choice::WINDOW_S);
+
+        let trip = &self.trips[index as usize];
+        let choice = best.entry((&trip.variant.provider, &trip.line)).or_insert(found);
+        if found.key() < choice.key() {
+          *choice = found;
+        }
+      }
+    }
+    let mut choices: Vec<Choice> = best.into_values().collect();
+    choices.retain(|c| c.arrival <= cutoff);
+    choices.sort_unstable_by_key(Choice::key);
+    choices
+  }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Choice {
+  pub trip: u32,
+  pub departure: i32,
+  pub arrival: i32,
+}
+
+impl Choice {
+  const WINDOW_S: i32 = 900;
+
+  fn key(&self) -> (i32, i32) {
+    (self.arrival, self.departure)
   }
 }
 

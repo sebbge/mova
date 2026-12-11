@@ -2,6 +2,9 @@ import type {Map as MapLibreMap} from 'maplibre-gl';
 
 export type Faded = readonly (readonly [layer: string, property: string, full?: number])[];
 
+export const scaled = (layers: Faded, level: number): Faded =>
+  layers.map(([layer, property, full = 1]) => [layer, property, full * level] as const);
+
 export const FADE_IN_MS = 180;
 export const FADE_OUT_MS = 120;
 

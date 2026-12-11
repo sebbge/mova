@@ -48,6 +48,7 @@ pub enum Leg {
   Bus {
     provider: String,
     line: String,
+    lines: Vec<LineChoice>,
     service: Service,
     headsign: Option<String>,
     variant: Ref,
@@ -59,6 +60,16 @@ pub enum Leg {
     interpolated: bool,
     path: Vec<[f64; 2]>,
   },
+}
+
+#[derive(Debug, Serialize)]
+pub struct LineChoice {
+  pub line: String,
+  pub company: Option<String>,
+  pub headsign: Option<String>,
+  pub variant: Ref,
+  pub departure: NaiveDateTime,
+  pub arrival: NaiveDateTime,
 }
 
 impl Leg {

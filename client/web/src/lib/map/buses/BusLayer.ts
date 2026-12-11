@@ -7,6 +7,14 @@ import BusPin from './BusPin';
 
 type LngLat = [number, number];
 
+interface BusView {
+  focusId?: string | null;
+  shape?: Variant | null;
+  far?: boolean;
+  line?: string | null;
+  etas?: ReadonlyMap<string, number | undefined>;
+}
+
 interface Entry {
   marker: Marker;
   setBus: Setter<Bus>;
@@ -14,6 +22,7 @@ interface Entry {
   setReceded: Setter<boolean>;
   setCompact: Setter<boolean>;
   setLeaving: Setter<boolean>;
+  setEta: Setter<number | undefined>;
   removal: ReturnType<typeof setTimeout> | null;
   dispose: () => void;
   from: LngLat;
@@ -46,13 +55,8 @@ export class BusLayer {
   }
 
   // far or with a route, off-route buses shrink and fade
-  render(
-    buses: Bus[],
-    focusId: string | null = null,
-    shape: Variant | null = null,
-    far = false,
-    line: string | null = null
-  ) {
+  render(buses: Bus[], view: BusView = {}) {
+    const {focusId = null, shape = null, far = false, line = null, etas} = view;
     const seen = new Set<string>();
     const now = performance.now();
     this.#focus[1](focusId);
@@ -69,6 +73,7 @@ export class BusLayer {
       const compact = line !== null && bus.line === line;
       entry.setCompact(compact);
       entry.setReceded(bus.id !== focusId && (offRoute || (far && !compact)));
+      entry.setEta(etas?.get(bus.id));
       entry.marker.getElement().style.zIndex = bus.id === focusId ? '1' : '';
       this.#moveTo(entry, [bus.location.lng, bus.location.lat], now);
     }
@@ -161,6 +166,7 @@ export class BusLayer {
     const [receded, setReceded] = createSignal(false);
     const [compact, setCompact] = createSignal(false);
     const [leaving, setLeaving] = createSignal(false);
+    const [eta, setEta] = createSignal<number | undefined>();
     const [focus] = this.#focus;
     const [bearing] = this.#bearing;
     const {onSelect, onHover} = this;
@@ -182,6 +188,9 @@ export class BusLayer {
           get leaving() {
             return leaving();
           },
+          get eta() {
+            return eta();
+          },
           get selected() {
             return focus() === bus().id;
           },
@@ -202,6 +211,7 @@ export class BusLayer {
       setReceded,
       setCompact,
       setLeaving,
+      setEta,
       removal: null,
       dispose,
       from: at,

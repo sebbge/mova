@@ -127,6 +127,7 @@
 /* same circle as the stops track */
 .compact {
   width: 28px;
+  height: 28px;
   padding: 5px;
   --badge-radius: 50%;
 
@@ -176,6 +177,32 @@
     0 0 2px var(--surface),
     0 0 2px var(--surface),
     0 0 3px var(--surface);
+}
+
+.eta {
+  position: absolute;
+  top: 50%;
+  left: calc(50% + (var(--half) + 4px) * var(--bus-scale, 1));
+  display: grid;
+  place-items: center;
+  min-width: 28px;
+  height: 24px;
+  padding: 0 6px;
+  translate: 0 -50%;
+  scale: var(--bus-scale, 1);
+  transform-origin: left center;
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text-primary);
+  box-shadow:
+    var(--shadow-pin),
+    inset 0 0 0 1.5px var(--divider);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
 }
 
 /* stopped live only */

@@ -2,21 +2,25 @@ import type {FeatureCollection} from 'geojson';
 import type {ExpressionSpecification, GeoJSONSource, Map as MapLibreMap} from 'maplibre-gl';
 import type {Variant} from '~/lib/api/types';
 import {CHEVRON_PIXEL_RATIO, chevronImage} from '~/lib/map/images/chevron';
-import {routeTerminalImage, STOP_PIN_PIXEL_RATIO} from '~/lib/map/images/stopPin';
+import {
+  routeTerminalImage,
+  STOP_PIN_PIXEL_RATIO,
+  TERMINAL_HALF,
+  TERMINAL_SIZE,
+  TERMINAL_ZOOMS as ZOOMS,
+} from '~/lib/map/images/stopPin';
 import {outline, routeColor} from '~/lib/map/paint';
 import type {RouteTrack} from '~/lib/map/RouteTrack';
+import {underLabels} from '~/lib/map/style';
 import {metersPerPixel} from '~/lib/map/viewport';
 import {Fader, type Faded} from './fade';
 
 const CHEVRON = 'route-chevron';
 const EMPTY: FeatureCollection = {type: 'FeatureCollection', features: []};
 
-// under 12.75 the dots shrink
-const ZOOMS = [11, 12.75, 14, 17];
 // px, bigger than the band (half width 3, 5.5, 9)
 const STOP = {radius: [2.5, 4.67, 5.5, 8.5], stroke: [1, 2.17, 3, 5.5]};
 const STOP_SELECTED = {radius: [4.5, 5.67, 6.5, 9.5], stroke: [1, 2.17, 3, 5.5]};
-const TERMINAL_HALF = [6, 9, 11, 16]; // px, half side, the image is 32
 
 const ORDER: ExpressionSpecification = ['case', ['get', 'selected'], 1, 0];
 
@@ -140,66 +144,73 @@ const other = (slot: Slot): Slot => (slot === 0 ? 1 : 0);
 
 function addSlot(map: MapLibreMap, slot: Slot, color: string) {
   const id = ids(slot);
-  map.addLayer({
-    id: id.line,
-    type: 'line',
-    source: id.route,
-    layout: {'line-cap': 'round', 'line-join': 'round'},
-    paint: {
-      'line-color': color,
-      'line-width': ['interpolate', ['linear'], ['zoom'], 11, 6, 14, 11, 17, 18],
+  map.addLayer(
+    {
+      id: id.line,
+      type: 'line',
+      source: id.route,
+      layout: {'line-cap': 'round', 'line-join': 'round'},
+      paint: {
+        'line-color': color,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 11, 6, 14, 11, 17, 18],
+      },
     },
-  });
-  map.addLayer({
-    id: id.chevrons,
-    type: 'symbol',
-    source: id.sections,
-    layout: {
-      'symbol-placement': 'line',
-      'symbol-spacing': ['interpolate', ['linear'], ['zoom'], 11, 5, 14, 9, 17, 14],
-      'icon-image': CHEVRON,
-      'icon-size': ['interpolate', ['linear'], ['zoom'], 11, 0.35, 14, 0.6, 17, 1],
-      'icon-rotation-alignment': 'map',
-      'icon-allow-overlap': true,
-      'icon-ignore-placement': true,
+    underLabels(map)
+  );
+  map.addLayer(
+    {
+      id: id.chevrons,
+      type: 'symbol',
+      source: id.sections,
+      layout: {
+        'symbol-placement': 'line',
+        'symbol-spacing': ['interpolate', ['linear'], ['zoom'], 11, 5, 14, 9, 17, 14],
+        'icon-image': CHEVRON,
+        'icon-size': ['interpolate', ['linear'], ['zoom'], 11, 0.35, 14, 0.6, 17, 1],
+        'icon-rotation-alignment': 'map',
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': true,
+      },
     },
-  });
-  map.addLayer({
-    id: id.circles,
-    type: 'circle',
-    source: id.stops,
-    filter: ['==', ['get', 'terminal'], ''],
-    layout: {'circle-sort-key': ORDER},
-    paint: {
-      'circle-radius': byZoom('radius'),
-      'circle-stroke-width': byZoom('stroke'),
-      ...stopColors(color),
+    underLabels(map)
+  );
+  map.addLayer(
+    {
+      id: id.circles,
+      type: 'circle',
+      source: id.stops,
+      filter: ['==', ['get', 'terminal'], ''],
+      layout: {'circle-sort-key': ORDER},
+      paint: {
+        'circle-radius': byZoom('radius'),
+        'circle-stroke-width': byZoom('stroke'),
+        ...stopColors(color),
+      },
     },
-  });
+    underLabels(map)
+  );
   bakeTerminals(map, slot, color);
-  map.addLayer({
-    id: id.terminals,
-    type: 'symbol',
-    source: id.stops,
-    filter: ['!=', ['get', 'terminal'], ''],
-    layout: {
-      'icon-image': [
-        'concat',
-        `route-terminal-${slot}-`,
-        ['get', 'terminal'],
-        ['case', ['get', 'selected'], '-sel', ''],
-      ],
-      'icon-size': [
-        'interpolate',
-        ['linear'],
-        ['zoom'],
-        ...ZOOMS.flatMap((z, i) => [z, TERMINAL_HALF[i] / 16]),
-      ] as ExpressionSpecification,
-      'icon-allow-overlap': true,
-      'icon-ignore-placement': true,
-      'symbol-sort-key': ORDER,
+  map.addLayer(
+    {
+      id: id.terminals,
+      type: 'symbol',
+      source: id.stops,
+      filter: ['!=', ['get', 'terminal'], ''],
+      layout: {
+        'icon-image': [
+          'concat',
+          `route-terminal-${slot}-`,
+          ['get', 'terminal'],
+          ['case', ['get', 'selected'], '-sel', ''],
+        ],
+        'icon-size': TERMINAL_SIZE,
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': true,
+        'symbol-sort-key': ORDER,
+      },
     },
-  });
+    underLabels(map)
+  );
 }
 
 function paintSlot(map: MapLibreMap, slot: Slot, company: string | undefined) {
