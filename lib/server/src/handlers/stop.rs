@@ -1,8 +1,6 @@
 use super::*;
-use crate::transit::Encoding;
 
 use axum::http::HeaderMap;
-use axum::response::Response;
 use entities::bus::Bus;
 use entities::stop::{Stop, StopDetail, StopHit, StopSchedule};
 
@@ -18,24 +16,13 @@ pub async fn list(
   Query(query): Query<AreaQuery>,
   headers: HeaderMap,
 ) -> crate::Result<Response> {
-  use axum::http::{HeaderValue, header};
-
   let area = query.area;
   let enc = Encoding::best(headers.get(header::ACCEPT_ENCODING).and_then(|v| v.to_str().ok()));
 
   let body = Stop::load_list(&state.transit, &area, enc).await?;
 
   tracing::info!(area, bytes = body.len(), encoding = ?enc, "GET 200 /stops");
-
-  let mut res = Response::new(axum::body::Body::from(body));
-  let h = res.headers_mut();
-  h.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
-  // caches must not mix encodings
-  h.insert(header::VARY, HeaderValue::from_static("accept-encoding"));
-  if let Some(name) = enc.header() {
-    h.insert(header::CONTENT_ENCODING, HeaderValue::from_static(name));
-  }
-  Ok(res)
+  Ok(precompressed(body, enc, "application/json"))
 }
 
 ///# GET <MOVA>/stop/{region}/{id}

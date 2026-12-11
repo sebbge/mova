@@ -29,6 +29,7 @@ struct Server {
 impl Server {
   pub fn router(state: State) -> axum::Router<State> {
     use axum::routing::get;
+    use tower_http::trace::TraceLayer;
 
     // GTFS
     let gtfs = axum::Router::new()
@@ -48,9 +49,13 @@ impl Server {
       .route("/stop/schedule/{region}/{id}", get(handlers::stop::schedule))
       .layer(axum::middleware::from_fn_with_state(state.clone(), middleware::gtfs_daily_cache));
 
+    // GTFS + learned fleet
+    let coverage = axum::Router::new()
+      .route("/coverage", get(handlers::coverage::coverage))
+      .layer(axum::middleware::from_fn_with_state(state.clone(), middleware::coverage_cache));
+
     // realtime
     let realtime = axum::Router::new()
-      .route("/health", get(handlers::health::health))
       .route("/buses", get(handlers::bus::list))
       .route("/stop/arrivals/{region}/{id}", get(handlers::stop::arrivals))
       .route("/stop/buses/{region}/{id}", get(handlers::stop::buses))
@@ -65,7 +70,13 @@ impl Server {
       .route("/places/reverse", get(handlers::place::reverse))
       .route("/place/{id}", get(handlers::place::place));
 
-    gtfs.merge(schedule).merge(realtime).merge(places)
+    gtfs
+      .merge(schedule)
+      .merge(coverage)
+      .merge(realtime)
+      .merge(places)
+      .layer(TraceLayer::new_for_http())
+      .route("/health", get(handlers::health::health))
   }
 }
 
@@ -108,6 +119,7 @@ impl Server {
 
     [
       ("stm", stm::provider(im.clone())),
+      ("canelones", stm::canelones(im.clone())),
       ("dnt", dnt::metropolitan(im)),
       ("inter", dnt::interdepartmental()),
       ("codesa", busmatick::codesa(base("CODESA_URL"))),
@@ -119,7 +131,6 @@ impl Server {
       ("microrivera", busmatick::microrivera(base("MICRORIVERA_URL"))),
       ("rocha", busmatick::rocha(base("ROCHA_URL"))),
       ("salto", ibus::salto(ibus::IbusConfig { base: var("IBUS_URL") })),
-      ("canelones", stm::canelones(im.clone())),
     ]
     .into_iter()
     .map(|(name, provider)| Arc::new(provider.unwrap_or_else(|e| panic!("{name}: invalid config: {e:?}"))))
@@ -158,18 +169,13 @@ impl tracing_subscriber::fmt::time::FormatTime for LogTime {
 #[tokio::main]
 async fn main() {
   use tower_http::compression::CompressionLayer;
-  use tower_http::trace::TraceLayer;
 
   tracing_subscriber::fmt().with_target(false).with_timer(LogTime).init();
 
   let state = State::build().await;
   state.transit.spawn_tasks();
 
-  let app = Server::router(state.clone())
-    .layer(TraceLayer::new_for_http())
-    .layer(CompressionLayer::new())
-    .layer(Server::cors())
-    .with_state(state);
+  let app = Server::router(state.clone()).layer(CompressionLayer::new()).layer(Server::cors()).with_state(state);
 
   let listener = tokio::net::TcpListener::bind("0.0.0.0:3000").await.unwrap();
   tracing::info!(addr = %listener.local_addr().unwrap(), "[bootstrap] listening");

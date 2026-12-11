@@ -30,3 +30,13 @@ CREATE TABLE stop_passes (
     seen_at   TIMESTAMPTZ NOT NULL
 );
 CREATE INDEX idx_stop_passes_stop ON stop_passes (region, provider, stop_id, seen_at DESC);
+
+-- x, y in Coverage::CELL_DEG
+CREATE TABLE fleet_cells (
+    provider TEXT     NOT NULL,
+    x        INT      NOT NULL,
+    y        INT      NOT NULL,
+    days     SMALLINT NOT NULL DEFAULT 1,
+    seen_on  DATE     NOT NULL,
+    PRIMARY KEY (provider, x, y)
+);

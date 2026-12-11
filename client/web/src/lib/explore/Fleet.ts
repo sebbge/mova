@@ -1,5 +1,5 @@
 import {createEffect, createSignal, onCleanup, untrack, type Accessor, type Setter} from 'solid-js';
-import type {Bus} from '~/lib/api/types';
+import type {Bounds, Bus, RegionBus} from '~/lib/api/types';
 import {RegionBuses} from '~/lib/bus/RegionBuses';
 import {follows} from '~/lib/domain/buses';
 import {regionsShowingAllBuses} from '~/lib/domain/regions';
@@ -22,10 +22,13 @@ export class Fleet {
   readonly #setLatest: Setter<Record<string, Bus>>;
   readonly #liveRegions: Accessor<string>; // stable string
   readonly #setLiveRegions: Setter<string>;
+  readonly #sought: Accessor<RegionBus | null>;
+  readonly #setSought: Setter<RegionBus | null>;
 
   constructor(private readonly focus: FleetFocus) {
     [this.#latest, this.#setLatest] = createSignal<Record<string, Bus>>({});
     [this.#liveRegions, this.#setLiveRegions] = createSignal('');
+    [this.#sought, this.#setSought] = createSignal<RegionBus | null>(null);
 
     createEffect(() => onCleanup(this.#region.follow(this.#liveRegions()) ?? (() => {})));
     createEffect(() => this.#remember(focus.stops.buses));
@@ -41,8 +44,9 @@ export class Fleet {
     const found =
       this.#own().find((b) => b.id === id) ??
       this.focus.stops.buses.find((b) => b.id === id) ??
-      this.#region.buses.find((b) => b.id === id);
-    return found ? this.#freshest(found) : null;
+      this.#region.buses.find((b) => b.id === id) ??
+      this.#soughtBus(id);
+    return found ? this.latest(found) : null;
   }
 
   // selection first, region buses behind
@@ -51,7 +55,7 @@ export class Fleet {
     const selected = this.selected;
     const focused = selected && !own.some((b) => b.id === selected.id) ? [...own, selected] : own;
     const ids = new Set(focused.map((b) => b.id));
-    return [...focused, ...this.#region.buses.filter((b) => !ids.has(b.id))].map((b) => this.#freshest(b));
+    return [...focused, ...this.#region.buses.filter((b) => !ids.has(b.id))].map((b) => this.latest(b));
   }
 
   // only if it follows the drawn line
@@ -62,7 +66,21 @@ export class Fleet {
   }
 
   providerOf(busId: string): string | undefined {
-    return this.#region.providerOf(busId);
+    return this.#region.providerOf(busId) ?? this.#soughtBus(busId)?.provider;
+  }
+
+  // region buses only
+  providersIn([[w, s], [e, n]]: Bounds): string[] {
+    const providers = new Set<string>();
+    for (const bus of this.#region.buses) {
+      const {lng, lat} = this.latest(bus).location;
+      if (w <= lng && lng <= e && s <= lat && lat <= n) providers.add(bus.provider);
+    }
+    return [...providers];
+  }
+
+  seek(busId: string) {
+    void this.#region.find(busId).then((bus) => this.#setSought(bus ?? null));
   }
 
   view(center: {lng: number; lat: number}, km2: number) {
@@ -73,12 +91,17 @@ export class Fleet {
     );
   }
 
-  #own(): Bus[] {
-    return this.focus.lineId ? this.focus.line.buses : this.focus.stops.buses;
+  latest(bus: Bus): Bus {
+    return this.#latest()[bus.id] ?? bus;
   }
 
-  #freshest(bus: Bus): Bus {
-    return this.#latest()[bus.id] ?? bus;
+  #soughtBus(id: string): RegionBus | undefined {
+    const bus = this.#sought();
+    return bus?.id === id ? bus : undefined;
+  }
+
+  #own(): Bus[] {
+    return this.focus.lineId ? this.focus.line.buses : this.focus.stops.buses;
   }
 
   #remember(list: Bus[]) {

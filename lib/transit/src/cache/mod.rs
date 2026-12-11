@@ -1,7 +1,7 @@
 mod bus_tracker;
 mod encoding;
 pub use bus_tracker::{BusTracker, StopGhost, Tracked, TrailPoint};
-pub use encoding::Encoding;
+pub use encoding::{Encoding, Packed};
 
 use redis::AsyncCommands;
 

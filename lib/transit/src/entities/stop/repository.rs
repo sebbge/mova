@@ -4,7 +4,7 @@ use super::{
   ApproachingBusRow, PastStopBusRow, ScheduleProfile, ScheduledLine, ServiceKey, Sibling, Stop, StopArrival,
   StopDetail, StopHit, StopItem, StopKey, StopLine, StopLines, StopRoute, StopSchedule,
 };
-use crate::cache::Encoding;
+use crate::cache::{Encoding, Packed};
 use crate::scope::Scope;
 use crate::sdk::provider::Service;
 use crate::sdk::region::Region;
@@ -806,52 +806,29 @@ impl Stop {
     cache.get_or_load(&Self::stop_key(key), cache.until_sync(), Self::get(&state.db, key)).await
   }
 
-  fn list_key(area: &str, enc: Encoding) -> String {
-    crate::cache::Cache::key(area, &format!("stops:area{}", enc.suffix()))
+  fn list_key(area: &str) -> String {
+    crate::cache::Cache::key(area, "stops:area")
   }
 
   pub async fn load_list(transit: &crate::Transit, area: &str, enc: Encoding) -> crate::Result<Vec<u8>> {
-    if let Some(bytes) = transit.cache.get_bytes(&Self::list_key(area, enc)).await {
-      return Ok(bytes);
-    }
-    Self::warm_list(&transit.db, &transit.cache, area)
-      .await?
-      .into_iter()
-      .find_map(|(e, bytes)| (e == enc).then_some(bytes))
-      .ok_or_else(|| crate::Error::External("missing requested encoding variant".into()))
+    transit.cache.get_packed(&Self::list_key(area), enc, Self::warm_list(&transit.db, &transit.cache, area)).await
   }
 
   /// All encodings, stored and returned
-  pub(crate) async fn warm_list(
-    db: &crate::Db,
-    cache: &crate::Cache,
-    area: &str,
-  ) -> crate::Result<Vec<(Encoding, Vec<u8>)>> {
+  pub(crate) async fn warm_list(db: &crate::Db, cache: &crate::Cache, area: &str) -> crate::Result<Packed> {
     let stops = Self::list(db, area).await?;
-    let json =
-      serde_json::to_vec(&stops).map_err(|e| crate::Error::External(format!("couldn't serialize stop list: {e}")))?;
-
-    let variants = tokio::task::spawn_blocking(move || {
-      Encoding::ALL.iter().map(|&enc| enc.compress(&json).map(|b| (enc, b))).collect::<Result<Vec<_>, _>>()
-    })
-    .await
-    .map_err(|e| crate::Error::External(format!("stop list compression panicked: {e}")))?
-    .map_err(|e| crate::Error::External(format!("couldn't compress stop list: {e}")))?;
-
-    let ttl = cache.until_sync();
-    for (enc, bytes) in &variants {
-      cache.set_bytes(&Self::list_key(area, *enc), bytes, ttl).await;
-    }
+    let packed = Packed::new(&stops, "stop list").await?;
+    cache.set_packed(&Self::list_key(area), &packed, cache.until_sync()).await;
 
     tracing::info!(
       area,
       stops = stops.len(),
-      raw = variants[0].1.len(),
-      gzip = variants[1].1.len(),
-      brotli = variants[2].1.len(),
+      raw = packed.size(Encoding::Identity),
+      gzip = packed.size(Encoding::Gzip),
+      brotli = packed.size(Encoding::Br),
       "[stops] precompressed list"
     );
-    Ok(variants)
+    Ok(packed)
   }
 }
 

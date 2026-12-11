@@ -31,6 +31,19 @@ export const SERVICE_INFO: Record<Service, ServiceInfo> = {
 
 const PROVIDERS = new Map<string, CatalogProvider>(catalog.providers.map((p) => [p.id, p]));
 
+export const NATIONAL_PROVIDERS: readonly string[] = catalog.providers
+  .filter((p) => p.authority === catalog.country.id)
+  .map((p) => p.id);
+
+export function providerName(provider: string): string {
+  return PROVIDERS.get(provider)?.name ?? provider;
+}
+
+export function hasLive(provider: string): boolean {
+  const p = PROVIDERS.get(provider);
+  return !!p && (p.fleet || p.arrivals);
+}
+
 export function providerOf(ref: string): string {
   const i = ref.indexOf('-');
   return i === -1 ? '' : ref.slice(0, i);
@@ -40,8 +53,12 @@ export function hasLines(provider: string): boolean {
   return PROVIDERS.get(provider)?.lines ?? false;
 }
 
-export function isNumbered(sources: readonly string[]): boolean {
-  return PROVIDERS.get(sources[0])?.numbered ?? true;
+export function isNumbered(provider: string | undefined): boolean {
+  return !provider || (PROVIDERS.get(provider)?.numbered ?? true);
+}
+
+export function stopNumber(provider: string | undefined, number: string): string | undefined {
+  return isNumbered(provider) ? `Parada N° ${number}` : undefined;
 }
 
 export function attributionOf(provider: string): Attribution | undefined {
@@ -63,7 +80,7 @@ export function stopKicker(
 ): string {
   if (stop.station) return stop.station;
   if (stop.terminal) return 'Terminal';
-  return isNumbered(stop.sources) ? `Parada N° ${number}` : 'Parada';
+  return stopNumber(stop.sources[0], number) ?? 'Parada';
 }
 
 function order(services: readonly Service[]): number {

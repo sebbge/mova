@@ -9,6 +9,7 @@ mod tasks;
 
 use self::cache::Cache;
 pub use self::cache::Encoding;
+use self::entities::coverage::Footprint;
 pub use self::error::{Error, Result};
 use self::health::Health;
 pub use self::health::{Reason, Snapshot, Stage};
@@ -37,6 +38,7 @@ pub struct Network {
   cache: Cache,
   gtfs_versions: GtfsVersions,
   health: Health,
+  footprint: Footprint,
   rebuild_webhook: Option<String>,
   infer_stops: Vec<String>,
   synced: tokio::sync::watch::Sender<u64>,
@@ -94,6 +96,7 @@ impl Transit {
       cache,
       gtfs_versions,
       health: Health::default(),
+      footprint: Footprint::default(),
       rebuild_webhook,
       infer_stops,
       synced,

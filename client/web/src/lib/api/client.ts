@@ -2,6 +2,8 @@ import type {
   Bus,
   BusRoute,
   Category,
+  CoverageCollection,
+  Health,
   Itinerary,
   LineCourse,
   Payment,
@@ -42,6 +44,10 @@ function refPath(ref: string): string {
 }
 
 export const api = {
+  health: (o?: Options) => request<Health>('/health', o),
+
+  coverage: (o?: Options) => gtfs<CoverageCollection>('/coverage', o),
+
   stops: (area: string, o?: Options) => gtfs<StopItem[]>(`/stops?area=${encodeURIComponent(area)}`, o),
 
   stop: (stopRef: string, o?: Options) => gtfs<Stop>(`/stop/${refPath(stopRef)}`, o),

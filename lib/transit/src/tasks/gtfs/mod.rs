@@ -94,6 +94,7 @@ async fn run_once(state: &crate::Transit) {
   assign_services(state).await;
   warm_stop_lists(state).await;
   warm_catalog(state).await;
+  warm_coverage(state).await;
 
   if synced {
     state.web_rebuild().await;
@@ -146,6 +147,12 @@ async fn assign_services(state: &crate::Transit) {
 async fn warm_catalog(state: &crate::Transit) {
   if let Err(e) = crate::entities::catalog::Catalog::warm(&state.tasks_db, &state.cache).await {
     tracing::warn!(error = ?e, "[catalog] couldn't count");
+  }
+}
+
+async fn warm_coverage(state: &crate::Transit) {
+  if let Err(e) = crate::entities::coverage::Coverage::warm(&state.tasks_db, &state.cache).await {
+    tracing::warn!(error = ?e, "[coverage] couldn't build");
   }
 }
 

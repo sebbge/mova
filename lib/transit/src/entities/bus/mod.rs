@@ -286,10 +286,12 @@ impl Line {
     let mut by_line: HashMap<String, Vec<Bus>> = HashMap::new();
     let mut seen_ids = HashSet::new();
     let mut passes = Vec::new();
+    let mut points = Vec::new();
     for mut obs in fleet {
       if !seen_ids.insert(obs.id.clone()) {
         continue;
       }
+      points.push(obs.location);
       Self::own_stops(scope, &mut obs);
       if inferring {
         let before = tracker.get(provider, &obs.id).await;
@@ -299,6 +301,7 @@ impl Line {
       by_line.entry(bus.seen.line.clone()).or_default().push(bus);
     }
     StopPass::save(&state.db, scope, &passes).await;
+    state.footprint.record(&state.db, provider, points).await;
 
     let ghosts = Self::ghosts(tracker, provider, &seen_ids).await;
     tracing::debug!(provider, live = seen_ids.len(), ghosts = ghosts.len(), "[fleet] observed");
