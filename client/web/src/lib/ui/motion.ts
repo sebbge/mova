@@ -17,7 +17,7 @@ export const slide: Frames = (el) => [
 ];
 
 // waapi skips the css reduced-motion rule
-function still(): boolean {
+export function still(): boolean {
   return matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 

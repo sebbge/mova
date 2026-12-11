@@ -6,7 +6,7 @@
   height: var(--tap);
   padding: 0;
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius);
   background: none;
   color: inherit;
   cursor: pointer;

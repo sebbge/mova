@@ -3,6 +3,7 @@ import type {GeoJSONSource, Map as MapLibreMap} from 'maplibre-gl';
 import type {StopItem} from '~/lib/api/types';
 import type {Service} from '~/lib/domain/providers';
 import {serviceColor} from '~/lib/map/paint';
+import {underLabels} from '~/lib/map/style';
 import type {Faded} from './fade';
 
 const SOURCE = 'terminals';
@@ -28,39 +29,51 @@ export const terminalsLayer = {
 
   addLayers(map: MapLibreMap) {
     const color = serviceColor();
-    map.addLayer({
-      id: 'terminals-fill',
-      type: 'fill',
-      source: SOURCE,
-      paint: {'fill-color': color, 'fill-opacity': FILL},
-    });
-    map.addLayer({
-      id: 'terminals-line',
-      type: 'line',
-      source: SOURCE,
-      layout: {'line-join': 'round'},
-      paint: {'line-color': color, 'line-width': 1.5},
-    });
-    map.addLayer({
-      id: 'terminals-focus-fill',
-      type: 'fill',
-      source: FOCUS_SOURCE,
-      paint: {
-        'fill-color': color,
-        'fill-opacity': ['case', ['get', 'selected'], 0.45, 0.2],
+    map.addLayer(
+      {
+        id: 'terminals-fill',
+        type: 'fill',
+        source: SOURCE,
+        paint: {'fill-color': color, 'fill-opacity': FILL},
       },
-    });
-    map.addLayer({
-      id: 'terminals-focus-line',
-      type: 'line',
-      source: FOCUS_SOURCE,
-      layout: {'line-join': 'round'},
-      paint: {
-        'line-color': color,
-        'line-width': ['case', ['get', 'selected'], 3, 1.5],
-        'line-opacity': ['case', ['get', 'selected'], 1, MUTED_LINE],
+      underLabels(map)
+    );
+    map.addLayer(
+      {
+        id: 'terminals-line',
+        type: 'line',
+        source: SOURCE,
+        layout: {'line-join': 'round'},
+        paint: {'line-color': color, 'line-width': 1.5},
       },
-    });
+      underLabels(map)
+    );
+    map.addLayer(
+      {
+        id: 'terminals-focus-fill',
+        type: 'fill',
+        source: FOCUS_SOURCE,
+        paint: {
+          'fill-color': color,
+          'fill-opacity': ['case', ['get', 'selected'], 0.45, 0.2],
+        },
+      },
+      underLabels(map)
+    );
+    map.addLayer(
+      {
+        id: 'terminals-focus-line',
+        type: 'line',
+        source: FOCUS_SOURCE,
+        layout: {'line-join': 'round'},
+        paint: {
+          'line-color': color,
+          'line-width': ['case', ['get', 'selected'], 3, 1.5],
+          'line-opacity': ['case', ['get', 'selected'], 1, MUTED_LINE],
+        },
+      },
+      underLabels(map)
+    );
   },
 
   setAll(map: MapLibreMap, stops: StopItem[]) {

@@ -2,6 +2,7 @@
 import {PUBLIC_SITE_URL} from 'astro:env/client';
 import Base from '~/layouts/Base.astro';
 import {api} from '~/lib/api/client';
+import map from '~/lib/assets/map.svg?raw';
 import {mainService, stopKicker} from '~/lib/domain/providers';
 import {REGIONS, regionById} from '~/lib/domain/regions';
 import {fullStopName, rawId} from '~/lib/format';
@@ -9,8 +10,10 @@ import {coverage} from '~/lib/landing/coverage';
 import {DEMO_STOPS, type DemoStop} from '~/lib/landing/demo';
 import LiveStop from '~/lib/landing/LiveStop';
 import UruguayMap from '~/lib/landing/UruguayMap';
+import Wordmark from '~/lib/landing/Wordmark.astro';
 import LineSearch from '~/lib/line/LineSearch';
 import {href} from '~/lib/ui/href';
+import Icon from '~/lib/ui/icons/Icon';
 import ThemeToggle from '~/lib/ui/ThemeToggle';
 
 // build time only
@@ -30,7 +33,6 @@ const stops = demo.flatMap((result, i): DemoStop[] => {
       name: fullStopName(stop.stop_name, stop.station),
       place: regionById(stop.area)?.name ?? DEMO_STOPS[i].label,
       service,
-      source: stop.sources[0],
     },
   ];
 });
@@ -42,12 +44,13 @@ const stops = demo.flatMap((result, i): DemoStop[] => {
   canonical={`${PUBLIC_SITE_URL}/`}>
   <header class='bar'>
     <div class='inner'>
-      <a class='brand' href='/' aria-label='bondi, inicio'>
-        bondi
+      <a class='home' href='/' aria-label='bondi, inicio'>
+        <Wordmark />
       </a>
       <div class='actions'>
-        <ThemeToggle client:load />
+        <ThemeToggle client:load class='theme' />
         <a class='get' href={href.map()}>
+          <Icon svg={map} size={18} />
           Ver mapa
         </a>
       </div>
@@ -76,9 +79,11 @@ const stops = demo.flatMap((result, i): DemoStop[] => {
   <footer>
     <div class='inner'>
       <div class='about'>
-        <span class='brand'>bondi</span>
+        <Wordmark />
         <p>El transporte público de Uruguay, en vivo.</p>
-        <a href={href.map()}>Mapa</a>
+        <a class='map' href={href.map()}>
+          Mapa
+        </a>
       </div>
       <nav aria-label='Departamentos'>
         <ul>
@@ -105,44 +110,62 @@ const stops = demo.flatMap((result, i): DemoStop[] => {
     padding-right: max(var(--gutter), env(safe-area-inset-right));
   }
 
+  .bar {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    border-bottom: 1px solid var(--divider);
+    background: var(--bar-surface);
+  }
+
   .bar .inner {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    min-height: calc(var(--tap) + var(--space-4));
+    gap: var(--space-4);
+    min-height: 4rem;
     padding-top: env(safe-area-inset-top);
   }
 
   .actions {
     display: flex;
     align-items: center;
-    gap: var(--space-2);
-    color: var(--brand-deep);
+    gap: var(--space-3);
   }
 
-  .brand {
-    color: var(--brand-deep);
-    font-size: var(--text-2xl);
-    font-weight: 800;
-    letter-spacing: -0.03em;
+  .actions :global(.theme) {
+    border: 1px solid var(--divider);
+    border-radius: var(--radius-full);
+    background: var(--scaffold);
+    color: var(--text-secondary);
+  }
+
+  .actions :global(.theme):active {
+    background: var(--press);
   }
 
   .get {
     display: inline-flex;
     align-items: center;
+    gap: var(--space-2);
     height: var(--tap);
-    padding: 0 var(--space-5);
-    border-radius: var(--radius-pill);
+    padding: 0 var(--space-4);
+    border-radius: var(--radius-md);
     background: var(--brand-deep);
     color: var(--service-header-on);
+    font-size: var(--text-sm);
     font-weight: 600;
     transition: scale 160ms var(--ease-out);
   }
 
   @media (hover: hover) {
-    .brand:hover,
+    .home:hover,
     .get:hover {
       text-decoration: none;
+    }
+
+    .actions :global(.theme):hover {
+      background: var(--press);
     }
 
     .get:hover {
@@ -204,6 +227,7 @@ const stops = demo.flatMap((result, i): DemoStop[] => {
   }
 
   .band.surface {
+    border-top: 1px solid var(--divider);
     background: var(--surface);
   }
 
@@ -216,7 +240,7 @@ const stops = demo.flatMap((result, i): DemoStop[] => {
 
   footer {
     border-top: 1px solid var(--divider);
-    background: var(--surface);
+    background: var(--scaffold);
   }
 
   footer .inner {
@@ -241,8 +265,9 @@ const stops = demo.flatMap((result, i): DemoStop[] => {
     font-size: var(--text-sm);
   }
 
-  .about .brand {
-    font-size: var(--text-xl);
+  .about .map {
+    color: var(--brand-ink);
+    font-weight: 600;
   }
 
   footer nav ul {

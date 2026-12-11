@@ -1,9 +1,11 @@
 import {For, Show} from 'solid-js';
 import type {StopArrival, StopLine} from '~/lib/api/types';
+import radio from '~/lib/assets/radio.svg?raw';
 import {arrivalLabel, arrivalSpoken, arrivalTitle, splitCompanyLine} from '~/lib/format';
-import LineBadge from '~/lib/line/LineBadge';
+import Icon from '~/lib/ui/icons/Icon';
 import MetaIcons from '~/lib/ui/icons/MetaIcons';
-import {freshnessVar} from '~/lib/ui/palette';
+import ScrollText from '~/lib/ui/ScrollText';
+import {companyVar, freshnessVar} from '~/lib/ui/palette';
 import styles from './ArrivalRow.module.css';
 
 function When(props: {arrival: StopArrival | undefined}) {
@@ -28,9 +30,12 @@ export default function ArrivalRow(props: {
 
   const content = () => (
     <>
-      <LineBadge line={label().line} company={props.line.company || label().company} size='sm' variant='flat' />
+      <span class={styles.bar} style={{background: companyVar(props.line.company || label().company)}} />
+      <span class={styles.line}>{label().line}</span>
       <span class={styles.info}>
-        <span class={styles.destination}>{props.line.destination ?? ''}</span>
+        <span class={styles.destination}>
+          <ScrollText>{props.line.destination ?? ''}</ScrollText>
+        </span>
         <Show when={label().company}>
           <span class={styles.company}>{label().company}</span>
         </Show>
@@ -39,14 +44,15 @@ export default function ArrivalRow(props: {
       <span class={styles.etas}>
         <span
           class={styles.eta}
-          classList={{
-            [styles.estimated]: Boolean(first()?.zonal || first()?.interpolated),
-            [styles.scheduled]: !first()?.live,
-            [styles.now]: (first()?.eta ?? 1) <= 0,
-          }}
+          classList={{[styles.scheduled]: !first()?.live, [styles.now]: (first()?.eta ?? 1) <= 0}}
           style={{color: freshnessVar(first()?.live ?? false, first()?.bus?.freshness)}}
           title={arrivalTitle(first())}>
-          <When arrival={first()} />
+          <Show when={first()?.live}>
+            <Icon svg={radio} size={14} />
+          </Show>
+          <span classList={{[styles.estimated]: Boolean(first()?.zonal || first()?.interpolated)}}>
+            <When arrival={first()} />
+          </span>
         </span>
         <Show when={props.line.arrivals.length > 1}>
           <span class={styles.next}>

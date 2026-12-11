@@ -1,6 +1,7 @@
 import {createSignal, type Accessor, type Setter} from 'solid-js';
 import {api} from '~/lib/api/client';
 import type {RegionBus} from '~/lib/api/types';
+import {REGIONS} from '~/lib/domain/regions';
 
 // regions with allBuses
 export class RegionBuses {
@@ -44,5 +45,10 @@ export class RegionBuses {
 
   providerOf(busId: string): string | undefined {
     return this.buses.find((b) => b.id === busId)?.provider;
+  }
+
+  async find(busId: string): Promise<RegionBus | undefined> {
+    const lists = await Promise.allSettled(REGIONS.filter((r) => r.allBuses).map((r) => api.regionBuses(r.id)));
+    return lists.flatMap((l) => (l.status === 'fulfilled' ? l.value : [])).find((b) => b.id === busId);
   }
 }

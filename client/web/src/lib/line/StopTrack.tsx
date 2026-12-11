@@ -1,7 +1,9 @@
-import {createEffect, For, Show} from 'solid-js';
+import {createEffect, For, on, Show} from 'solid-js';
 import type {Bus, Variant, StopArrival, StopLine} from '~/lib/api/types';
+import chevronRight from '~/lib/assets/chevron-right.svg?raw';
 import {arrivalLabel, arrivalSpoken, clockOf, fullStopName} from '~/lib/format';
-import BusIcon from '~/lib/ui/icons/BusIcon';
+import busIcon from '~/lib/assets/bus.svg?raw';
+import Icon from '~/lib/ui/icons/Icon';
 import {freshnessVar} from '~/lib/ui/palette';
 import styles from './StopTrack.module.css';
 
@@ -43,6 +45,14 @@ export default function StopTrack(props: {
     return n < 2 ? '' : i === 0 ? 'O' : i === n - 1 ? 'D' : '';
   };
 
+  createEffect(
+    on(
+      () => props.shape,
+      () => list.scrollTo({top: 0}),
+      {defer: true}
+    )
+  );
+
   createEffect(() => {
     const row = props.here >= 0 ? list.children[props.here] : undefined;
     if (!(row instanceof HTMLElement)) return;
@@ -69,9 +79,7 @@ export default function StopTrack(props: {
                 <span class={styles.name}>
                   {fullStopName(stop.stop_name, stop.station)}
                   <Show when={here()}>
-                    <svg class={styles.open} viewBox='0 0 24 24' aria-hidden='true'>
-                      <path d='m9 6 6 6-6 6' />
-                    </svg>
+                    <Icon svg={chevronRight} class={styles.open} />
                     <span class='sr-only'>, ver llegadas</span>
                   </Show>
                 </span>
@@ -104,7 +112,7 @@ export default function StopTrack(props: {
                     class={`${styles.bus} ${styles[bus.freshness] ?? ''}`}
                     classList={{[styles.still]: bus.still}}
                     aria-hidden='true'>
-                    <BusIcon />
+                    <Icon svg={busIcon} />
                   </span>
                 )}
               </For>

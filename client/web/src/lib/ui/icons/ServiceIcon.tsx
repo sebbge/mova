@@ -10,12 +10,11 @@ export default function ServiceIcon(props: {letter: string; size?: number}) {
         <rect width='24' height='24' fill='#fff' />
         <text
           x='12'
-          y='12'
+          y='17.25'
           text-anchor='middle'
-          dominant-baseline='central'
           font-size='15'
           font-weight='700'
-          font-family='var(--font)'
+          style={{'font-family': 'var(--font)', 'letter-spacing': '0'}}
           fill='#000'>
           {props.letter}
         </text>

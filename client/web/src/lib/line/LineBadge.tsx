@@ -5,7 +5,7 @@ export default function LineBadge(props: {
   line: string;
   company?: string;
   size?: 'sm' | 'md';
-  variant?: 'pill' | 'flat' | 'plain';
+  variant?: 'pill' | 'plain';
 }) {
   return (
     <span

@@ -5,10 +5,31 @@
 @import './palettes/status.css';
 @import './palettes/landing.css';
 
+@font-face {
+  font-family: 'Instrument Sans';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('/fonts/instrument-sans.woff2') format('woff2');
+}
+
+/* arial at instrument sans metrics */
+@font-face {
+  font-family: 'Instrument Sans Fallback';
+  src: local('Arial');
+  size-adjust: 103.64%;
+  ascent-override: 93.59%;
+  descent-override: 24.12%;
+  line-gap-override: 0%;
+}
+
 :root {
-  --radius-sm: 8px;
-  --radius: 12px;
-  --radius-pill: 8px;
+  --radius-sm: 6px;
+  --radius: 10px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --radius-full: 999px;
 
   --space-1: 0.25rem;
   --space-2: 0.5rem;
@@ -18,7 +39,7 @@
   --space-6: 1.5rem;
   --space-8: 2rem;
 
-  --font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font: 'Instrument Sans', 'Instrument Sans Fallback', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 
   --text-xs: 0.75rem;
   --text-sm: 0.875rem;
@@ -32,6 +53,8 @@
   --tracking-label: 0.05em;
 
   --tap: 36px;
+  --map-tap: 48px;
+  --map-credit: 1rem;
 
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
@@ -122,7 +145,7 @@ input {
   padding: 0;
   list-style: none;
   background: var(--divider);
-  border-radius: var(--radius);
+  border-radius: var(--radius-md);
   overflow: hidden;
 
   & > * {
@@ -130,9 +153,11 @@ input {
   }
 }
 
-* {
-  scrollbar-width: thin;
-  scrollbar-color: var(--scrollbar) transparent;
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar) transparent;
+  }
 }
 
 ::-webkit-scrollbar {
@@ -172,7 +197,7 @@ input {
   position: relative;
   overflow: hidden;
   background: var(--skeleton);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius);
 }
 
 .shimmer::after {

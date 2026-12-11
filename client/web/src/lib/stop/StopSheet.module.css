@@ -1,11 +1,6 @@
-.list {
-  --skeleton: var(--skeleton-on-tint);
-  --skeleton-sheen: var(--skeleton-on-tint-sheen);
-  --scrollbar: var(--scrollbar-on-tint);
-}
-
 .band {
   --sheet-header-bg: var(--service-urban-header);
+  --tabs-lead: 0;
 
   &.suburban {
     --sheet-header-bg: var(--service-suburban-header);
@@ -20,81 +15,38 @@
   }
 }
 
+.tile {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: var(--radius-md);
+  background: var(--service-header-button);
+}
+
 .only {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
-  padding: var(--space-1) 0 var(--space-2);
+  margin: 0 calc(var(--gutter) * -1);
+  padding: 0 0 var(--space-3);
   color: var(--sheet-header-muted);
   font-size: var(--text-sm);
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: var(--tracking-label);
 }
 
 .list {
-  --surface: var(--service-hover);
-  --divider: transparent;
+  --divider: var(--divider-soft);
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
   margin: 0 calc(var(--gutter) * -1);
-  background: var(--service-urban-list);
-  color: var(--service-on);
-
-  &.suburban {
-    background: var(--service-suburban-list);
-  }
-
-  &.inter {
-    background: var(--service-inter-list);
-  }
-
-  &.neutral {
-    background: var(--service-neutral-list);
-  }
 }
 
-.note {
-  padding: var(--space-6) var(--gutter);
-  text-align: center;
-  color: var(--service-on-muted);
-  font-size: var(--text-base);
-}
-
-.lines {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+.scroll {
   display: flex;
   flex-direction: column;
-
-  li {
-    --row-muted: var(--service-on-muted);
-    --row-hover: var(--service-hover);
-    --row-inset: var(--gutter);
-  }
-
-  li + li {
-    border-top: 1px solid var(--service-divider);
-  }
-}
-
-.stale {
-  padding: var(--space-2) var(--gutter);
-  border-bottom: 1px solid var(--service-divider);
-  color: var(--service-on-muted);
-  font-size: var(--text-sm);
-}
-
-.waiting {
-  animation: waiting 1.4s ease-in-out infinite;
-}
-
-@keyframes waiting {
-  50% {
-    opacity: 0.55;
-  }
 }

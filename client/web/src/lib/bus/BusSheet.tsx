@@ -1,9 +1,13 @@
-import {createEffect, createSignal, For, on, onCleanup, Show} from 'solid-js';
-import type {Bus, BusFreshness} from '~/lib/api/types';
-import {ago, busLineParts, delayLabel} from '~/lib/format';
+import {meters} from '~/lib/domain/geo';
+import {createEffect, createSignal, on, onCleanup, Show} from 'solid-js';
+import type {Bus, BusFreshness, RouteStop} from '~/lib/api/types';
+import chevronRight from '~/lib/assets/chevron-right.svg?raw';
+import route from '~/lib/assets/route.svg?raw';
+import {stopNumber} from '~/lib/domain/providers';
+import {ago, busLineParts, delayLabel, distance, fullStopName, rawId} from '~/lib/format';
 import LineLead from '~/lib/line/LineLead';
-import MetaIcon from '~/lib/ui/icons/MetaIcon';
-import {metaTags} from '~/lib/ui/icons/MetaIcons';
+import Icon from '~/lib/ui/icons/Icon';
+import MetaIcons from '~/lib/ui/icons/MetaIcons';
 import {companyListVar, companySheetVar, freshnessVar} from '~/lib/ui/palette';
 import parts from '~/lib/ui/sheet/parts.module.css';
 import SheetHeader from '~/lib/ui/sheet/SheetHeader';
@@ -13,12 +17,14 @@ import styles from './BusSheet.module.css';
 const CONFIDENCE: Record<BusFreshness, string> = {
   live: 'En vivo',
   low_precision: 'Aproximado',
-  imprecise: 'Última posición conocida',
+  imprecise: 'Débil',
 };
 
 export default function BusSheet(props: {
   bus: Bus;
+  provider?: string;
   direction?: number; // 0 outbound, 1 inbound
+  stops?: RouteStop[]; // in order
   onShowLine?: () => void;
   previewStop?: string | null; // marked on the map
   onSelectStop?: (stopId: string, name?: string) => void;
@@ -55,6 +61,20 @@ export default function BusSheet(props: {
   );
   const signal = () => ago(props.bus.timestamp, now());
 
+  const at = () => {
+    const id = props.bus.next_stop?.id;
+    return id && props.stops ? props.stops.findIndex((s) => s.stop_id === id) : -1;
+  };
+  const after = () => (at() >= 0 ? props.stops?.[at() + 1] : undefined);
+  // straight line
+  const away = () => {
+    const stop = at() >= 0 ? props.stops?.[at()] : undefined;
+    if (!stop) return undefined;
+    return `~${distance(Math.round(meters(props.bus.location, stop) / 10) * 10)}`;
+  };
+  const delay = () => delayLabel(props.bus.delay_min);
+  const facts = () => [away(), delay()].filter(Boolean).join(' · ');
+
   return (
     <>
       <div class={`${parts.band} ${styles.band}`} style={{'--sheet-header-bg': company()}}>
@@ -65,7 +85,9 @@ export default function BusSheet(props: {
         />
       </div>
 
-      <div class={`${styles.content} sheet-scroll`} style={{'--list': companyListVar(props.bus.company)}}>
+      <div
+        class={`${styles.content} sheet-scroll`}
+        style={{'--list': companyListVar(props.bus.company), '--route': company()}}>
         <Show when={photo()}>
           {(src) => (
             <img
@@ -77,7 +99,7 @@ export default function BusSheet(props: {
           )}
         </Show>
 
-        <section class={styles.identity}>
+        <section class={styles.identity} aria-label='Estado de la unidad'>
           <div class={styles.top}>
             <SplitPill
               color={company()}
@@ -91,76 +113,85 @@ export default function BusSheet(props: {
               }>
               N° {props.bus.unit}
             </SplitPill>
-            {/* freshness color, never company */}
-            <p class={styles.state} style={{'--dot': freshnessVar(true, props.bus.freshness)}}>
-              <span class={styles.confidence}>
-                <span class={styles.dot} aria-hidden='true'>
-                  {/* new reading replays the beam */}
-                  <Show when={props.bus.timestamp} keyed>
-                    <span class={styles.beam} />
-                  </Show>
+            <div class={styles.telemetry}>
+              {/* freshness color, never company */}
+              <p class={styles.state} style={{'--dot': freshnessVar(true, props.bus.freshness)}}>
+                <span class={styles.confidence}>
+                  <span class={styles.dot} aria-hidden='true'>
+                    {/* new reading replays the beam */}
+                    <Show when={props.bus.timestamp} keyed>
+                      <span class={styles.beam} />
+                    </Show>
+                  </span>
+                  {CONFIDENCE[props.bus.freshness]}
                 </span>
-                {CONFIDENCE[props.bus.freshness]}
-              </span>
-              <Show when={signal()}>{(text) => <span class={styles.ago}>{text()}</span>}</Show>
-            </p>
-            <Show when={speed() !== undefined}>
-              <p class={styles.speed}>
-                <span class={styles.value}>{speed()}</span>
-                <span class={styles.per}>km/h</span>
+                <Show when={signal()}>{(text) => <span class={styles.ago}>{text()}</span>}</Show>
               </p>
-            </Show>
+              <Show when={speed() !== undefined}>
+                <span class={styles.divider} aria-hidden='true' />
+                <p class={styles.speed}>
+                  <span class={styles.value}>{speed()}</span>
+                  <span class={styles.per}>km/h</span>
+                </p>
+              </Show>
+            </div>
           </div>
-          <Show when={metaTags(props.bus).length > 0}>
-            <ul class={styles.tags}>
-              <For each={metaTags(props.bus)}>
-                {(tag) => (
-                  <li>
-                    <SplitPill
-                      color={`var(--meta-${tag.kind}-deep)`}
-                      ink={`var(--meta-${tag.kind}-ink)`}
-                      iconic
-                      small
-                      lead={<MetaIcon kind={tag.kind} size={14} />}>
-                      {tag.text}
-                    </SplitPill>
-                  </li>
-                )}
-              </For>
-            </ul>
-          </Show>
+          <MetaIcons bus={props.bus} labeled />
         </section>
 
-        {/* operator delay vs position age */}
-        <Show when={delayLabel(props.bus.delay_min)}>{(delay) => <p class={styles.delay}>{delay()}</p>}</Show>
-
-        <Show when={props.bus.next_stop}>
+        <Show
+          when={props.bus.next_stop}
+          fallback={<Show when={delay()}>{(text) => <p class={styles.delay}>{text()}</p>}</Show>}>
           {(next) => (
-            <button
-              class={styles.next}
-              classList={{[styles.previewing]: previewing()}}
-              aria-current={previewing() ? 'location' : undefined}
-              onClick={() => props.onSelectStop?.(next().id, next().name)}>
-              <span class={styles.nextLabel}>Próxima parada</span>
-              <span class={styles.nextName}>
-                {next().name}
-                <Show when={previewing()}>
-                  <span class='sr-only'>, ver llegadas</span>
+            <section class={styles.next} aria-label='Próximas paradas'>
+              <p class={styles.head}>
+                Próxima parada
+                <Show when={facts()}>
+                  <span class={styles.facts}>{facts()}</span>
                 </Show>
-              </span>
-              <Show when={previewing()}>
-                <svg viewBox='0 0 24 24' aria-hidden='true'>
-                  <path d='m9 6 6 6-6 6' />
-                </svg>
-              </Show>
-            </button>
+              </p>
+              <ol class={styles.track}>
+                <li>
+                  <button
+                    class={styles.stop}
+                    classList={{[styles.previewing]: previewing()}}
+                    aria-current={previewing() ? 'location' : undefined}
+                    onClick={() => props.onSelectStop?.(next().id, next().name)}>
+                    <span class={styles.node} aria-hidden='true' />
+                    <span class={styles.label}>
+                      <span class={styles.name}>
+                        {next().name}
+                        <Show when={previewing()}>
+                          <span class='sr-only'>, ver llegadas</span>
+                        </Show>
+                      </span>
+                      <Show when={stopNumber(props.provider, rawId(next().id))}>
+                        {(text) => <span class={styles.code}>{text()}</span>}
+                      </Show>
+                    </span>
+                    <Show when={previewing()}>
+                      <Icon class={styles.chevron} svg={chevronRight} size={18} />
+                    </Show>
+                  </button>
+                </li>
+                <Show when={after()}>
+                  {(stop) => (
+                    <li class={styles.after}>
+                      <span class={styles.node} aria-hidden='true' />
+                      Luego: {fullStopName(stop().stop_name, stop().station)}
+                    </li>
+                  )}
+                </Show>
+              </ol>
+            </section>
           )}
         </Show>
 
         <Show when={props.onShowLine}>
           {(onShowLine) => (
             <div class={styles.footer}>
-              <button class={styles.line} style={{'--company': company()}} onClick={() => onShowLine()()}>
+              <button class={styles.line} onClick={() => onShowLine()()}>
+                <Icon svg={route} size={18} />
                 Ver toda la línea
               </button>
             </div>

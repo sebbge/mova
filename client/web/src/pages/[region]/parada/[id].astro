@@ -42,7 +42,7 @@ const service = mainService(stop.services);
 const only = stop.services.length === 1 ? SERVICE_INFO[service].only : undefined;
 const place = fullStopName(name, stop.station);
 const kicker = stopKicker(stop, number);
-const numbered = isNumbered(stop.sources) && !stop.terminal;
+const numbered = isNumbered(stop.sources[0]) && !stop.terminal;
 const label = stop.station ? place : numbered ? `${kicker} · ${name}` : name;
 const lineList = stop.lines
   .map((l) => l.line)
@@ -91,7 +91,9 @@ const jsonLd = JSON.stringify({
       )}
     </div>
 
-    <Arrivals client:load stopId={stop.stop_id} split={service === 'inter'} />
+    <div class='arrivals'>
+      <Arrivals client:load stopId={stop.stop_id} split={service === 'inter'} />
+    </div>
 
     <MapLink href={href.map({parada: stop.stop_id})} title='Ver en el mapa' sub='Dónde vienen los buses, en vivo' />
 
@@ -180,7 +182,7 @@ const jsonLd = JSON.stringify({
       min-height: 2.25rem;
       padding: var(--space-1) var(--space-3);
       border: 1px solid var(--divider);
-      border-radius: var(--radius-pill);
+      border-radius: var(--radius);
       font-size: var(--text-sm);
       color: var(--text-secondary);
 
@@ -202,6 +204,13 @@ const jsonLd = JSON.stringify({
         color: var(--service-header-on);
       }
     }
+  }
+
+  .arrivals {
+    overflow: hidden;
+    border: 1px solid var(--divider);
+    border-radius: var(--radius-md);
+    background: var(--surface);
   }
 
   section {

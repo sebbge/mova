@@ -1,9 +1,11 @@
 import {createSignal, For, Show} from 'solid-js';
 import type {Bus, CourseSide, LineCourse, Variant, StopLine} from '~/lib/api/types';
+import chevronDown from '~/lib/assets/chevron-down.svg?raw';
 import {courseName, sideOf} from '~/lib/domain/courses';
 import {providerOf} from '~/lib/domain/providers';
 import {isSelected, type StopSelection} from '~/lib/domain/selection';
 import {fullStopName, splitCompanyLine} from '~/lib/format';
+import Icon from '~/lib/ui/icons/Icon';
 import {companyListVar, companySheetVar} from '~/lib/ui/palette';
 import parts from '~/lib/ui/sheet/parts.module.css';
 import SheetHeader from '~/lib/ui/sheet/SheetHeader';
@@ -85,9 +87,7 @@ export default function LineSheet(props: {
               <Show when={courses().length > 0} fallback={<span class={`${styles.current} shimmer`} />}>
                 <span class={styles.current}>{props.course ? courseName(props.course) : 'Elegí uno'}</span>
               </Show>
-              <svg class={styles.chevron} classList={{[styles.up]: picking()}} viewBox='0 0 24 24' aria-hidden='true'>
-                <path d='m6 9 6 6 6-6' />
-              </svg>
+              <Icon svg={chevronDown} class={styles.chevron} classList={{[styles.up]: picking()}} />
             </button>
             <Show when={picking()}>
               {/* scrolls with many variants */}

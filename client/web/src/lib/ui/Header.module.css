@@ -23,7 +23,7 @@
   width: var(--tap);
   height: var(--tap);
   margin-left: calc(var(--space-3) * -1);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius);
 
   @media (hover: hover) {
     &:hover {
@@ -33,21 +33,6 @@
 
   &:active {
     background: color-mix(in srgb, var(--brand-contrast) 16%, transparent);
-  }
-}
-
-.brand {
-  flex-shrink: 0;
-  margin-right: var(--space-2);
-  color: inherit;
-  font-size: var(--text-xl);
-  font-weight: 800;
-  letter-spacing: -0.03em;
-
-  @media (hover: hover) {
-    &:hover {
-      text-decoration: none;
-    }
   }
 }
 
@@ -65,13 +50,10 @@
   gap: var(--space-2);
   height: var(--tap);
   padding: 0 var(--space-4);
-  border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius);
   background: oklch(from var(--brand-deep) calc(l - 0.06) c h);
   color: inherit;
   font-size: var(--text-base);
-  text-align: left;
-  cursor: pointer;
 
   @media (hover: hover) {
     &:hover {

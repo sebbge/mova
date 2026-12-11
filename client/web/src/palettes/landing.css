@@ -9,11 +9,14 @@
   /* highest local service */
   --coverage-urban: oklch(from var(--service-urban) 0.55 0.12 h);
   --coverage-suburban: oklch(from var(--service-suburban) 0.64 0.09 h);
-  --coverage-inter: oklch(from var(--service-inter) 0.9 0.05 h);
+  --coverage-inter: oklch(0.9 0 0);
   --coverage-edge: var(--surface);
   /* neighbors on the region page */
   --coverage-context: var(--surface);
   --coverage-hover-shift: -0.09;
+
+  --bar-surface: color-mix(in srgb, var(--surface) 95%, transparent);
+  --cities-track: color-mix(in srgb, var(--scaffold), var(--text-primary) 5%);
 }
 
 :root[data-theme='dark'] {
@@ -22,6 +25,6 @@
 
   --coverage-urban: oklch(from var(--service-urban) 0.62 0.12 h);
   --coverage-suburban: oklch(from var(--service-suburban) 0.6 0.09 h);
-  --coverage-inter: oklch(from var(--service-inter) 0.34 0.03 h);
+  --coverage-inter: oklch(0.34 0 0);
   --coverage-hover-shift: 0.09;
 }

@@ -20,7 +20,7 @@
   justify-self: center;
   width: 0.75rem;
   height: 0.75rem;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-full);
 }
 
 .name {

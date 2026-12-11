@@ -1,5 +1,6 @@
 import type {Service} from '~/lib/domain/providers';
-import BusIcon from '~/lib/ui/icons/BusIcon';
+import bus from '~/lib/assets/bus.svg?raw';
+import Icon from '~/lib/ui/icons/Icon';
 import MapTip from './MapTip';
 import styles from './StopTooltip.module.css';
 
@@ -27,7 +28,7 @@ export default function StopTooltip(props: StopHover) {
               '--second': `var(--service-${second()}-pin)`,
               '--ring': `var(--service-${first()}-outline)`,
             }}>
-            <BusIcon />
+            <Icon svg={bus} />
           </span>
         }
       />

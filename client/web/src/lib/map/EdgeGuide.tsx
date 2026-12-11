@@ -1,5 +1,7 @@
 import type {Map as MapLibreMap} from 'maplibre-gl';
 import {createEffect, createSignal, onCleanup, Show} from 'solid-js';
+import direction from '~/lib/assets/direction.svg?raw';
+import Icon from '~/lib/ui/icons/Icon';
 import styles from './EdgeGuide.module.css';
 import {uncovered, type ScreenRect} from './viewport';
 
@@ -112,9 +114,7 @@ export default function EdgeGuide(props: {
           }}
           onClick={() => props.onGo()}
           aria-label={props.label}>
-          <svg viewBox='0 0 12 12' width='28' height='28' aria-hidden='true'>
-            <path d='M6 0 L11 9 L6 7 L1 9 Z' />
-          </svg>
+          <Icon svg={direction} size={28} />
         </button>
       )}
     </Show>

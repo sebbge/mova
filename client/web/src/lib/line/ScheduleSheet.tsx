@@ -54,7 +54,6 @@ export default function ScheduleSheet(props: {
           subtitle={
             props.stop ? `Planilla para: ${fullStopName(props.stop.stop_name, props.stop.station)}` : 'Planilla'
           }
-          wrapSubtitle
           loading={!props.stop}
           lead={<LineLead line={split().line} company={split().company} />}
         />

@@ -1,6 +1,6 @@
 import {layers, namedFlavor} from '@protomaps/basemaps';
 import {PUBLIC_TILES_URL} from 'astro:env/client';
-import type {StyleSpecification} from 'maplibre-gl';
+import type {Map as MapLibreMap, StyleSpecification} from 'maplibre-gl';
 
 const ASSETS = 'https://protomaps.github.io/basemaps-assets';
 
@@ -20,4 +20,9 @@ export function basemapStyle(dark: boolean): StyleSpecification {
     },
     layers: layers('protomaps', namedFlavor(flavor), {lang: 'es'}),
   };
+}
+
+// first basemap label layer
+export function underLabels(map: MapLibreMap): string | undefined {
+  return map.getLayer('roads_labels_minor') ? 'roads_labels_minor' : undefined;
 }
