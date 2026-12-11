@@ -1,6 +1,6 @@
-import {For, Match, Show, Switch} from 'solid-js';
+import {createEffect, on, Show} from 'solid-js';
 import type {Stop, StopLine} from '~/lib/api/types';
-import {orderedRefs, providerInfo, providerOf, serviceOf, stopKicker} from '~/lib/domain/providers';
+import {mainService, orderedSiblings, SERVICE_INFO, stopKicker} from '~/lib/domain/providers';
 import {rawId} from '~/lib/format';
 import ServiceIcon from '~/lib/ui/icons/ServiceIcon';
 import StopIcon from '~/lib/ui/icons/StopIcon';
@@ -8,8 +8,8 @@ import SourceCredit from '~/lib/ui/SourceCredit';
 import parts from '~/lib/ui/sheet/parts.module.css';
 import SheetHeader from '~/lib/ui/sheet/SheetHeader';
 import SheetTabs from '~/lib/ui/sheet/SheetTabs';
+import ArrivalList from './ArrivalList';
 import ArrivalRow from './ArrivalRow';
-import ArrivalsSkeleton from './ArrivalsSkeleton';
 import styles from './StopSheet.module.css';
 
 export default function StopSheet(props: {
@@ -20,35 +20,46 @@ export default function StopSheet(props: {
   loading: boolean;
   failed?: boolean;
   waitingLive?: boolean;
+  refreshing?: boolean;
   onSelectLine?: (line: string, destination?: string, company?: string) => void;
+  onHoverLine?: (line: string, destination?: string) => void;
   onSelectService?: (ref: string) => void; // same shelter, already loaded
 }) {
   const ref = () => props.stop?.stop_id ?? props.stopRef;
-  const service = () => serviceOf(ref());
+  let scroll: HTMLDivElement | undefined;
+  const services = () => props.stop?.services ?? [];
+  const service = () => mainService(services());
   const title = () => props.stop?.stop_name ?? props.stopName ?? 'Cargando…';
-  const current = () => providerInfo(providerOf(ref()));
+  const current = () => SERVICE_INFO[service()];
+  const only = () => (services().length === 1 ? current().only : undefined);
   const tabs = () =>
-    orderedRefs(props.stop?.siblings ?? []).map((r) => {
-      const info = providerInfo(providerOf(r));
-      return {id: r, letter: info.letter, label: info.label};
+    orderedSiblings(props.stop?.siblings ?? []).map((s) => {
+      const info = SERVICE_INFO[mainService(s.services)];
+      return {id: s.id, letter: info.letter, label: info.label};
     });
+
+  createEffect(on(ref, () => scroll?.scrollTo({top: 0}), {defer: true}));
 
   return (
     <>
       <div class={`${parts.band} ${styles.band} ${styles[service()] ?? ''}`}>
         <SheetHeader
-          kicker={stopKicker(ref(), title(), rawId(props.stop?.siblings?.[0] ?? ref()), props.stop?.station)}
+          kicker={stopKicker(props.stop ?? {sources: []}, rawId(props.stop?.siblings?.[0]?.id ?? ref()))}
           title={title()}
-          lead={<StopIcon />}
+          lead={
+            <span class={styles.tile}>
+              <StopIcon size={24} />
+            </span>
+          }
         />
 
         <Show
           when={tabs().length >= 2}
           fallback={
-            <Show when={current().only}>
+            <Show when={only()}>
               <p class={styles.only}>
                 <ServiceIcon letter={current().letter} />
-                {current().only}
+                {only()}
               </p>
             </Show>
           }>
@@ -67,50 +78,25 @@ export default function StopSheet(props: {
         </Show>
       </div>
 
-      <div class={`${styles.list} ${styles[service()] ?? ''}`}>
-        <Switch
-          fallback={
-            <>
-              <Switch>
-                <Match when={props.waitingLive}>
-                  <p class={`${styles.stale} ${styles.waiting}`} role='status'>
-                    Cargando datos en tiempo real…
-                  </p>
-                </Match>
-                <Match when={props.failed}>
-                  <p class={styles.stale}>No se pudo actualizar el tiempo real. Lo que ves puede no estar al día.</p>
-                </Match>
-              </Switch>
-              <ul class={`${styles.lines} sheet-scroll`}>
-                <For each={props.arrivals}>
-                  {(line) => (
-                    <li>
-                      <ArrivalRow
-                        line={line}
-                        split={service() === 'inter'}
-                        onClick={() => props.onSelectLine?.(line.line, line.destination ?? undefined, line.company)}
-                      />
-                    </li>
-                  )}
-                </For>
-              </ul>
-            </>
-          }>
-          <Match when={props.loading && props.arrivals.length === 0}>
-            <p class='sr-only' role='status'>
-              Buscando llegadas
-            </p>
-            <ArrivalsSkeleton />
-          </Match>
-          <Match when={props.arrivals.length === 0}>
-            <p class={styles.note}>
-              {props.failed
-                ? 'No pudimos traer las llegadas. Volvemos a intentar cada 30 segundos.'
-                : 'No hay llegadas previstas ahora.'}
-            </p>
-          </Match>
-        </Switch>
-        <SourceCredit provider={providerOf(ref())} tinted />
+      <div class={styles.list}>
+        <div ref={scroll} class={`${styles.scroll} sheet-scroll`}>
+          <ArrivalList
+            lines={props.arrivals}
+            loading={props.loading}
+            failed={props.failed}
+            waitingLive={props.waitingLive}
+            refreshing={props.refreshing}>
+            {(line) => (
+              <ArrivalRow
+                line={line}
+                split={service() === 'inter'}
+                onClick={() => props.onSelectLine?.(line.line, line.destination ?? undefined, line.company)}
+                onHover={() => props.onHoverLine?.(line.line, line.destination ?? undefined)}
+              />
+            )}
+          </ArrivalList>
+        </div>
+        <SourceCredit provider={props.stop?.sources[0]} />
       </div>
     </>
   );

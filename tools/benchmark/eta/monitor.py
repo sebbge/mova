@@ -3,7 +3,7 @@
 Captura lo mismo que ve la web (llegadas y posiciones) y, al terminar, cruza cada ETA
 anunciado con el momento en que ese bus pasó de verdad por la parada.
 
-    python tools/benchmark/eta/monitor.py --stop stm/3663 --minutes 30
+    python tools/benchmark/eta/monitor.py --stop mo/3663 --minutes 30
     python tools/benchmark/eta/monitor.py --analyze tools/benchmark/eta/runs/<corrida>
 """
 
@@ -46,11 +46,11 @@ def get(api: str, path: str):
 
 
 def capture(api: str, stop: str, minutes: float, every: float) -> Path:
-    provider, stop_id = stop.split("/")
-    run = RUNS / f"{now():%Y%m%d-%H%M}-{provider}-{stop_id}"
+    region, stop_id = stop.split("/")
+    run = RUNS / f"{now():%Y%m%d-%H%M}-{region}-{stop_id}"
     run.mkdir(parents=True, exist_ok=True)
 
-    info = get(api, f"/stop/{provider}/{stop_id}")
+    info = get(api, f"/stop/{region}/{stop_id}")
     meta = {"api": api, "stop": stop, "lat": info["lat"], "lng": info["lng"], "name": info["stop_name"],
             "started": now().isoformat(), "every": every}
     (run / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
@@ -66,7 +66,7 @@ def capture(api: str, stop: str, minutes: float, every: float) -> Path:
             tick = time.time()
             poll = now().isoformat()
             try:
-                detail = get(api, f"/stop/arrivals/{provider}/{stop_id}")
+                detail = get(api, f"/stop/arrivals/{region}/{stop_id}")
                 for line in detail["lines"]:
                     for a in line["arrivals"]:
                         bus = a.get("bus") or {}
@@ -84,7 +84,7 @@ def capture(api: str, stop: str, minutes: float, every: float) -> Path:
                 ids = [b for b, seen in followed.items() if tick - seen <= FOLLOW_S]
                 if ids:
                     query = urllib.parse.urlencode({"ids": ",".join(ids)})
-                    for bus in get(api, f"/stop/buses/{provider}/{stop_id}?{query}"):
+                    for bus in get(api, f"/stop/buses/{region}/{stop_id}?{query}"):
                         write({"kind": "position", "poll": poll, "bus": bus["id"], "line": bus["line"],
                                "bus_ts": bus.get("timestamp"), "location": bus["location"],
                                "speed": bus.get("speed"), "freshness": bus.get("freshness")})
@@ -270,7 +270,7 @@ if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--api", default="http://localhost:3000")
-    parser.add_argument("--stop", default="stm/3663", help="proveedor/id")
+    parser.add_argument("--stop", default="mo/3663", help="autoridad/id")
     parser.add_argument("--minutes", type=float, default=30)
     parser.add_argument("--every", type=float, default=10, help="segundos entre lecturas")
     parser.add_argument("--warmup", type=float, default=0, help="minutos iniciales que no se evalúan")

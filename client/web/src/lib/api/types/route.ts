@@ -1,4 +1,6 @@
 import type {LineString} from 'geojson';
+import type {Service} from './catalog';
+
 export interface BusRoute {
   route_id: string;
   route_short_name: string;
@@ -6,6 +8,7 @@ export interface BusRoute {
   agency_id?: string;
   region: string;
   area?: string;
+  service: Service;
 }
 
 export interface RouteStop {
@@ -26,14 +29,34 @@ export interface DirectionInfo {
   headsign?: string;
 }
 
-export interface RouteShape {
+export interface Variant {
+  variant_id: string;
   route_id: string;
   shape_id: string | null;
   direction_id: number;
+  origin?: string;
   headsign?: string;
   shape: LineString | null;
   stops: RouteStop[];
   available_directions: DirectionInfo[];
+}
+
+export interface CourseSide {
+  route_id: string;
+  company?: string;
+  direction_id: number;
+  variant: string;
+  variants: string[];
+  origin: string | null;
+  destination: string | null;
+  trips: number;
+  serves: boolean;
+}
+
+// most trips first
+export interface LineCourse {
+  outbound?: CourseSide;
+  inbound?: CourseSide;
 }
 
 export interface RouteTimes {

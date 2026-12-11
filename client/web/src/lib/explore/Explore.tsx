@@ -1,6 +1,6 @@
-import {createEffect, Match, Show, Switch} from 'solid-js';
+import {createEffect, createSignal, Match, onCleanup, Switch, untrack} from 'solid-js';
 import BusSheet from '~/lib/bus/BusSheet';
-import {mapCameraFor} from '~/lib/domain/regions';
+import {mapCameraFor, regionBySlug} from '~/lib/domain/regions';
 import LineSheet from '~/lib/line/LineSheet';
 import ScheduleSheet from '~/lib/line/ScheduleSheet';
 import MapCanvas from '~/lib/map/MapCanvas';
@@ -8,76 +8,127 @@ import StopSheet from '~/lib/stop/StopSheet';
 import TripSearch from '~/lib/trip/TripSearch';
 import TripSheet from '~/lib/trip/TripSheet';
 import Sheet from '~/lib/ui/sheet/Sheet';
+import BootLoader from './BootLoader';
 import styles from './Explore.module.css';
-import MapHeader from './MapHeader';
+import MapNav from './MapNav';
+import RegionPill from './RegionPill';
+import {MapCoverage} from './MapCoverage';
+import {MapHealth} from './MapHealth';
+import {MapRegion} from './MapRegion';
 import {MapSelection} from './MapSelection';
 import {MapUrl} from './MapUrl';
 
 export default function Explore() {
   const url = new MapUrl();
+  const entry = regionBySlug(url.get('region'));
+  if (url.get('region') !== null) url.select({region: null}, true);
+  const region = new MapRegion(entry);
   const selection = new MapSelection(url);
+  const coverage = new MapCoverage((bounds) => selection.fleet.providersIn(bounds));
+  const health = new MapHealth();
+  onCleanup(health.poll());
   const trip = selection.planner;
 
+  const BOOT_MAX_MS = 5000;
+  const [booting, setBooting] = createSignal(true);
+  const [progress, setProgress] = createSignal({done: 0, total: 1});
+  const boot = untrack(() => ({
+    line: selection.lineId !== null,
+    locate: !selection.stopId && !selection.lineId && !selection.busId && !trip.active,
+  }));
+  const timer = setTimeout(() => setBooting(false), BOOT_MAX_MS);
+  onCleanup(() => clearTimeout(timer));
+
+  const hidden = () => trip.searching;
+  const tripBuses = () => (selection.childOpen ? null : trip.liveBuses);
+  const tripEtas = () => {
+    const live = tripBuses();
+    return live ? new Map(live.map((l) => [l.bus.id, l.eta])) : undefined;
+  };
+
   createEffect(() => {
-    const what = selection.lineId ? `Línea ${selection.lineId} en el mapa` : trip.active ? 'Cómo llegar' : 'Mapa';
-    document.title = `${what} | Bondi`;
+    const what = selection.lineId
+      ? `Línea ${selection.lineId} en el mapa`
+      : trip.active
+        ? 'Planificar viaje - Bondi'
+        : 'Bondi';
+    document.title = `${what}`;
   });
 
   return (
     <div class={styles.screen}>
-      <MapHeader destination={trip.active ? trip.feed.b?.label : undefined} onSearch={() => trip.openSearch('b')} />
       <div class={styles.canvas}>
         <MapCanvas
-          camera={mapCameraFor(url.get('region'))}
-          shape={selection.line.shape}
+          camera={mapCameraFor(entry)}
+          shape={hidden() ? null : selection.line.shape}
           routeCompany={selection.routeCompany}
-          routeLine={selection.fleet.selected?.line ?? selection.lineId}
-          buses={selection.fleet.all}
-          selectedStopId={selection.mapStopId}
-          selectedSiblings={selection.previewStop ? [] : selection.stops.refs}
-          selectedStop={selection.stops.stop}
-          selectedBusId={selection.busId}
-          followBusId={selection.followBusId}
+          routeLine={hidden() ? null : (selection.fleet.selected?.line ?? selection.lineId)}
+          buses={tripBuses()?.map((l) => selection.fleet.latest(l.bus)) ?? selection.fleet.all}
+          busEtas={tripEtas()}
+          selectedStopId={hidden() ? null : selection.mapStopId}
+          selectedSiblings={hidden() || selection.previewStop ? [] : selection.stops.refs}
+          selectedStop={hidden() ? null : selection.stops.stop}
+          selectedBusId={hidden() ? null : selection.busId}
+          followBusId={hidden() ? null : selection.followBusId}
+          onUnfollow={() => selection.unfollow()}
           onSelectStop={(id, name) => selection.selectMapStop(id, name)}
+          onPressStop={(id) => selection.stops.prefetch(id)}
           onSelectBus={(bus) => selection.tapBus(bus)}
+          onHoverBus={(bus) => selection.warmBus(bus)}
           onBackground={() => selection.deselectBus()}
-          onView={(center, km2) => selection.onView(center, km2)}
+          onView={(center, km2, bounds) => {
+            selection.onView(center, km2);
+            region.view(center, km2);
+            coverage.view(center, bounds);
+          }}
           trip={trip.drawing}
           tripFitKey={trip.fitKey}
-          picking={trip.picking !== null}
-          onPick={(p) => {
-            const field = trip.picking;
-            if (field) trip.setPoint(field, {kind: 'point', lat: p.lat, lng: p.lng});
-          }}
+          boot={boot}
+          onProgress={(done, total) => setProgress({done, total})}
+          onReady={() => setBooting(false)}
+          picking={trip.picking}
+          onPick={(p) => trip.pickPoint(p)}
+          focus={trip.preview}
         />
 
-        <Show when={trip.searching}>
-          <TripSearch
-            a={trip.feed.a}
-            b={trip.feed.b}
-            field={trip.searchField}
-            near={trip.center}
-            mode={trip.mode}
-            at={trip.at}
-            onPoint={(field, endpoint) => trip.choose(field, endpoint)}
-            onPick={(field) => trip.pickOnMap(field)}
-            onSwap={() => trip.swap()}
-            onAt={(at) => trip.setAt(at)}
-            onClose={() => trip.closeSearch()}
-          />
-        </Show>
+        <BootLoader done={progress().done} total={progress().total} ready={!booting()} />
+
+        <MapNav onRoute={() => trip.start()} />
+
+        <RegionPill region={region.current} metro={region.metro} providers={coverage.providers} health={health} />
 
         <Sheet
           open={selection.open}
-          onBack={selection.back}
-          onClose={() => selection.closeSheet()}
-          sticky={trip.active && !selection.childOpen}>
+          onBack={hidden() ? trip.back : selection.back}
+          onClose={() => (hidden() ? trip.close() : selection.closeSheet())}
+          sticky={trip.active && !selection.childOpen && !hidden()}
+          level={selection.childOpen && !hidden() ? undefined : trip.level}
+          min={selection.childOpen && !hidden() ? undefined : trip.min}>
           <Switch>
+            <Match when={trip.field} keyed>
+              {(field) => (
+                <TripSearch
+                  field={field}
+                  opposite={trip.opposite}
+                  near={trip.center}
+                  preview={trip.preview}
+                  picking={trip.picking}
+                  onPreview={(candidate) => trip.showPreview(candidate)}
+                  onConfirm={(candidate) => void trip.confirm(candidate)}
+                  onHere={() => trip.confirmHere()}
+                  onPick={() => trip.pickOnMap()}
+                  onStopPicking={() => trip.stopPicking()}
+                  onBack={() => trip.leave()}
+                />
+              )}
+            </Match>
             <Match when={selection.fleet.selected}>
               {(bus) => (
                 <BusSheet
                   bus={bus()}
+                  provider={selection.fleet.providerOf(bus().id)}
                   direction={selection.fleet.direction}
+                  stops={selection.lineId === bus().line ? selection.line.shape?.stops : undefined}
                   onShowLine={selection.lineId === bus().line ? () => selection.showLine() : undefined}
                   previewStop={selection.previewStop}
                   onSelectStop={(id, name) => selection.pickBusStop(id, name)}
@@ -88,7 +139,7 @@ export default function Explore() {
               {(line) => (
                 <ScheduleSheet
                   line={line()}
-                  routeId={selection.routeId}
+                  variantRef={selection.variantRef}
                   company={selection.lineCompany}
                   stop={selection.lineStop}
                   headsign={selection.line.shape?.headsign}
@@ -102,9 +153,10 @@ export default function Explore() {
               {(line) => (
                 <LineSheet
                   line={line()}
-                  variants={selection.line.variants}
+                  courses={selection.line.courses}
+                  course={selection.line.course}
                   shape={selection.line.shape}
-                  routeId={selection.routeId}
+                  variantRef={selection.variantRef}
                   direction={selection.line.shape?.direction_id ?? 0}
                   origin={selection.line.origin}
                   company={selection.lineCompany}
@@ -114,7 +166,7 @@ export default function Explore() {
                   buses={selection.line.buses}
                   arrivals={selection.stops.arrivals}
                   arrivalsLoading={selection.stops.loading}
-                  onSelect={(routeId, direction) => selection.selectVariant(routeId, direction)}
+                  onSelectSide={(side) => selection.selectSide(side)}
                   onSelectStop={(id) => selection.pickLineStop(id)}
                   onOpenStop={(id, name) => selection.openStopFromLine(id, name)}
                   onSchedule={() => selection.openSchedule()}
@@ -131,7 +183,9 @@ export default function Explore() {
                   loading={selection.stops.loading}
                   failed={selection.stops.failed}
                   waitingLive={selection.stops.waitingLive}
+                  refreshing={selection.stops.refreshing}
                   onSelectLine={(line, destination, company) => selection.openArrival(line, destination, company)}
+                  onHoverLine={(line, destination) => selection.warmArrival(line, destination)}
                   onSelectService={(ref) => selection.switchService(ref)}
                 />
               )}
@@ -140,14 +194,17 @@ export default function Explore() {
               <TripSheet
                 feed={trip.feed}
                 live={trip.live}
-                option={trip.option}
+                selected={trip.selected}
+                detailed={trip.detailed}
                 mode={trip.mode}
                 at={trip.at}
-                picking={trip.picking}
-                onEdit={(field) => trip.openSearch(field)}
-                onOption={(i) => trip.setOption(i)}
+                onEdit={(field) => trip.edit(field)}
+                onSwap={() => trip.swap()}
+                onAt={(at) => trip.setAt(at)}
+                onSelect={(i) => trip.select(i)}
+                onDetails={() => trip.openDetail()}
                 onSelectStop={(ref, name) => selection.openStop(ref, name)}
-                onSelectLine={(leg) => selection.openLeg(leg)}
+                onSelectLine={(choice) => selection.openChoice(choice)}
               />
             </Match>
           </Switch>

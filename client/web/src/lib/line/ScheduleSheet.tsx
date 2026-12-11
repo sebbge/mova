@@ -21,7 +21,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
 // laid out like the printed one
 export default function ScheduleSheet(props: {
   line: string;
-  routeId: string | null;
+  variantRef: string | null;
   company?: string;
   stop?: RouteStop;
   headsign?: string;
@@ -29,12 +29,7 @@ export default function ScheduleSheet(props: {
   failed: boolean;
   onDay?: (day: DayType) => void;
 }) {
-  const split = () =>
-    props.company
-      ? splitCompanyLine(props.line, props.company)
-      : providerOf(props.routeId ?? '') === 'inter'
-        ? splitCompanyLine(props.line)
-        : {line: props.line};
+  const split = () => (props.company ? splitCompanyLine(props.line, props.company) : {line: props.line});
   const color = () => companySheetVar(props.company || split().company);
   // server's mark, not the clock
   const nextHour = () => props.schedule?.hours.findIndex((h) => h.departures.some((d) => d.next)) ?? -1;
@@ -59,7 +54,6 @@ export default function ScheduleSheet(props: {
           subtitle={
             props.stop ? `Planilla para: ${fullStopName(props.stop.stop_name, props.stop.station)}` : 'Planilla'
           }
-          wrapSubtitle
           loading={!props.stop}
           lead={<LineLead line={split().line} company={split().company} />}
         />
@@ -143,7 +137,7 @@ export default function ScheduleSheet(props: {
           </Match>
         </Switch>
 
-        <SourceCredit provider={props.routeId ? providerOf(props.routeId) : undefined} tinted />
+        <SourceCredit provider={props.variantRef ? providerOf(props.variantRef) : undefined} tinted />
       </div>
     </>
   );

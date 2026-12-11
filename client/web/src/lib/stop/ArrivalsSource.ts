@@ -3,6 +3,31 @@ import {api} from '~/lib/api/client';
 import type {Bus, StopLine, StopSchedule} from '~/lib/api/types';
 import {scheduleToLines} from '~/lib/domain/schedule';
 
+const RECALL_MS = 120_000;
+const MINUTE_MS = 60_000;
+
+const recalled = new Map<string, {lines: StopLine[]; at: number}>();
+
+function remember(ref: string, lines: StopLine[]) {
+  const now = Date.now();
+  for (const [key, kept] of recalled) if (now - kept.at > RECALL_MS) recalled.delete(key);
+  recalled.set(ref, {lines, at: now});
+}
+
+function recall(ref: string): StopLine[] {
+  const kept = recalled.get(ref);
+  if (!kept) return [];
+  const elapsed = Date.now() - kept.at;
+  if (elapsed > RECALL_MS) return [];
+  const minutes = Math.floor(elapsed / MINUTE_MS);
+  return kept.lines.flatMap((line) => {
+    const arrivals = line.arrivals
+      .map((a) => (a.eta == null ? a : {...a, eta: a.eta - minutes}))
+      .filter((a) => a.eta == null || a.eta >= 0);
+    return arrivals.length ? [{...line, arrivals}] : [];
+  });
+}
+
 // schedule first, live wins
 export class ArrivalsSource {
   static readonly REFRESH_MS = 30_000;
@@ -15,13 +40,14 @@ export class ArrivalsSource {
   readonly #lines: Accessor<StopLine[]>;
   readonly #loading: Accessor<boolean>;
   readonly #waitingLive: Accessor<boolean>;
+  readonly #refreshing: Accessor<boolean>;
   readonly #dispose: () => void;
   readonly #timer: ReturnType<typeof setInterval>;
   protected readonly controller = new AbortController();
 
   constructor(readonly ref: string) {
     const [schedule, setSchedule] = createSignal<StopSchedule | null>(null);
-    const [live, setLive] = createSignal<StopLine[]>([]);
+    const [live, setLive] = createSignal<StopLine[]>(recall(ref));
     const [scheduleAnswered, setScheduleAnswered] = createSignal(false);
     const [arrivalsAnswered, setArrivalsAnswered] = createSignal(false);
     const [tick, setTick] = createSignal(Date.now());
@@ -34,6 +60,7 @@ export class ArrivalsSource {
     let lines!: Accessor<StopLine[]>;
     let loading!: Accessor<boolean>;
     let waitingLive!: Accessor<boolean>;
+    let refreshing!: Accessor<boolean>;
     createRoot((d) => {
       dispose = d;
       const scheduled = createMemo(() => {
@@ -41,14 +68,17 @@ export class ArrivalsSource {
         return s ? scheduleToLines(s, new Date(tick())) : [];
       });
       lines = createMemo(() => (live().length > 0 ? live() : scheduled()));
+      const pending = () => !arrivalsAnswered() && live().length === 0;
       // empty schedule keeps waiting for live
-      loading = createMemo(() => !arrivalsAnswered() && (!scheduleAnswered() || scheduled().length === 0));
-      waitingLive = createMemo(() => !arrivalsAnswered() && scheduled().length > 0);
+      loading = createMemo(() => pending() && (!scheduleAnswered() || scheduled().length === 0));
+      waitingLive = createMemo(() => pending() && scheduled().length > 0);
+      refreshing = createMemo(() => !arrivalsAnswered() && live().length > 0);
     });
     this.#dispose = dispose;
     this.#lines = lines;
     this.#loading = loading;
     this.#waitingLive = waitingLive;
+    this.#refreshing = refreshing;
 
     api
       .stopSchedule(ref, {signal: this.controller.signal})
@@ -72,6 +102,10 @@ export class ArrivalsSource {
     return this.#waitingLive();
   }
 
+  get refreshing(): boolean {
+    return this.#refreshing();
+  }
+
   get liveFailed(): boolean {
     return this.#liveFailed();
   }
@@ -89,7 +123,9 @@ export class ArrivalsSource {
   async #load() {
     const signal = this.controller.signal;
     try {
-      this.#setLive((await api.stopArrivals(this.ref, {signal})).lines);
+      const {lines} = await api.stopArrivals(this.ref, {signal});
+      this.#setLive(lines);
+      remember(this.ref, lines);
       this.#setLiveFailed(false);
     } catch {
       if (!signal.aborted) this.#setLiveFailed(true); // keeps the last arrivals

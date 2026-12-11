@@ -2,7 +2,6 @@
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.01em;
-  padding-bottom: 0 !important;
   line-height: 1.15;
 }
 
@@ -19,18 +18,16 @@
 }
 
 .pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   background: var(--badge);
   color: var(--service-header-on);
   border-radius: var(--radius-sm);
-}
-
-.flat {
-  justify-content: flex-start;
-  border-left: 1px solid var(--badge);
-  color: inherit;
 
   &.sm {
-    padding-left: var(--space-2);
+    padding-block: 3px;
+    text-box: trim-both cap alphabetic;
   }
 }
 
@@ -42,5 +39,6 @@
     min-width: 0;
     padding-left: 0;
     font-size: var(--text-2xl);
+    text-box: trim-both cap alphabetic;
   }
 }

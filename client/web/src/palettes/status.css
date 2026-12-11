@@ -10,10 +10,13 @@
   --meta-emissions-ink: var(--meta-emissions-deep);
   --meta-thermal-ink: var(--meta-thermal-deep);
   --meta-access-ink: var(--meta-access-deep);
+  --meta-emissions-chip: oklch(from var(--meta-emissions) l c h / 0.12);
+  --meta-thermal-chip: oklch(from var(--meta-thermal) l c h / 0.12);
+  --meta-access-chip: oklch(from var(--meta-access) l c h / 0.12);
 
-  --freshness-live: oklch(0.62 0.16 156);
-  --freshness-low: oklch(0.712 0.1795 53.54);
-  --freshness-imprecise: oklch(0.66 0.19 27.03);
+  --freshness-live: oklch(0.5116 0.1175 157.53);
+  --freshness-low: oklch(0.5553 0.1455 49);
+  --freshness-imprecise: oklch(0.5054 0.1905 27.52);
 }
 
 /* base hue reads on dark */
@@ -21,4 +24,8 @@
   --meta-emissions-ink: var(--meta-emissions);
   --meta-thermal-ink: var(--meta-thermal);
   --meta-access-ink: var(--meta-access);
+
+  --freshness-live: oklch(0.8157 0.153 157.41);
+  --freshness-low: oklch(0.8369 0.1644 84.43);
+  --freshness-imprecise: oklch(0.7106 0.1661 22.22);
 }

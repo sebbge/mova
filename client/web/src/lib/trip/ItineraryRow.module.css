@@ -1,4 +1,17 @@
 .row {
+  position: relative;
+}
+
+.selected {
+  background: var(--service-hover);
+  box-shadow: inset 3px 0 var(--brand);
+
+  .bottom {
+    padding-right: 6.5rem;
+  }
+}
+
+.pick {
   width: 100%;
   display: flex;
   flex-direction: column;
@@ -21,6 +34,15 @@
   }
 }
 
+.leave {
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+}
+
 .top {
   display: flex;
   align-items: baseline;
@@ -34,9 +56,34 @@
 }
 
 .depart {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.next {
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+
+.details {
+  position: absolute;
+  right: var(--gutter);
+  bottom: var(--space-3);
+  min-height: 2rem;
+  padding: 0 var(--space-4);
+  font-size: var(--text-sm);
+
+  /* tap target */
+  &::after {
+    content: '';
+    position: absolute;
+    inset: calc((2rem - var(--tap)) / 2) 0;
+  }
 }
 
 .times {
@@ -49,6 +96,19 @@
   align-items: center;
   gap: var(--space-1);
   min-height: 1.5rem;
+}
+
+.lines {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.more {
+  padding-left: 2px;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  font-weight: 600;
 }
 
 .sep,

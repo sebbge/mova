@@ -1,3 +1,4 @@
+import type {Service} from './catalog';
 import type {StopRef} from './stop';
 
 export interface Point {
@@ -10,13 +11,16 @@ export type BusFreshness = 'live' | 'low_precision' | 'imprecise';
 export interface Bus {
   id: string;
   unit: string;
-  line: string;
+  line: string; // empty when unsure
+  line_hint?: string;
   company: string;
   location: Point;
   speed?: number;
   origin?: string;
   destination?: string;
   headsign?: string;
+  service?: Service;
+  line_company?: string;
   shape_id?: string;
   timestamp?: string;
   access?: string;

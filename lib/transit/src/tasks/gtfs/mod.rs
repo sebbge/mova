@@ -10,15 +10,15 @@ enum SyncStatus {
   Synced(String),
 }
 
-async fn check_and_sync(state: &crate::Transit, handle: &crate::sdk::provider::Provider) -> crate::Result<SyncStatus> {
+async fn check_and_sync(
+  state: &crate::Transit,
+  handle: &crate::sdk::provider::Provider,
+  feed: &dyn crate::sdk::feed::Feed,
+) -> crate::Result<SyncStatus> {
   use gtfs_structures::Gtfs;
   use std::io::Cursor;
 
   let provider = handle.id;
-  let Some(feed) = handle.feed.as_deref() else {
-    tracing::info!(provider, "[gtfs] provider has no feed");
-    return Ok(SyncStatus::UpToDate);
-  };
 
   let new_version = feed.version().await?;
   let current_version = LocalGtfs::version(&state.tasks_db, provider).await?;
@@ -37,36 +37,13 @@ async fn check_and_sync(state: &crate::Transit, handle: &crate::sdk::provider::P
     .map_err(|e| crate::Error::External(format!("GTFS parse failed: {e}")))?;
 
   // this provider only
-  LocalGtfs::replace_transaction(&state.tasks_db, &gtfs, &new_version, provider, handle.authority, feed, &extras)
+  LocalGtfs::replace_transaction(&state.tasks_db, &gtfs, &new_version, handle, &state.priority(), feed, &extras)
     .await?;
 
-  {
-    // stop bearings, outside the transaction
-    match sqlx::query(
-      r#"
-    UPDATE stops s
-    SET bearing_rad = sub.rad
-    FROM (SELECT DISTINCT ON (pairs.stop_id)
-      pairs.stop_id,
-      ST_Azimuth(s1.geom, s2.geom) AS rad
-      FROM (SELECT stop_id, LEAD(stop_id) OVER (PARTITION BY trip_id ORDER BY stop_sequence) AS next_stop_id
-        FROM stop_times WHERE region = $1 AND provider = $2) pairs
-          JOIN stops s1 ON s1.region = $1 AND s1.provider = $2 AND s1.stop_id = pairs.stop_id
-          JOIN stops s2 ON s2.region = $1 AND s2.provider = $2 AND s2.stop_id = pairs.next_stop_id
-        WHERE pairs.next_stop_id IS NOT NULL
-          AND ST_Distance(s1.geom, s2.geom) > 0
-        ORDER BY pairs.stop_id
-    ) sub WHERE s.region = $1 AND s.provider = $2 AND s.stop_id = sub.stop_id
-    "#,
-    )
-    .bind(handle.authority.id())
-    .bind(provider)
-    .execute(&state.tasks_db)
-    .await
-    {
-      Ok(r) => tracing::info!(rows = r.rows_affected(), "[gtfs] stop bearings computed"),
-      Err(e) => tracing::warn!(error = %e, "[gtfs] stop bearing computation failed (non-fatal)"),
-    }
+  // stop bearings, outside the transaction
+  match crate::entities::stop::Stop::rebuild_bearings(&state.tasks_db, handle.authority, provider).await {
+    Ok(n) => tracing::info!(rows = n, "[gtfs] stop bearings computed"),
+    Err(e) => tracing::warn!(error = ?e, "[gtfs] stop bearing computation failed (non-fatal)"),
   }
 
   Ok(SyncStatus::Synced(new_version))
@@ -88,12 +65,14 @@ pub fn spawn_scheduler(state: crate::Transit) {
 
 /// Feeds sync independently
 async fn run_once(state: &crate::Transit) {
+  state.health.begin_sync();
   let mut synced = false;
 
   for handle in state.handles() {
+    let Some(feed) = handle.feed.as_deref() else { continue };
     let provider = handle.id.to_string();
 
-    match check_and_sync(state, &handle).await {
+    match check_and_sync(state, &handle, feed).await {
       Ok(SyncStatus::Synced(version)) => {
         state.cache.flush_region(handle.authority).await;
         state.gtfs_versions.write().await.insert(provider.clone(), version);
@@ -106,48 +85,74 @@ async fn run_once(state: &crate::Transit) {
   }
 
   if synced {
-    state.web_rebuild().await;
-
     // all providers, only after a change
     merge_physical_stops(state).await;
     state.synced.send_modify(|n| *n += 1);
   }
 
-  // every time, outlines come from migrations
   assign_terminals(state).await;
+  assign_services(state).await;
   warm_stop_lists(state).await;
+  warm_catalog(state).await;
+  warm_coverage(state).await;
+
+  if synced {
+    state.web_rebuild().await;
+  }
+  state.health.end_sync();
 }
-
-/// Same shelter across providers (m)
-const SAME_STOP_M: f64 = 31.0;
-
-/// Max stop to terminal outline distance (m)
-const TERMINAL_REACH_M: f64 = 50.0;
 
 /// Groups stops of one point, the leader keeps name and id
 async fn merge_physical_stops(state: &crate::Transit) {
   use crate::entities::stop::Stop;
 
-  match Stop::rebuild_clusters(&state.tasks_db, &state.priority(), SAME_STOP_M).await {
-    Ok(n) => tracing::info!(stops = n, radius_m = SAME_STOP_M, "[stops] shared shelters clustered"),
+  match Stop::rebuild_clusters(&state.tasks_db, &state.priority()).await {
+    Ok(n) => tracing::info!(stops = n, radius_m = Stop::SAME_STOP_M, "[stops] shared shelters clustered"),
     Err(e) => tracing::warn!(error = ?e, "[stops] couldn't cluster stops"),
   }
 
-  match Stop::absorb_zonal_schedules(&state.tasks_db, ZONAL_REACH_M).await {
-    Ok(n) => tracing::info!(schedules = n, radius_m = ZONAL_REACH_M, "[stops] zonal schedules distributed"),
+  match Stop::absorb_zonal_schedules(&state.tasks_db).await {
+    Ok(n) => tracing::info!(schedules = n, radius_m = Stop::ZONAL_REACH_M, "[stops] zonal schedules distributed"),
     Err(e) => tracing::warn!(error = ?e, "[stops] couldn't distribute zonal schedules"),
   }
-}
 
-/// Search radius for the real stop of a zone schedule (m)
-const ZONAL_REACH_M: f64 = 80.0;
+  match crate::entities::line::Variants::follow_absorbed(&state.tasks_db).await {
+    Ok(n) => tracing::info!(stops = n, "[stops] absorbed variants follow their trips"),
+    Err(e) => tracing::warn!(error = ?e, "[stops] couldn't update absorbed variants"),
+  }
+}
 
 async fn assign_terminals(state: &crate::Transit) {
   use crate::entities::stop::Stop;
 
-  match Stop::rebuild_terminals(&state.tasks_db, TERMINAL_REACH_M).await {
-    Ok(n) => tracing::info!(terminals = n, radius_m = TERMINAL_REACH_M, "[stops] terminal footprints assigned"),
+  match Stop::rebuild_terminals(&state.tasks_db).await {
+    Ok(n) => tracing::info!(terminals = n, radius_m = Stop::TERMINAL_REACH_M, "[stops] terminal footprints assigned"),
     Err(e) => tracing::warn!(error = ?e, "[stops] couldn't assign terminal footprints"),
+  }
+}
+
+async fn assign_services(state: &crate::Transit) {
+  use crate::entities::stop::Stop;
+
+  let handles = state.handles();
+  let defaults: Vec<(&str, crate::sdk::provider::Service)> =
+    handles.iter().map(|p| (p.id, p.profile.stops())).collect();
+  let partial: Vec<&str> = handles.iter().filter(|p| p.profile.partial).map(|p| p.id).collect();
+  match Stop::rebuild_services(&state.tasks_db, &defaults, &partial).await {
+    Ok(n) => tracing::info!(stops = n, "[stops] services assigned"),
+    Err(e) => tracing::warn!(error = ?e, "[stops] couldn't assign services"),
+  }
+}
+
+async fn warm_catalog(state: &crate::Transit) {
+  if let Err(e) = crate::entities::catalog::Catalog::warm(&state.tasks_db, &state.cache).await {
+    tracing::warn!(error = ?e, "[catalog] couldn't count");
+  }
+}
+
+async fn warm_coverage(state: &crate::Transit) {
+  if let Err(e) = crate::entities::coverage::Coverage::warm(&state.tasks_db, &state.cache).await {
+    tracing::warn!(error = ?e, "[coverage] couldn't build");
   }
 }
 

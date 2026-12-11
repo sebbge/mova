@@ -54,9 +54,10 @@ export function pinOutline(service: Service): string {
   return token(`--service-${service}-outline`, outline());
 }
 
-export function tripColor(kind: 'walk' | 'origin' | 'destination'): string {
+export function tripColor(kind: 'walk' | 'bus' | 'origin' | 'destination'): string {
   if (kind === 'walk') return token('--walk', '#7a7a7a');
-  return token(`--trip-${kind}`, kind === 'origin' ? '#2e9d62' : '#d8453a');
+  if (kind === 'bus') return token('--brand', '#2f9cc0');
+  return token(`--trip-${kind}`, kind === 'origin' ? '#d8453a' : '#2e9d62');
 }
 
 export function serviceColor(): ExpressionSpecification {

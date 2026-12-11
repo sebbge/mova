@@ -1,6 +1,7 @@
-import type {StopItem} from '~/lib/api/types';
+import catalog from 'virtual:catalog';
+import type {Attribution, CatalogProvider, Service, Sibling} from '~/lib/api/types';
 
-export type Service = 'urban' | 'suburban' | 'inter' | 'neutral';
+export type {Service};
 
 // display and pin split order
 export const SERVICES: readonly Service[] = ['urban', 'suburban', 'inter', 'neutral'];
@@ -15,77 +16,73 @@ export function comboKey(services: readonly Service[]): string {
   return services.join('+');
 }
 
-export interface ProviderInfo {
-  service: Service;
+export interface ServiceInfo {
   letter: string;
   label: string;
   only?: string; // single-service stop
-  attribution?: {label: string; source: string; license: string; href: string}; // license credit
 }
 
-const PROVIDERS: Record<string, ProviderInfo> = {
-  stm: {service: 'urban', letter: 'U', label: 'Urbanos', only: 'Solo urbano'},
-  dnt: {service: 'suburban', letter: 'S', label: 'Suburbanos', only: 'Solo suburbano'},
-  inter: {service: 'inter', letter: 'I', label: 'Interdepartamentales', only: 'Solo interdepartamental'},
-  codesa: {service: 'neutral', letter: 'P', label: 'Paradas'}, // Maldonado has no urban/suburban split
-  solantigua: {
-    service: 'urban',
-    letter: 'U',
-    label: 'Urbanos',
-    only: 'Solo urbano',
-    attribution: {
-      label: 'Horarios y paradas',
-      source: 'colonia-gtfs',
-      license: 'CC BY 4.0',
-      href: 'https://github.com/manufarfaro/colonia-gtfs',
-    },
-  },
+export const SERVICE_INFO: Record<Service, ServiceInfo> = {
+  urban: {letter: 'U', label: 'Urbanos', only: 'Solo urbano'},
+  suburban: {letter: 'S', label: 'Suburbanos', only: 'Solo suburbano'},
+  inter: {letter: 'I', label: 'Interdepartamentales', only: 'Solo interdepartamental'},
+  neutral: {letter: 'P', label: 'Paradas'},
 };
 
-const WITHOUT_LINES = new Set(['mdoturismo', 'micro', 'copay', 'microrivera']); // live only, no lines
+const PROVIDERS = new Map<string, CatalogProvider>(catalog.providers.map((p) => [p.id, p]));
 
-export const DEFAULT_PROVIDER = PROVIDERS.stm; // unknown -> urban
+export const NATIONAL_PROVIDERS: readonly string[] = catalog.providers
+  .filter((p) => p.authority === catalog.country.id)
+  .map((p) => p.id);
+
+export function providerName(provider: string): string {
+  return PROVIDERS.get(provider)?.name ?? provider;
+}
+
+export function hasLive(provider: string): boolean {
+  const p = PROVIDERS.get(provider);
+  return !!p && (p.fleet || p.arrivals);
+}
 
 export function providerOf(ref: string): string {
   const i = ref.indexOf('-');
   return i === -1 ? '' : ref.slice(0, i);
 }
 
-export function providerInfo(id: string | undefined): ProviderInfo {
-  return (id && PROVIDERS[id]) || DEFAULT_PROVIDER;
-}
-
-export function serviceOf(ref: string): Service {
-  return providerInfo(providerOf(ref)).service;
-}
-
-// pin split order
-export function stopServices(stop: StopItem): Service[] {
-  const services = new Set(stop.providers ? stop.providers.map((p) => providerInfo(p).service) : [serviceOf(stop.id)]);
-  return SERVICES.filter((s) => services.has(s));
-}
-
 export function hasLines(provider: string): boolean {
-  return !WITHOUT_LINES.has(provider);
+  return PROVIDERS.get(provider)?.lines ?? false;
+}
+
+export function isNumbered(provider: string | undefined): boolean {
+  return !provider || (PROVIDERS.get(provider)?.numbered ?? true);
+}
+
+export function stopNumber(provider: string | undefined, number: string): string | undefined {
+  return isNumbered(provider) ? `Parada N° ${number}` : undefined;
+}
+
+export function attributionOf(provider: string): Attribution | undefined {
+  return PROVIDERS.get(provider)?.attribution ?? undefined;
+}
+
+export function mainService(services: readonly Service[]): Service {
+  return services[0] ?? 'neutral';
 }
 
 // urban first
-export function orderedRefs(refs: readonly string[]): string[] {
-  return [...refs].sort((a, b) => order(a) - order(b));
+export function orderedSiblings(siblings: readonly Sibling[]): Sibling[] {
+  return [...siblings].sort((a, b) => order(a.services) - order(b.services));
 }
 
-export function isTerminalStop(name: string, station?: string | null): boolean {
-  if (station) return true;
-  return /^(terminal|intercambiador)\b/i.test(name);
+export function stopKicker(
+  stop: {sources: readonly string[]; terminal?: boolean; station?: string | null},
+  number: string
+): string {
+  if (stop.station) return stop.station;
+  if (stop.terminal) return 'Terminal';
+  return stopNumber(stop.sources[0], number) ?? 'Parada';
 }
 
-// terminals and inter without number
-export function stopKicker(ref: string, name: string, number: string, station?: string | null): string {
-  if (station) return station;
-  if (isTerminalStop(name)) return 'Terminal';
-  return serviceOf(ref) === 'inter' ? 'Parada' : `Parada N° ${number}`;
-}
-
-function order(ref: string): number {
-  return SERVICES.indexOf(providerInfo(providerOf(ref)).service);
+function order(services: readonly Service[]): number {
+  return SERVICES.indexOf(mainService(services));
 }

@@ -1,8 +1,11 @@
 import {createSignal, For, Show} from 'solid-js';
-import type {Bus, BusRoute, RouteShape, StopLine} from '~/lib/api/types';
+import type {Bus, CourseSide, LineCourse, Variant, StopLine} from '~/lib/api/types';
+import chevronDown from '~/lib/assets/chevron-down.svg?raw';
+import {courseName, sideOf} from '~/lib/domain/courses';
 import {providerOf} from '~/lib/domain/providers';
 import {isSelected, type StopSelection} from '~/lib/domain/selection';
 import {fullStopName, splitCompanyLine} from '~/lib/format';
+import Icon from '~/lib/ui/icons/Icon';
 import {companyListVar, companySheetVar} from '~/lib/ui/palette';
 import parts from '~/lib/ui/sheet/parts.module.css';
 import SheetHeader from '~/lib/ui/sheet/SheetHeader';
@@ -20,9 +23,10 @@ const DIRECTIONS = [
 
 export default function LineSheet(props: {
   line: string;
-  variants: BusRoute[];
-  shape: RouteShape | null;
-  routeId: string | null;
+  courses: LineCourse[] | null; // null while loading
+  course: LineCourse | null;
+  shape: Variant | null;
+  variantRef: string | null;
   direction: number;
   origin: string | null;
   company?: string; // from where the user entered
@@ -32,44 +36,36 @@ export default function LineSheet(props: {
   buses?: Bus[];
   arrivals?: StopLine[]; // selected stop's
   arrivalsLoading?: boolean;
-  onSelect?: (routeId: string, direction?: number) => void;
+  onSelectSide?: (side: CourseSide) => void;
   onSelectStop?: (stopId: string, stopName?: string) => void;
   onOpenStop?: (stopId: string, stopName?: string) => void; // second tap on the selected stop
   onSchedule?: (stopId: string) => void;
 }) {
   const [picking, setPicking] = createSignal(false);
 
-  const inter = () => providerOf(props.routeId ?? '') === 'inter' || props.variants[0]?.region === 'uy';
-  const split = () =>
-    props.company
-      ? splitCompanyLine(props.line, props.company)
-      : inter()
-        ? splitCompanyLine(props.line)
-        : {line: props.line};
+  const split = () => (props.company ? splitCompanyLine(props.line, props.company) : {line: props.line});
   // bus sheet's color
   const route = () => companySheetVar(props.company || split().company);
   // both always, a missing one is information
-  const directions = () => {
-    const available = new Set(props.shape?.available_directions.map((d) => d.direction_id) ?? []);
-    return DIRECTIONS.map((d) => ({...d, disabled: !available.has(Number(d.id)) || !props.routeId}));
-  };
+  const directions = () => DIRECTIONS.map((d) => ({...d, disabled: !sideOf(props.course, Number(d.id))}));
   const here = () => {
     const selected = props.selected;
     return props.shape && selected ? props.shape.stops.findIndex((s) => isSelected(selected, s.stop_id)) : -1;
   };
   const scheduleStop = () => (props.shape && !props.loading && here() >= 0 ? props.shape.stops[here()] : undefined);
-  const current = () => props.variants.find((v) => v.route_id === props.routeId);
+  const courses = () => props.courses ?? [];
 
-  function pick(routeId: string) {
+  function pick(course: LineCourse) {
     setPicking(false);
-    props.onSelect?.(routeId);
+    const side = sideOf(course, props.direction) ?? course.outbound ?? course.inbound;
+    if (side) props.onSelectSide?.(side);
   }
 
   return (
     <>
       <div class={`${parts.band} ${styles.band}`} style={{'--sheet-header-bg': route()}}>
         <SheetHeader
-          title={props.shape?.headsign ?? props.variants[0]?.route_long_name ?? `Línea ${split().line}`}
+          title={props.shape?.headsign ?? `Línea ${split().line}`}
           subtitle={props.origin ? `desde ${props.origin}` : ''}
           loading={props.loading}
           lead={<LineLead line={split().line} company={split().company} />}
@@ -79,32 +75,30 @@ export default function LineSheet(props: {
       <div
         class={`${styles.content} ${parts.onTint}`}
         style={{'--list': companyListVar(props.company || split().company), '--route': route()}}>
-        <Show when={props.variants.length !== 1}>
+        <Show when={courses().length !== 1}>
           <section class={styles.variants}>
             <button
               class={styles.picker}
               aria-expanded={picking()}
               aria-controls='line-variants'
-              disabled={props.variants.length === 0}
+              disabled={courses().length === 0}
               onClick={() => setPicking(!picking())}>
               <span class={styles.label}>Recorrido</span>
-              <Show when={props.variants.length > 0} fallback={<span class={`${styles.current} shimmer`} />}>
-                <span class={styles.current}>{current()?.route_long_name ?? current()?.route_id ?? 'Elegí uno'}</span>
+              <Show when={courses().length > 0} fallback={<span class={`${styles.current} shimmer`} />}>
+                <span class={styles.current}>{props.course ? courseName(props.course) : 'Elegí uno'}</span>
               </Show>
-              <svg class={styles.chevron} classList={{[styles.up]: picking()}} viewBox='0 0 24 24' aria-hidden='true'>
-                <path d='m6 9 6 6 6-6' />
-              </svg>
+              <Icon svg={chevronDown} class={styles.chevron} classList={{[styles.up]: picking()}} />
             </button>
             <Show when={picking()}>
               {/* scrolls with many variants */}
               <div id='line-variants' class={`${styles.options} sheet-scroll`}>
-                <For each={props.variants}>
-                  {(variant) => (
+                <For each={courses()}>
+                  {(course) => (
                     <button
-                      classList={{[styles.active]: variant.route_id === props.routeId}}
-                      aria-current={variant.route_id === props.routeId || undefined}
-                      onClick={() => pick(variant.route_id)}>
-                      {variant.route_long_name ?? variant.route_id}
+                      classList={{[styles.active]: course === props.course}}
+                      aria-current={course === props.course || undefined}
+                      onClick={() => pick(course)}>
+                      {courseName(course)}
                     </button>
                   )}
                 </For>
@@ -120,7 +114,10 @@ export default function LineSheet(props: {
               label='Sentido'
               tabs={directions()}
               active={props.loading ? '' : String(props.direction)}
-              onSelect={(id) => props.routeId && props.onSelect?.(props.routeId, Number(id))}
+              onSelect={(id) => {
+                const side = sideOf(props.course, Number(id));
+                if (side) props.onSelectSide?.(side);
+              }}
               tab={(d) => d.label}
             />
           </div>
@@ -164,7 +161,7 @@ export default function LineSheet(props: {
           )}
         </Show>
 
-        <SourceCredit provider={props.routeId ? providerOf(props.routeId) : undefined} tinted />
+        <SourceCredit provider={props.variantRef ? providerOf(props.variantRef) : undefined} tinted />
       </div>
     </>
   );

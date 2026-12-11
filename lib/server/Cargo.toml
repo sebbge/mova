@@ -12,6 +12,7 @@ mova-sdk.workspace = true
 mova-transit.workspace = true
 mova-provider-busmatick.workspace = true
 mova-provider-dnt.workspace = true
+mova-provider-ibus.workspace = true
 mova-provider-stm.workspace = true
 
 axum.workspace = true

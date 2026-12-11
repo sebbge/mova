@@ -1,6 +1,5 @@
 ---
 import Base from '~/layouts/Base.astro';
-import {api} from '~/lib/api/client';
 import type {Region} from '~/lib/domain/regions';
 import {COVERAGE_LABEL, department} from '~/lib/landing/coverage';
 import DepartmentShape from '~/lib/landing/DepartmentShape';
@@ -14,12 +13,7 @@ export const getStaticPaths = regionPaths;
 
 const {region} = Astro.props as {region: Region};
 
-const [routes, stops] = await Promise.all([api.routes(), api.stops(region.id)]);
-const d = department(
-  region,
-  routes.filter((r) => r.area === region.id),
-  stops
-);
+const d = department(region.id);
 
 const count = (n: number) => n.toLocaleString('es-UY');
 const stats = [
@@ -29,7 +23,7 @@ const stats = [
 ---
 
 <Base
-  title={`Transporte público en ${region.name} | Bondi`}
+  title={`Transporte público en ${region.name} - Bondi`}
   description={`Horarios, recorridos y llegadas en tiempo real de los ómnibus de ${region.name}.`}>
   <Header back='/' />
   <main>
@@ -108,7 +102,7 @@ const stats = [
     flex: none;
     width: 0.75rem;
     height: 0.75rem;
-    border-radius: var(--radius-pill);
+    border-radius: var(--radius-full);
     background: var(--fill);
   }
 
@@ -150,7 +144,7 @@ const stats = [
     align-items: center;
     justify-content: center;
     height: calc(var(--tap) + var(--space-1));
-    border-radius: var(--radius-pill);
+    border-radius: var(--radius);
     background: var(--brand-deep);
     color: var(--service-header-on);
     font-weight: 600;

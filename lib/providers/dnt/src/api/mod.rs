@@ -3,7 +3,6 @@ mod feed;
 mod index;
 mod kml;
 mod long_distance;
-mod online;
 mod places;
 mod roster;
 mod seguitubus;
@@ -13,7 +12,6 @@ use crate::sdk::prelude::*;
 
 pub use index::Index;
 pub use long_distance::{Trip, corridors};
-pub use online::OnlineBus;
 pub use places::all as places;
 pub use seguitubus::Service;
 pub use synthesis::gtfs as synthesize;
@@ -73,10 +71,6 @@ impl DntApi {
 
   pub async fn services(&self) -> Result<Vec<Service>> {
     seguitubus::services(&self.http).await
-  }
-
-  pub async fn buses(&self) -> Result<Vec<OnlineBus>> {
-    online::buses(&self.http).await
   }
 
   pub async fn lines_by_stop(&self) -> Result<LinesByStop> {

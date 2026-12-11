@@ -11,6 +11,8 @@ pub struct Bus {
   pub seen: BusEntry,
 
   pub headsign: Option<String>,
+  pub service: Option<Service>,
+  pub line_company: Option<String>,
   pub bearing_deg: Option<f64>,
   pub freshness: BusFreshness,
   pub still: bool,
@@ -41,32 +43,48 @@ impl BusFreshness {
 }
 
 //# Line def
+use super::stop::{StopKey, StopPass};
 use crate::cache::Tracked;
 use crate::sdk::arrivals::UpcomingByLine;
 use crate::sdk::geo::Point;
-use crate::sdk::vehicles::{BusEntry, StopRef, Vehicles};
+use crate::sdk::provider::Service;
+use crate::sdk::vehicles::{BusEntry, StopRef};
 
 use std::time::Duration;
 
 pub type Headsigns = (Vec<String>, Vec<String>);
 
 /// Columns for `unnest`
+#[derive(Default)]
 struct Positions {
   ids: Vec<String>,
+  lines: Vec<String>,
   lats: Vec<f64>,
   lngs: Vec<f64>,
   dests: Vec<Option<String>>,
+  bearings: Vec<Option<f64>>,
+  shapes: Vec<Option<String>>,
 }
 
 impl Positions {
   fn without_next_stop(buses: &[Bus]) -> Self {
-    let missing = buses.iter().filter(|b| b.seen.next_stop.is_none());
-    let mut p = Positions { ids: vec![], lats: vec![], lngs: vec![], dests: vec![] };
-    for b in missing {
+    Self::of(buses.iter().filter(|b| b.seen.next_stop.is_none()))
+  }
+
+  fn without_shape<'a>(buses: impl Iterator<Item = &'a Bus>) -> Self {
+    Self::of(buses.filter(|b| b.seen.shape_id.is_none() && !b.seen.line.is_empty()))
+  }
+
+  fn of<'a>(buses: impl Iterator<Item = &'a Bus>) -> Self {
+    let mut p = Self::default();
+    for b in buses {
       p.ids.push(b.seen.id.clone());
+      p.lines.push(b.seen.line.clone());
       p.lats.push(b.seen.location.lat);
       p.lngs.push(b.seen.location.lng);
       p.dests.push(b.seen.destination.clone());
+      p.bearings.push(b.bearing_deg);
+      p.shapes.push(b.seen.shape_id.clone());
     }
     p
   }
@@ -87,7 +105,16 @@ impl Bus {
   const STALE_THRESHOLD: u8 = 3;
 
   pub fn live(seen: BusEntry) -> Self {
-    Self { seen, headsign: None, bearing_deg: None, freshness: BusFreshness::Live, still: false, past_stop: false }
+    Self {
+      seen,
+      headsign: None,
+      service: None,
+      line_company: None,
+      bearing_deg: None,
+      freshness: BusFreshness::Live,
+      still: false,
+      past_stop: false,
+    }
   }
 
   pub fn from_observation(mut obs: BusEntry, prev: Option<&Tracked>) -> (Self, u8) {
@@ -140,7 +167,7 @@ impl Line {
 
   pub async fn fetch(state: &crate::Transit, scope: &Scope, line_ids: &[String]) -> crate::Result<Lines> {
     let tracker = state.cache.tracker();
-    if let Some(Vehicles::Fleet(_)) = scope.vehicles() {
+    if scope.fleet().is_some() {
       tracker.touch(scope.provider);
     }
 
@@ -159,24 +186,13 @@ impl Line {
       return Ok(lines);
     }
 
-    match scope.vehicles() {
-      None => {}
-      Some(Vehicles::Lines(vehicles)) => {
-        let mut by_line = vehicles.buses(&uncached).await?;
-        for line_id in &uncached {
-          let observations = by_line.remove(line_id).unwrap_or_default();
-          let line = Line::build(state, scope, line_id, observations).await;
-          lines.insert(line_id.clone(), line);
-        }
-      }
-      Some(Vehicles::Fleet(_)) => {
-        let view =
-          tracker.wait_view(scope.provider, Self::FLEET_STALE, Self::FLEET_WAIT).await.ok_or(crate::Error::Timeout)?;
-        for line_id in &uncached {
-          let buses = view.by_line.get(line_id).cloned().unwrap_or_default();
-          let line = Line::enrich(state, scope, line_id, buses).await;
-          lines.insert(line_id.clone(), line);
-        }
+    if scope.fleet().is_some() {
+      let view =
+        tracker.wait_view(scope.provider, Self::FLEET_STALE, Self::FLEET_WAIT).await.ok_or(crate::Error::Timeout)?;
+      for line_id in &uncached {
+        let buses = view.by_line.get(line_id).cloned().unwrap_or_default();
+        let line = Line::enrich(state, scope, line_id, buses).await;
+        lines.insert(line_id.clone(), line);
       }
     }
 
@@ -205,6 +221,7 @@ impl Line {
     let tracker = state.cache.tracker();
     let now = chrono::Utc::now();
     for u in upcoming.values_mut().flatten() {
+      Self::own_stops(scope, &mut u.bus);
       let known = tracker.get(scope.provider, &u.bus.id).await;
       // timestamped: tracker decides, else distance to the stop
       let ahead = u.bus.timestamp.is_some()
@@ -235,7 +252,7 @@ impl Line {
     }
 
     let mut views = tokio::task::JoinSet::new();
-    for scope in scopes.into_iter().filter(|s| matches!(s.vehicles(), Some(Vehicles::Fleet(_)))) {
+    for scope in scopes.into_iter().filter(|s| s.fleet().is_some()) {
       let state = state.clone();
       views.spawn(async move {
         let tracker = state.cache.tracker();
@@ -265,50 +282,82 @@ impl Line {
       tracker.forget(provider).await;
     }
 
+    let inferring = state.infers_stops(provider);
     let mut by_line: HashMap<String, Vec<Bus>> = HashMap::new();
     let mut seen_ids = HashSet::new();
-    for obs in fleet {
+    let mut passes = Vec::new();
+    let mut points = Vec::new();
+    for mut obs in fleet {
       if !seen_ids.insert(obs.id.clone()) {
         continue;
+      }
+      points.push(obs.location);
+      Self::own_stops(scope, &mut obs);
+      if inferring {
+        let before = tracker.get(provider, &obs.id).await;
+        passes.extend(StopPass::detect(scope, before.as_ref(), &obs));
       }
       let bus = tracker.observe(provider, obs).await;
       by_line.entry(bus.seen.line.clone()).or_default().push(bus);
     }
+    StopPass::save(&state.db, scope, &passes).await;
+    state.footprint.record(&state.db, provider, points).await;
 
-    let ghosts = Self::ghosts(tracker, provider, None, &seen_ids).await;
+    let ghosts = Self::ghosts(tracker, provider, &seen_ids).await;
     tracing::debug!(provider, live = seen_ids.len(), ghosts = ghosts.len(), "[fleet] observed");
     for ghost in ghosts {
       by_line.entry(ghost.seen.line.clone()).or_default().push(ghost);
     }
+    Self::bind_shapes(&state.db, scope, &mut by_line).await;
+    Self::bind_routes(&state.db, scope, &mut by_line).await;
 
     Self::remember_companies(&state.db, scope, by_line.values().flatten()).await;
     tracker.publish(provider, by_line).await;
   }
 
-  async fn build(state: &crate::Transit, scope: &Scope, line: &str, observations: Vec<BusEntry>) -> Self {
-    let tracker = state.cache.tracker();
-    let provider = scope.provider;
-
-    let mut buses = Vec::new();
-    let mut seen_ids = HashSet::new();
-    for obs in observations {
-      seen_ids.insert(obs.id.clone());
-      buses.push(tracker.observe(provider, obs).await);
+  /// Nearest shape heading the bus's way
+  async fn bind_shapes(db: &crate::Db, scope: &Scope, by_line: &mut HashMap<String, Vec<Bus>>) {
+    let p = Positions::without_shape(by_line.values().flatten());
+    if p.ids.is_empty() {
+      return;
     }
-    Self::remember_companies(&state.db, scope, buses.iter()).await;
-    buses.extend(Self::ghosts(tracker, provider, Some(line), &seen_ids).await);
-
-    Self::enrich(state, scope, line, buses).await
+    let shapes: HashMap<String, String> =
+      Self::query_shapes(db, scope, &p).await.into_iter().map(|r| (r.bus_id, r.shape_id)).collect();
+    for bus in by_line.values_mut().flatten() {
+      if bus.seen.shape_id.is_none() {
+        bus.seen.shape_id = shapes.get(&bus.seen.id).cloned();
+      }
+    }
   }
 
-  async fn ghosts(
-    tracker: &crate::cache::BusTracker,
-    provider: &str,
-    line: Option<&str>,
-    seen_ids: &HashSet<String>,
-  ) -> Vec<Bus> {
+  async fn bind_routes(db: &crate::Db, scope: &Scope, by_line: &mut HashMap<String, Vec<Bus>>) {
+    let lines: Vec<&str> = by_line.keys().map(String::as_str).filter(|l| !l.is_empty()).collect();
+    if lines.is_empty() {
+      return;
+    }
+    let mut routes: HashMap<String, (Service, Option<String>)> = Self::query_routes(db, scope, &lines)
+      .await
+      .into_iter()
+      .map(|(line, service, company)| (line, (service.0, company)))
+      .collect();
+    for (line, buses) in by_line.iter_mut() {
+      let (service, company) = routes.remove(line).map_or((None, None), |(s, c)| (Some(s), c));
+      for bus in buses {
+        bus.service = service;
+        bus.line_company.clone_from(&company);
+      }
+    }
+  }
+
+  fn own_stops(scope: &Scope, bus: &mut BusEntry) {
+    for stop in [&mut bus.stop, &mut bus.next_stop].into_iter().flatten() {
+      stop.id = StopKey::new(scope.region, std::mem::take(&mut stop.id)).to_string();
+    }
+  }
+
+  async fn ghosts(tracker: &crate::cache::BusTracker, provider: &str, seen_ids: &HashSet<String>) -> Vec<Bus> {
     let mut ghosts = Vec::new();
-    for id in tracker.missing_ids(provider, line, seen_ids).await {
+    for id in tracker.missing_ids(provider, seen_ids).await {
       let Some((freshness, _)) = tracker.missing(provider, &id).await else {
         continue;
       };
@@ -397,7 +446,8 @@ impl Line {
 
     let rows = Self::query_next_stops(&state.db, scope, line, &p).await;
 
-    rows.into_iter().map(|r| (r.bus_id, StopRef { id: r.stop_id, name: r.stop_name })).collect()
+    let public = |id| StopKey::new(scope.region, id).to_string();
+    rows.into_iter().map(|r| (r.bus_id, StopRef { id: public(r.stop_id), name: r.stop_name })).collect()
   }
 
   async fn load_headsigns(state: &crate::Transit, scope: &Scope, route_short_name: &str) -> Headsigns {
@@ -411,7 +461,7 @@ impl Line {
 
     let mut hs: Headsigns = (Vec::new(), Vec::new());
     for r in rows {
-      if let Some(h) = r.trip_headsign {
+      if let Some(h) = r.destination {
         match r.direction_id {
           0 => hs.0.push(h),
           1 => hs.1.push(h),

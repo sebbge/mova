@@ -2,7 +2,15 @@
 import {PUBLIC_SITE_URL} from 'astro:env/client';
 import Base from '~/layouts/Base.astro';
 import {api} from '~/lib/api/client';
-import {isTerminalStop, orderedRefs, providerInfo, providerOf, serviceOf, stopKicker} from '~/lib/domain/providers';
+import {
+  hasLines,
+  isNumbered,
+  mainService,
+  orderedSiblings,
+  providerOf,
+  SERVICE_INFO,
+  stopKicker,
+} from '~/lib/domain/providers';
 import type {Region} from '~/lib/domain/regions';
 import {fullStopName, rawId} from '~/lib/format';
 import LineBadge from '~/lib/line/LineBadge';
@@ -11,21 +19,30 @@ import Header from '~/lib/ui/Header.astro';
 import {href} from '~/lib/ui/href';
 import MapLink from '~/lib/ui/MapLink.astro';
 import SourceCredit from '~/lib/ui/SourceCredit';
-import {lineAreas, stopPaths} from '../../_paths';
+import {stopPaths} from '../../_paths';
 
 export const getStaticPaths = stopPaths;
 
 const {region} = Astro.props as {region: Region};
 const stop = await api.stop(Astro.params.id!);
-const lineArea = new Map((await lineAreas()).map((l) => [l.line, l.area]));
+const lineArea = new Map<string, string | undefined>();
+for (const r of await api.routes()) {
+  const key = `${providerOf(r.route_id)}:${r.route_short_name}`;
+  if (!lineArea.has(key)) lineArea.set(key, r.area);
+}
+const lines = stop.lines.map((l) => ({
+  line: l.line,
+  destinations: l.destinations.join(' · '),
+  href: hasLines(l.provider) ? href.lineOrMap(lineArea.get(`${l.provider}:${l.line}`), l.line) : undefined,
+}));
 const name = stop.stop_name;
-const number = rawId(stop.siblings[0] ?? stop.stop_id);
-const siblings = orderedRefs(stop.siblings);
-const service = serviceOf(stop.stop_id);
-const only = providerInfo(providerOf(stop.stop_id)).only;
+const number = rawId(stop.siblings[0]?.id ?? stop.stop_id);
+const siblings = orderedSiblings(stop.siblings);
+const service = mainService(stop.services);
+const only = stop.services.length === 1 ? SERVICE_INFO[service].only : undefined;
 const place = fullStopName(name, stop.station);
-const kicker = stopKicker(stop.stop_id, name, number, stop.station);
-const numbered = service !== 'inter' && !isTerminalStop(name, stop.station);
+const kicker = stopKicker(stop, number);
+const numbered = isNumbered(stop.sources[0]) && !stop.terminal;
 const label = stop.station ? place : numbered ? `${kicker} · ${name}` : name;
 const lineList = stop.lines
   .map((l) => l.line)
@@ -47,7 +64,7 @@ const jsonLd = JSON.stringify({
 ---
 
 <Base
-  title={`${label} | ${region.name} | Bondi`}
+  title={`${label} | ${region.name} - Bondi`}
   description={description}
   canonical={`${PUBLIC_SITE_URL}${href.stop(region.slug, stop.stop_id)}`}>
   <script type='application/ld+json' set:html={jsonLd} slot='head' />
@@ -60,12 +77,12 @@ const jsonLd = JSON.stringify({
 
       {siblings.length > 1 ? (
         <nav class='services' aria-label='Tipo de servicio'>
-          {siblings.map((ref) => (
+          {siblings.map((s) => (
             <a
-              href={href.stop(region.slug, ref)}
-              class:list={{current: ref === stop.stop_id}}
-              aria-current={ref === stop.stop_id ? 'page' : undefined}>
-              {providerInfo(providerOf(ref)).label}
+              href={href.stop(region.slug, s.id)}
+              class:list={{current: s.id === stop.stop_id}}
+              aria-current={s.id === stop.stop_id ? 'page' : undefined}>
+              {SERVICE_INFO[mainService(s.services)].label}
             </a>
           ))}
         </nav>
@@ -74,7 +91,9 @@ const jsonLd = JSON.stringify({
       )}
     </div>
 
-    <Arrivals client:load stopId={stop.stop_id} split={service === 'inter'} />
+    <div class='arrivals'>
+      <Arrivals client:load stopId={stop.stop_id} split={service === 'inter'} />
+    </div>
 
     <MapLink href={href.map({parada: stop.stop_id})} title='Ver en el mapa' sub='Dónde vienen los buses, en vivo' />
 
@@ -84,19 +103,26 @@ const jsonLd = JSON.stringify({
         <p class='note'>Ninguna línea registrada en esta parada.</p>
       ) : (
         <ul class='rows lines'>
-          {stop.lines.map((line) => (
+          {lines.map((line) => (
             <li>
-              <a href={href.lineOrMap(lineArea.get(line.line), line.line)}>
-                <LineBadge line={line.line} size='sm' />
-                {line.destinations.length > 0 && <span class='destinations'>{line.destinations.join(' · ')}</span>}
-              </a>
+              {line.href ? (
+                <a href={line.href}>
+                  <LineBadge line={line.line} size='sm' />
+                  {line.destinations && <span class='destinations'>{line.destinations}</span>}
+                </a>
+              ) : (
+                <div class='row'>
+                  <LineBadge line={line.line} size='sm' />
+                  {line.destinations && <span class='destinations'>{line.destinations}</span>}
+                </div>
+              )}
             </li>
           ))}
         </ul>
       )}
     </section>
 
-    <SourceCredit provider={providerOf(stop.stop_id)} />
+    <SourceCredit provider={stop.sources[0]} />
   </main>
 </Base>
 
@@ -156,7 +182,7 @@ const jsonLd = JSON.stringify({
       min-height: 2.25rem;
       padding: var(--space-1) var(--space-3);
       border: 1px solid var(--divider);
-      border-radius: var(--radius-pill);
+      border-radius: var(--radius);
       font-size: var(--text-sm);
       color: var(--text-secondary);
 
@@ -180,6 +206,13 @@ const jsonLd = JSON.stringify({
     }
   }
 
+  .arrivals {
+    overflow: hidden;
+    border: 1px solid var(--divider);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+  }
+
   section {
     display: flex;
     flex-direction: column;
@@ -192,7 +225,8 @@ const jsonLd = JSON.stringify({
   }
 
   .lines {
-    a {
+    a,
+    .row {
       display: flex;
       align-items: center;
       gap: var(--space-3);

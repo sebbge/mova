@@ -1,5 +1,7 @@
 use crate::fare::{Fare, Rider};
 use mova_core::{Ref, geo::Point};
+use mova_sdk::provider::Service;
+use mova_transit::entities::stop::StopKey;
 
 use chrono::NaiveDateTime;
 use serde::{Deserialize, Serialize};
@@ -46,9 +48,10 @@ pub enum Leg {
   Bus {
     provider: String,
     line: String,
+    lines: Vec<LineChoice>,
+    service: Service,
     headsign: Option<String>,
-    route_id: Ref,
-    shape_id: Option<String>,
+    variant: Ref,
     from: Place,
     to: Place,
     departure: NaiveDateTime,
@@ -57,6 +60,16 @@ pub enum Leg {
     interpolated: bool,
     path: Vec<[f64; 2]>,
   },
+}
+
+#[derive(Debug, Serialize)]
+pub struct LineChoice {
+  pub line: String,
+  pub company: Option<String>,
+  pub headsign: Option<String>,
+  pub variant: Ref,
+  pub departure: NaiveDateTime,
+  pub arrival: NaiveDateTime,
 }
 
 impl Leg {
@@ -76,7 +89,7 @@ impl Leg {
 #[derive(Clone, Debug, Serialize)]
 #[serde(untagged)]
 pub enum Place {
-  Stop { id: Ref, name: String, lat: f64, lng: f64 },
+  Stop { id: StopKey, name: String, lat: f64, lng: f64 },
   Point { lat: f64, lng: f64 },
 }
 

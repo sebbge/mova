@@ -3,14 +3,18 @@ use mova_sdk as sdk;
 mod cache;
 pub mod entities;
 mod error;
+mod health;
 pub mod scope;
 mod tasks;
 
 use self::cache::Cache;
 pub use self::cache::Encoding;
+use self::entities::coverage::Footprint;
 pub use self::error::{Error, Result};
+use self::health::Health;
+pub use self::health::{Reason, Snapshot, Stage};
 use self::scope::Scope;
-use self::sdk::{provider::Provider, vehicles::Vehicles};
+use self::sdk::provider::Provider;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -24,6 +28,7 @@ pub struct TransitConfig {
   pub redis_url: String,
   pub providers: Vec<Arc<Provider>>,
   pub rebuild_webhook: Option<String>,
+  pub infer_stops: Vec<String>,
 }
 
 pub struct Network {
@@ -32,7 +37,10 @@ pub struct Network {
   tasks_db: Db,
   cache: Cache,
   gtfs_versions: GtfsVersions,
+  health: Health,
+  footprint: Footprint,
   rebuild_webhook: Option<String>,
+  infer_stops: Vec<String>,
   synced: tokio::sync::watch::Sender<u64>,
 }
 
@@ -41,7 +49,7 @@ pub struct Transit(Arc<Network>);
 
 impl Transit {
   pub async fn connect(config: TransitConfig) -> Result<Self> {
-    let TransitConfig { database_url, redis_url, providers, rebuild_webhook } = config;
+    let TransitConfig { database_url, redis_url, providers, rebuild_webhook, infer_stops } = config;
     let sync = 2 * 3600;
 
     let postgres = sqlx::postgres::PgPoolOptions::new().max_connections(10).connect(&database_url).await?;
@@ -76,8 +84,23 @@ impl Transit {
       }
     }
 
+    for id in infer_stops.iter().filter(|id| !providers.iter().any(|p| p.id == id.as_str())) {
+      tracing::warn!(provider = id, "[bootstrap] infer_stops: unknown provider");
+    }
+
     let (synced, _) = tokio::sync::watch::channel(0);
-    Ok(Self(Arc::new(Network { providers, db: postgres, tasks_db, cache, gtfs_versions, rebuild_webhook, synced })))
+    Ok(Self(Arc::new(Network {
+      providers,
+      db: postgres,
+      tasks_db,
+      cache,
+      gtfs_versions,
+      health: Health::default(),
+      footprint: Footprint::default(),
+      rebuild_webhook,
+      infer_stops,
+      synced,
+    })))
   }
 
   pub fn spawn_tasks(&self) {
@@ -90,6 +113,10 @@ impl Transit {
 
   pub(crate) fn handles(&self) -> Vec<Arc<Provider>> {
     self.providers.clone()
+  }
+
+  pub(crate) fn infers_stops(&self, provider: &str) -> bool {
+    self.infer_stops.iter().any(|p| p == provider)
   }
 
   pub(crate) fn priority(&self) -> Vec<String> {
@@ -137,21 +164,8 @@ impl Transit {
     self.cache.until_sync()
   }
 
-  pub async fn realtime(&self) -> BTreeMap<String, bool> {
-    use self::entities::bus::Line;
-
-    let mut realtime = BTreeMap::new();
-    for scope in self.scopes() {
-      let up = match scope.vehicles() {
-        Some(Vehicles::Lines(vehicles)) => vehicles.probe().await,
-        Some(Vehicles::Fleet(fleet)) => {
-          self.cache.tracker().view(scope.provider, Line::FLEET_STALE).await.is_some() || fleet.fleet().await.is_ok()
-        }
-        None => false,
-      };
-      realtime.insert(scope.provider.to_string(), up);
-    }
-    realtime
+  pub async fn health(&self) -> Snapshot {
+    self.health.snapshot(&self.providers, &*self.gtfs_versions.read().await)
   }
 
   pub async fn web_rebuild(&self) {

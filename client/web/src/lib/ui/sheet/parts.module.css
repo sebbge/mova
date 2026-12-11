@@ -13,3 +13,17 @@
   --skeleton-sheen: var(--skeleton-on-tint-sheen);
   --scrollbar: var(--scrollbar-on-tint);
 }
+
+.primary {
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--brand-deep);
+  color: var(--brand-contrast);
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 160ms var(--ease-out);
+
+  &:active {
+    transform: scale(0.97);
+  }
+}

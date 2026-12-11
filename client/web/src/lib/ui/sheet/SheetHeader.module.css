@@ -1,17 +1,43 @@
-.header {
+.frame {
+  position: relative;
   margin: 0 calc(var(--gutter) * -1);
+}
+
+.grabber {
+  position: absolute;
+  z-index: 1;
+  top: var(--space-2);
+  left: 50%;
+  width: 2.25rem;
+  height: 4px;
+  border-radius: var(--radius-full);
+  background: var(--sheet-header-fg, var(--text-primary));
+  opacity: 0.35;
+  translate: -50% 0;
+  pointer-events: none;
+}
+
+@media (min-width: 768px) {
+  .grabber {
+    display: none;
+  }
+}
+
+.frame > .back {
+  left: var(--space-4);
+}
+
+.header {
   display: flex;
   align-items: center;
   gap: var(--sheet-header-gap, var(--space-3));
-  padding: var(--space-2) var(--space-4);
-  padding-top: var(--space-3);
+  padding: var(--space-5) var(--space-4) var(--space-4);
   background: var(--sheet-header-bg, transparent);
   color: var(--sheet-header-fg, var(--text-primary));
 }
 
 .drag {
-  padding-left: max(var(--space-4), var(--sheet-nav-start, 0px));
-  padding-right: var(--tap);
+  padding-right: calc(var(--space-4) + 2rem + var(--space-3));
   cursor: grab;
   touch-action: none;
   user-select: none;
@@ -19,6 +45,10 @@
   &:active {
     cursor: grabbing;
   }
+}
+
+.withBack {
+  padding-left: calc(var(--space-4) + 2rem + var(--space-3));
 }
 
 @media (min-width: 768px) {
@@ -32,7 +62,7 @@
   flex-direction: column;
   justify-content: center;
   gap: 2px;
-  min-height: 2.5rem;
+  min-height: 2rem;
   min-width: 0;
   padding-left: var(--space-1);
 }
@@ -52,12 +82,6 @@
 
 .title {
   font-size: var(--text-lg);
-  max-height: 2.7em;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  overflow: hidden;
 
   &:global(.shimmer) {
     width: 65%;
@@ -69,20 +93,9 @@
   font-size: var(--text-sm);
   line-height: 1.25;
   color: var(--sheet-header-muted, var(--text-secondary));
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 
   &:global(.shimmer) {
     width: 45%;
     height: var(--text-sm);
   }
-}
-
-.subtitle.wrap {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  white-space: normal;
 }

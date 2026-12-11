@@ -1,21 +1,24 @@
 // https://api.montevideo.gub.uy/apidocs/publictransport#/gtfs
 // https://gtfs.org/
 use crate::Db;
+use crate::entities::line::{Pattern, Variants};
+use crate::entities::stop::SourceStops;
 use crate::sdk::feed::{Feed, StopName};
+use crate::sdk::geo::Point;
+use crate::sdk::provider::Provider;
 
 use gtfs_structures::Gtfs;
 use std::collections::HashSet;
 
 type Tx<'a> = sqlx::Transaction<'a, sqlx::Postgres>;
 
-/// Loaded ids, refs checked here (no FK on trips, stop_times)
+/// No FK on variants, trips, stop_times
 #[derive(Default)]
 struct Loaded<'g> {
   stops: HashSet<&'g str>,
   routes: HashSet<&'g str>,
   shapes: HashSet<&'g str>,
   services: HashSet<&'g str>,
-  trips: HashSet<&'g str>,
 }
 
 pub(super) struct LocalGtfs;
@@ -32,22 +35,27 @@ impl LocalGtfs {
     db: &Db,
     gtfs: &Gtfs,
     new_version: &str,
-    provider: &str,
-    authority: crate::sdk::region::Region,
+    handle: &Provider,
+    priority: &[String],
     names: &dyn Feed,
     extras: &crate::sdk::feed::Static,
   ) -> crate::Result<()> {
+    let (provider, authority) = (handle.id, handle.authority);
     let region = authority.id();
     let mut tx = db.begin().await?;
     Self::clear_provider(&mut tx, provider).await?;
 
     let mut loaded = Loaded::default();
-    Self::insert_stops(&mut tx, gtfs, provider, region, names, &mut loaded).await?;
-    Self::insert_routes(&mut tx, gtfs, provider, region, names, &mut loaded).await?;
+    Self::insert_stops(&mut tx, gtfs, handle, priority, names, &mut loaded).await?;
+    Self::insert_routes(&mut tx, gtfs, handle, names, &mut loaded).await?;
     Self::insert_shapes(&mut tx, gtfs, provider, region, &mut loaded).await?;
     Self::insert_calendar(&mut tx, gtfs, provider, region, &mut loaded).await?;
-    Self::insert_trips(&mut tx, gtfs, provider, region, names, extras.headsigns.as_ref(), &mut loaded).await?;
-    Self::insert_stop_times(&mut tx, gtfs, provider, region, &loaded).await?;
+
+    let mut variants = Variants::default();
+    Self::declare_variants(&extras.variants, names, &loaded, &mut variants);
+    Self::insert_trips(&mut tx, gtfs, handle, names, extras.ends.as_ref(), &loaded, &mut variants).await?;
+    variants.insert(tx.as_mut(), region, provider).await?;
+    tracing::info!(variants = variants.count(), "[gtfs] variants");
 
     Self::analyze(&mut tx).await?;
     if !authority.is_national() {
@@ -67,7 +75,9 @@ impl LocalGtfs {
 
   /// Stats for the rows of this transaction
   async fn analyze(tx: &mut Tx<'_>) -> crate::Result<()> {
-    for table in ["stops", "routes", "shapes", "calendar", "trips", "stop_times"] {
+    for table in
+      ["stop_sources", "stops", "routes", "shapes", "calendar", "variants", "variant_stops", "trips", "stop_times"]
+    {
       let analyze = format!("ANALYZE {table}");
       sqlx::query(sqlx::AssertSqlSafe(analyze)).execute(tx.as_mut()).await?;
     }
@@ -80,10 +90,11 @@ impl LocalGtfs {
       "DELETE FROM stop_lines WHERE provider = $1",
       "DELETE FROM stop_times WHERE provider = $1",
       "DELETE FROM trips WHERE provider = $1",
+      "DELETE FROM variant_stops WHERE provider = $1",
+      "DELETE FROM variants WHERE provider = $1",
       "DELETE FROM shapes WHERE provider = $1",
       "DELETE FROM calendar WHERE provider = $1",
       "DELETE FROM routes WHERE provider = $1",
-      "DELETE FROM stops WHERE provider = $1",
     ] {
       sqlx::query(q).bind(provider).execute(tx.as_mut()).await?;
     }
@@ -93,21 +104,17 @@ impl LocalGtfs {
   /// Department with most of its stops
   async fn resolve_route_areas(tx: &mut Tx<'_>, provider: &str) -> crate::Result<()> {
     let q = r#"
-      WITH single AS MATERIALIZED (
-        SELECT DISTINCT ON (region, route_id, shape_id) region, provider, route_id, trip_id
-        FROM trips WHERE provider = $1
-        ORDER BY region, route_id, shape_id, trip_id
-      ),
-      passes AS MATERIALIZED (
-        SELECT DISTINCT u.region, u.provider, u.route_id, st.stop_id
-        FROM single u
-        JOIN stop_times st ON st.region = u.region AND st.provider = u.provider AND st.trip_id = u.trip_id
+      WITH passes AS MATERIALIZED (
+        SELECT DISTINCT v.region, v.route_id, vs.stop_id
+        FROM variants v
+        JOIN variant_stops vs ON vs.region = v.region AND vs.provider = v.provider AND vs.variant_id = v.variant_id
+        WHERE v.provider = $1
       )
       UPDATE routes r SET area = d.area
       FROM (
         SELECT DISTINCT ON (p.region, p.route_id) p.region, p.route_id, s.area
         FROM passes p
-        JOIN stops s ON s.region = p.region AND s.provider = p.provider AND s.stop_id = p.stop_id
+        JOIN stops s ON s.region = p.region AND s.stop_id = p.stop_id
         WHERE s.area IS NOT NULL
         GROUP BY p.region, p.route_id, s.area
         ORDER BY p.region, p.route_id, count(*) DESC, s.area
@@ -119,23 +126,21 @@ impl LocalGtfs {
     Ok(())
   }
 
-  /// Marks zone markers, before their schedules move
   async fn mark_zonal(tx: &mut Tx<'_>, provider: &str, region: &str) -> crate::Result<()> {
     let q = r#"
     UPDATE stops s SET zonal = TRUE
-    WHERE s.region = $2 AND s.provider = $1
+    WHERE s.region = $2 AND s.sources = ARRAY[$1::text]
       AND EXISTS (SELECT 1 FROM stop_times t
-                  WHERE t.region = s.region AND t.provider = s.provider AND t.stop_id = s.stop_id
+                  WHERE t.region = s.region AND t.provider = $1 AND t.stop_id = s.stop_id
                     AND NOT t.interpolated)
       AND NOT EXISTS (SELECT 1 FROM stop_lines l
-                      WHERE l.region = s.region AND l.provider = s.provider AND l.stop_id = s.stop_id)
+                      WHERE l.region = s.region AND l.provider = $1 AND l.stop_id = s.stop_id)
     "#;
     let done = sqlx::query(q).bind(provider).bind(region).execute(tx.as_mut()).await?;
     tracing::info!(markers = done.rows_affected(), "[gtfs] zonal markers found");
     Ok(())
   }
 
-  /// Checked against `stops` and `routes` in the INSERT
   async fn insert_stop_lines(
     tx: &mut Tx<'_>,
     roster: &crate::sdk::feed::LinesByStop,
@@ -156,8 +161,8 @@ impl LocalGtfs {
       INSERT INTO stop_lines (region, provider, stop_id, line)
       SELECT $3, $4, t.stop_id, t.line
       FROM UNNEST($1::text[], $2::text[]) AS t(stop_id, line)
-      WHERE EXISTS (SELECT 1 FROM stops s
-                    WHERE s.region = $3 AND s.provider = $4 AND s.stop_id = t.stop_id)
+      WHERE EXISTS (SELECT 1 FROM stop_sources s
+                    WHERE s.region = $3 AND s.stop_id = t.stop_id AND s.source = $4)
         AND EXISTS (SELECT 1 FROM routes r
                     WHERE r.region = $3 AND r.provider = $4 AND r.route_short_name = t.line)
       ON CONFLICT DO NOTHING
@@ -171,24 +176,17 @@ impl LocalGtfs {
   async fn insert_stops<'g>(
     tx: &mut Tx<'_>,
     gtfs: &'g Gtfs,
-    provider: &str,
-    region: &str,
+    handle: &Provider,
+    priority: &[String],
     names: &dyn Feed,
     loaded: &mut Loaded<'g>,
   ) -> crate::Result<()> {
-    let len = gtfs.stops.len();
-    tracing::info!("[gtfs] syncing {} stops", len);
+    tracing::info!("[gtfs] syncing {} stops", gtfs.stops.len());
 
-    let mut stop_ids: Vec<String> = Vec::with_capacity(len);
-    let mut stop_names: Vec<String> = Vec::with_capacity(len);
-    let mut stations: Vec<Option<String>> = Vec::with_capacity(len);
-    let mut platforms: Vec<Option<String>> = Vec::with_capacity(len);
-    let mut lngs: Vec<f64> = Vec::with_capacity(len);
-    let mut lats: Vec<f64> = Vec::with_capacity(len);
-
+    let mut stops = SourceStops::default();
     for (id, stop) in &gtfs.stops {
-      let (lng, lat) = match (stop.longitude, stop.latitude) {
-        (Some(lng), Some(lat)) if lng != 0.0 && lat != 0.0 => (lng, lat),
+      let at = match (stop.longitude, stop.latitude) {
+        (Some(lng), Some(lat)) if lng != 0.0 && lat != 0.0 => Point { lat, lng },
         _ => {
           tracing::warn!(stop_id = %id, "[gtfs] stop has missing or zero coordinates, skipping");
           continue;
@@ -196,46 +194,20 @@ impl LocalGtfs {
       };
 
       loaded.stops.insert(id);
-      stop_ids.push(id.clone());
       let (name, platform) = match stop.name.as_deref().map(|n| names.stop(n)) {
         Some(StopName { name, platform }) => (name, platform),
         None => ("Parada de bus".to_string(), None),
       };
-      stop_names.push(name);
-      let (station, code) = platform.map(|p| (p.station, p.code)).unzip();
-      stations.push(station);
-      platforms.push(code);
-      lngs.push(lng);
-      lats.push(lat);
+      stops.push(id.clone(), name, at, platform);
     }
 
-    let q = r#"
-      INSERT INTO stops (region, provider, stop_id, stop_name, geom, area, station, platform)
-      SELECT $5, $6, t.stop_id, t.stop_name, p.g::geography, a.code, t.station, t.platform
-      FROM UNNEST($1::text[], $2::text[], $3::float8[], $4::float8[], $7::text[], $8::text[])
-        AS t(stop_id, stop_name, lng, lat, station, platform)
-      CROSS JOIN LATERAL (SELECT ST_SetSRID(ST_MakePoint(t.lng, t.lat), 4326) AS g) p
-      LEFT JOIN LATERAL (SELECT code FROM area_parts WHERE ST_Intersects(geom, p.g) LIMIT 1) a ON true
-      "#;
-    sqlx::query(q)
-      .bind(&stop_ids)
-      .bind(&stop_names)
-      .bind(&lngs)
-      .bind(&lats)
-      .bind(region)
-      .bind(provider)
-      .bind(&stations)
-      .bind(&platforms)
-      .execute(tx.as_mut())
-      .await?;
-    Ok(())
+    stops.replace(tx.as_mut(), handle.authority, handle.id, priority).await
   }
 
   async fn insert_routes<'g>(
     tx: &mut Tx<'_>,
     gtfs: &'g Gtfs,
-    provider: &str,
-    region: &str,
+    handle: &Provider,
     names: &dyn Feed,
     loaded: &mut Loaded<'g>,
   ) -> crate::Result<()> {
@@ -246,6 +218,7 @@ impl LocalGtfs {
     let mut short_names: Vec<String> = Vec::with_capacity(len);
     let mut long_names: Vec<Option<String>> = Vec::with_capacity(len);
     let mut agency_ids: Vec<Option<String>> = Vec::with_capacity(len);
+    let mut companies: Vec<Option<String>> = Vec::with_capacity(len);
 
     for (id, route) in &gtfs.routes {
       let short_name = match &route.short_name {
@@ -258,26 +231,41 @@ impl LocalGtfs {
 
       loaded.routes.insert(id);
       route_ids.push(id.clone());
+      companies.push(Self::company_in_name(gtfs, route, &short_name));
       short_names.push(short_name);
       long_names.push(route.long_name.as_deref().filter(|s| !s.is_empty()).map(|n| names.route(n)));
       agency_ids.push(route.agency_id.clone());
     }
 
     let q = r#"
-      INSERT INTO routes (region, provider, route_id, route_short_name, route_long_name, agency_id)
-      SELECT $5, $6, t.route_id, t.short_name, t.long_name, t.agency_id
-      FROM UNNEST($1::text[], $2::text[], $3::text[], $4::text[]) AS t(route_id, short_name, long_name, agency_id)
+      INSERT INTO routes (region, provider, route_id, route_short_name, route_long_name, agency_id, company, service)
+      SELECT $6, $7, t.route_id, t.short_name, t.long_name, t.agency_id, t.company, $8
+      FROM UNNEST($1::text[], $2::text[], $3::text[], $4::text[], $5::text[])
+        AS t(route_id, short_name, long_name, agency_id, company)
       "#;
     sqlx::query(q)
       .bind(&route_ids)
       .bind(&short_names)
       .bind(&long_names)
       .bind(&agency_ids)
-      .bind(region)
-      .bind(provider)
+      .bind(&companies)
+      .bind(handle.authority.id())
+      .bind(handle.id)
+      .bind(handle.profile.service.id())
       .execute(tx.as_mut())
       .await?;
     Ok(())
+  }
+
+  /// `COT 65` -> `COT`
+  fn company_in_name(gtfs: &Gtfs, route: &gtfs_structures::Route, line: &str) -> Option<String> {
+    let agency = match &route.agency_id {
+      Some(id) => gtfs.agencies.iter().find(|a| a.id.as_ref() == Some(id)),
+      None => gtfs.agencies.first().filter(|_| gtfs.agencies.len() == 1),
+    }?;
+    let name = agency.name.trim();
+    let head = line.get(..name.len()).filter(|head| !name.is_empty() && head.eq_ignore_ascii_case(name))?;
+    line[name.len()..].starts_with(' ').then(|| head.to_string())
   }
 
   async fn insert_shapes<'g>(
@@ -391,30 +379,68 @@ impl LocalGtfs {
     Ok(())
   }
 
+  fn declare_variants(
+    declared: &[crate::sdk::feed::Variant],
+    names: &dyn Feed,
+    loaded: &Loaded<'_>,
+    variants: &mut Variants,
+  ) {
+    let (mut dropped, mut missing) = (0usize, 0usize);
+    for v in declared {
+      let stops: Vec<(&str, i32)> =
+        v.stops.iter().filter(|s| loaded.stops.contains(s.as_str())).zip(1..).map(|(s, i)| (s.as_str(), i)).collect();
+      missing += v.stops.len() - stops.len();
+      if !loaded.routes.contains(v.route.as_str()) || stops.len() < 2 {
+        dropped += 1;
+        continue;
+      }
+      let destination = names.place(&v.destination);
+      let origin = v.origin.as_deref().map(|o| names.place(o));
+      let pattern = Pattern {
+        route: &v.route,
+        direction: i16::from(v.direction),
+        shape: v.shape.as_deref().filter(|s| loaded.shapes.contains(s)),
+        destination: Some(&destination),
+        origin: origin.as_deref(),
+        stops: &stops,
+      };
+      variants.declare(&v.id, &pattern);
+    }
+    if dropped > 0 || missing > 0 {
+      tracing::warn!(dropped, missing, "[gtfs] declared variants with unloaded routes or stops");
+    }
+  }
+
   async fn insert_trips<'g>(
     tx: &mut Tx<'_>,
     gtfs: &'g Gtfs,
-    provider: &str,
-    region: &str,
+    handle: &Provider,
     names: &dyn Feed,
-    shape_headsigns: Option<&crate::sdk::feed::HeadsignsByShape>,
-    loaded: &mut Loaded<'g>,
+    shape_ends: Option<&crate::sdk::feed::EndsByShape>,
+    loaded: &Loaded<'g>,
+    variants: &mut Variants,
   ) -> crate::Result<()> {
     tracing::info!("[gtfs] syncing trips");
 
-    const CHUNK: usize = 5_000;
+    const CHUNK: usize = 500;
+    let (provider, region) = (handle.id, handle.authority.id());
     let trips_vec: Vec<(&String, &gtfs_structures::Trip)> = gtfs.trips.iter().collect();
     let (mut orphans, mut unshaped, mut unusable) = (0usize, 0usize, 0usize);
+    let (mut stop_orphans, mut interpolated) = (0usize, 0usize);
 
     for chunk in trips_vec.chunks(CHUNK) {
       let mut trip_ids: Vec<String> = Vec::with_capacity(chunk.len());
-      let mut route_ids: Vec<String> = Vec::with_capacity(chunk.len());
+      let mut variant_ids: Vec<String> = Vec::with_capacity(chunk.len());
       let mut service_ids: Vec<String> = Vec::with_capacity(chunk.len());
-      let mut shape_ids: Vec<Option<String>> = Vec::with_capacity(chunk.len());
-      let mut direction_ids: Vec<Option<i16>> = Vec::with_capacity(chunk.len());
-      let mut headsigns: Vec<Option<String>> = Vec::with_capacity(chunk.len());
       let mut starts: Vec<Option<i32>> = Vec::with_capacity(chunk.len());
       let mut ends: Vec<Option<i32>> = Vec::with_capacity(chunk.len());
+
+      let mut st_trips: Vec<String> = Vec::new();
+      let mut st_stops: Vec<String> = Vec::new();
+      let mut sequences: Vec<i32> = Vec::new();
+      let mut arrivals: Vec<Option<i32>> = Vec::new();
+      let mut departures: Vec<Option<i32>> = Vec::new();
+      let mut estimated: Vec<bool> = Vec::new();
 
       for (trip_id, trip) in chunk {
         if trip.route_id.is_empty() {
@@ -430,113 +456,86 @@ impl LocalGtfs {
           orphans += 1;
           continue;
         }
+
+        let timings = super::times::fill(&trip.stop_times);
+        let mut timed = Vec::with_capacity(trip.stop_times.len());
+        for (st, timing) in trip.stop_times.iter().zip(timings) {
+          if !loaded.stops.contains(st.stop.id.as_str()) {
+            stop_orphans += 1;
+            continue;
+          }
+          if let Some(timing) = timing {
+            timed.push((st, timing));
+          }
+        }
         // never a representative with under two stops
-        if trip.stop_times.len() < 2 {
+        if timed.len() < 2 {
           unusable += 1;
           continue;
         }
-        let shape_id = trip.shape_id.clone().filter(|id| !id.is_empty());
+
+        let shape_id = trip.shape_id.as_deref().filter(|id| !id.is_empty());
         let shape_id = match shape_id {
-          Some(id) if !loaded.shapes.contains(id.as_str()) => {
+          Some(id) if !loaded.shapes.contains(id) => {
             unshaped += 1;
             None
           }
           id => id,
         };
-        let headsign = shape_id.as_ref().and_then(|s| shape_headsigns?.get(s)).or(trip.trip_headsign.as_ref());
+        let named = shape_id.and_then(|s| shape_ends?.get(s));
+        let destination = named.map(|e| &e.destination).or(trip.trip_headsign.as_ref()).map(|n| names.place(n));
+        let origin = named.and_then(|e| e.origin.as_deref()).map(|n| names.place(n));
+        let stops: Vec<(&str, i32)> =
+          timed.iter().map(|(st, _)| (st.stop.id.as_str(), st.stop_sequence as i32)).collect();
+        let pattern = Pattern {
+          route: &trip.route_id,
+          direction: match trip.direction_id {
+            Some(gtfs_structures::DirectionType::Inbound) => 1,
+            _ => 0,
+          },
+          shape: shape_id,
+          destination: destination.as_deref(),
+          origin: origin.as_deref(),
+          stops: &stops,
+        };
 
-        loaded.trips.insert(trip_id);
         trip_ids.push(trip_id.to_string());
-        route_ids.push(trip.route_id.clone());
+        variant_ids.push(variants.of_trip(&pattern).to_owned());
         service_ids.push(trip.service_id.clone());
-        shape_ids.push(shape_id);
-        direction_ids.push(trip.direction_id.as_ref().map(|d| match d {
-          gtfs_structures::DirectionType::Outbound => 0,
-          gtfs_structures::DirectionType::Inbound => 1,
-        }));
-        headsigns.push(headsign.map(|n| names.place(n)));
         let times = trip.stop_times.iter();
         starts.push(times.clone().filter_map(|st| st.departure_time.or(st.arrival_time)).min().map(|t| t as i32));
         ends.push(times.filter_map(|st| st.arrival_time.or(st.departure_time)).max().map(|t| t as i32));
+
+        for (st, timing) in timed {
+          interpolated += usize::from(timing.interpolated);
+          st_trips.push(trip_id.to_string());
+          st_stops.push(st.stop.id.clone());
+          sequences.push(st.stop_sequence as i32);
+          arrivals.push(timing.arrival.map(|t| t as i32));
+          departures.push(timing.departure.map(|t| t as i32));
+          estimated.push(timing.interpolated);
+        }
       }
 
       let q = r#"
-        INSERT INTO trips(region, provider, trip_id, route_id, service_id, shape_id, direction_id, trip_headsign, starts, ends)
-        SELECT $7, $8, t.trip_id, t.route_id, t.service_id, t.shape_id, t.direction_id, t.trip_headsign,
+        INSERT INTO trips(region, provider, trip_id, variant_id, service_id, starts, ends)
+        SELECT $6, $7, t.trip_id, t.variant_id, t.service_id,
           CASE WHEN t.starts IS NOT NULL THEN make_interval(secs => t.starts::float8) END,
           CASE WHEN t.ends IS NOT NULL THEN make_interval(secs => t.ends::float8) END
-        FROM UNNEST($1::text[], $2::text[], $3::text[], $4::text[], $5::int2[], $6::text[], $9::int4[], $10::int4[])
-          AS t(trip_id, route_id, service_id, shape_id, direction_id, trip_headsign, starts, ends)
+        FROM UNNEST($1::text[], $2::text[], $3::text[], $4::int4[], $5::int4[])
+          AS t(trip_id, variant_id, service_id, starts, ends)
         ON CONFLICT (region, provider, trip_id) DO NOTHING
         "#;
       sqlx::query(q)
         .bind(&trip_ids)
-        .bind(&route_ids)
+        .bind(&variant_ids)
         .bind(&service_ids)
-        .bind(&shape_ids)
-        .bind(&direction_ids)
-        .bind(&headsigns)
-        .bind(region)
-        .bind(provider)
         .bind(&starts)
         .bind(&ends)
+        .bind(region)
+        .bind(provider)
         .execute(tx.as_mut())
         .await?;
-    }
-
-    if orphans > 0 || unshaped > 0 {
-      tracing::warn!(orphans, unshaped, "[gtfs] trips referencing unloaded routes, services or shapes");
-    }
-    if unusable > 0 {
-      tracing::warn!(unusable, "[gtfs] trips with fewer than two stop times left out");
-    }
-    Ok(())
-  }
-
-  async fn insert_stop_times(
-    tx: &mut Tx<'_>,
-    gtfs: &Gtfs,
-    provider: &str,
-    region: &str,
-    loaded: &Loaded<'_>,
-  ) -> crate::Result<()> {
-    tracing::info!("[gtfs] syncing stop times");
-
-    const CHUNK: usize = 5_000;
-
-    let all_stop_times: Vec<(&str, &gtfs_structures::StopTime, Option<super::times::Timing>)> = gtfs
-      .trips
-      .iter()
-      .flat_map(|(trip_id, trip)| {
-        let timings = super::times::fill(&trip.stop_times);
-        trip.stop_times.iter().zip(timings).map(move |(st, timing)| (trip_id.as_str(), st, timing))
-      })
-      .collect();
-    let (mut orphans, mut interpolated) = (0usize, 0usize);
-
-    for chunk in all_stop_times.chunks(CHUNK) {
-      let mut trip_ids: Vec<String> = Vec::with_capacity(chunk.len());
-      let mut stop_ids: Vec<String> = Vec::with_capacity(chunk.len());
-      let mut sequences: Vec<i32> = Vec::with_capacity(chunk.len());
-      let mut arrivals: Vec<Option<i32>> = Vec::with_capacity(chunk.len());
-      let mut departures: Vec<Option<i32>> = Vec::with_capacity(chunk.len());
-      let mut estimated: Vec<bool> = Vec::with_capacity(chunk.len());
-
-      for (trip_id, st, timing) in chunk {
-        if !loaded.trips.contains(trip_id) || !loaded.stops.contains(st.stop.id.as_str()) {
-          orphans += 1;
-          continue;
-        }
-        let Some(timing) = timing else { continue };
-        interpolated += usize::from(timing.interpolated);
-
-        trip_ids.push(trip_id.to_string());
-        stop_ids.push(st.stop.id.clone());
-        sequences.push(st.stop_sequence as i32);
-        arrivals.push(timing.arrival.map(|t| t as i32));
-        departures.push(timing.departure.map(|t| t as i32));
-        estimated.push(timing.interpolated);
-      }
 
       let q = r#"
         INSERT INTO stop_times(region, provider, trip_id, stop_id, stop_sequence, arrival_time, departure_time, interpolated)
@@ -549,8 +548,8 @@ impl LocalGtfs {
         ON CONFLICT (region, provider, trip_id, stop_sequence) DO NOTHING
         "#;
       sqlx::query(q)
-        .bind(&trip_ids)
-        .bind(&stop_ids)
+        .bind(&st_trips)
+        .bind(&st_stops)
         .bind(&sequences)
         .bind(&arrivals)
         .bind(&departures)
@@ -561,8 +560,14 @@ impl LocalGtfs {
         .await?;
     }
 
-    if orphans > 0 {
-      tracing::warn!(orphans, "[gtfs] stop times referencing unloaded trips or stops");
+    if orphans > 0 || unshaped > 0 {
+      tracing::warn!(orphans, unshaped, "[gtfs] trips referencing unloaded routes, services or shapes");
+    }
+    if unusable > 0 {
+      tracing::warn!(unusable, "[gtfs] trips with fewer than two stop times left out");
+    }
+    if stop_orphans > 0 {
+      tracing::warn!(orphans = stop_orphans, "[gtfs] stop times referencing unloaded stops");
     }
     if interpolated > 0 {
       tracing::info!(interpolated, "[gtfs] stop times without a time interpolated between timepoints");
@@ -590,7 +595,6 @@ impl LocalGtfs {
   }
 }
 
-// components, to avoid depending on jiff
 fn naive_date(year: i16, month: i8, day: i8) -> crate::Result<chrono::NaiveDate> {
   chrono::NaiveDate::from_ymd_opt(year as i32, month as u32, day as u32)
     .ok_or_else(|| crate::Error::External(format!("invalid date in calendar.txt: {year}-{month}-{day}")))

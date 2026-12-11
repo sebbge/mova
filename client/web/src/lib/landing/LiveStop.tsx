@@ -1,9 +1,7 @@
 import {createSignal, For, Show} from 'solid-js';
-import {providerOf} from '~/lib/domain/providers';
 import Arrivals from '~/lib/stop/Arrivals';
 import parts from '~/lib/ui/sheet/parts.module.css';
 import SheetHeader from '~/lib/ui/sheet/SheetHeader';
-import SourceCredit from '~/lib/ui/SourceCredit';
 import type {DemoStop} from './demo';
 import styles from './LiveStop.module.css';
 import Phone from './Phone';
@@ -17,12 +15,12 @@ export default function LiveStop(props: {stops: DemoStop[]}) {
       {(s) => (
         <div class={styles.live}>
           <Show when={props.stops.length > 1}>
-            <div class={styles.try} role='group' aria-label='Probá con otra parada'>
+            <div class={styles.cities} role='group' aria-label='Probá con otra parada'>
               <For each={props.stops}>
                 {(other, i) => (
                   <button
                     type='button'
-                    class={styles.chip}
+                    class={styles.city}
                     aria-pressed={i() === current()}
                     onClick={() => setCurrent(i())}>
                     {other.label}
@@ -42,8 +40,6 @@ export default function LiveStop(props: {stops: DemoStop[]}) {
               </Show>
             </div>
           </Phone>
-
-          <SourceCredit provider={providerOf(s().id)} />
         </div>
       )}
     </Show>

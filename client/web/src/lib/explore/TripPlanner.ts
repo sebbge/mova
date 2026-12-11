@@ -1,57 +1,65 @@
 import type {FeatureCollection} from 'geojson';
-import {createEffect, createMemo, createSignal, on, type Accessor, type Setter} from 'solid-js';
+import {createEffect, createMemo, createSignal, on, onCleanup, type Accessor, type Setter} from 'solid-js';
+import {api} from '~/lib/api/client';
 import type {Itinerary, TravelMode} from '~/lib/api/types';
-import {endpointParam, parseEndpoint, type Endpoint} from '~/lib/trip/endpoint';
-import {busPath, tripFeatures} from '~/lib/trip/geometry';
-import {LiveBoard} from '~/lib/trip/LiveBoard';
+import {here} from '~/lib/domain/here';
+import type {PickedPoint} from '~/lib/map/layers/trip';
+import {Candidate, endpointParam, parseEndpoint, type Field} from '~/lib/trip/endpoint';
+import {busRide, tripFeatures, type Ride} from '~/lib/trip/geometry';
+import {busLegs, firstBus} from '~/lib/trip/itinerary';
+import {LiveBoard, type LiveBus} from '~/lib/trip/LiveBoard';
 import {fareProfile} from '~/lib/trip/profile';
-import {TripFeed} from '~/lib/trip/TripFeed';
+import {TripFeed, type Place} from '~/lib/trip/TripFeed';
+import {SheetLevel} from '~/lib/ui/sheet/Sheet';
 import type {MapUrl} from './MapUrl';
 
-type Field = 'a' | 'b';
-type Coord = [number, number];
+type TripStep = 'destination' | 'origin' | 'trip';
 
-const P = {trip: 'viaje', a: 'a', b: 'b', at: 'sale', mode: 'modo', option: 'opcion'} as const;
+const P = {trip: 'viaje', a: 'a', b: 'b', at: 'sale', mode: 'modo', option: 'opcion', detail: 'detalle'} as const;
+const EDITING: Record<Field, string> = {a: 'origen', b: 'destino'};
 
 // state in the url
 export class TripPlanner {
   readonly feed = new TripFeed();
   readonly live = new LiveBoard();
 
-  readonly #searching: Accessor<boolean>;
-  readonly #setSearching: Setter<boolean>;
-  readonly #searchField: Accessor<Field>;
-  readonly #setSearchField: Setter<Field>;
-  readonly #pickField: Accessor<Field | null>;
-  readonly #setPickField: Setter<Field | null>;
+  readonly #picking: Accessor<boolean>;
+  readonly #setPicking: Setter<boolean>;
+  readonly #preview: Accessor<Candidate | null>;
+  readonly #setPreview: Setter<Candidate | null>;
   readonly #center: Accessor<{lat: number; lng: number} | undefined>;
   readonly #setCenter: Setter<{lat: number; lng: number} | undefined>;
-  readonly #paths: Accessor<Map<number, Coord[]>>;
-  readonly #setPaths: Setter<Map<number, Coord[]>>;
+  readonly #rides: Accessor<Map<number, Ride>>;
+  readonly #setRides: Setter<Map<number, Ride>>;
   readonly #drawn: Accessor<Itinerary | null>;
+  readonly #detailed: Accessor<Itinerary | null>;
+  readonly #liveBuses: Accessor<LiveBus[] | null>;
 
   constructor(
     private readonly url: MapUrl,
-    private readonly childOpen: () => boolean
+    private readonly forget: () => Record<string, null>
   ) {
-    [this.#searching, this.#setSearching] = createSignal(false);
-    [this.#searchField, this.#setSearchField] = createSignal<Field>('b');
-    [this.#pickField, this.#setPickField] = createSignal<Field | null>(null);
+    [this.#picking, this.#setPicking] = createSignal(false);
+    [this.#preview, this.#setPreview] = createSignal<Candidate | null>(null);
     [this.#center, this.#setCenter] = createSignal<{lat: number; lng: number}>();
-    [this.#paths, this.#setPaths] = createSignal(new Map<number, Coord[]>());
+    [this.#rides, this.#setRides] = createSignal(new Map<number, Ride>());
 
     this.#drawn = createMemo(() => {
-      if (!this.active) return null;
-      const all = this.feed.itineraries;
-      return (this.option !== null ? all[this.option] : all[0]) ?? null;
+      if (this.#step !== 'trip') return null;
+      return this.feed.itineraries[this.selected] ?? null;
+    });
+    this.#detailed = createMemo(() => (this.detail ? this.#drawn() : null));
+    this.#liveBuses = createMemo(() => {
+      const itinerary = this.#detailed();
+      return itinerary ? this.live.buses(busLegs(itinerary)) : null;
     });
 
     createEffect(() =>
       this.feed.follow(
         this.active
           ? {
-              a: parseEndpoint(this.aRaw),
-              b: parseEndpoint(this.bRaw),
+              a: parseEndpoint(this.#aRaw),
+              b: parseEndpoint(this.#bRaw),
               at: this.at,
               mode: this.mode,
               payment: fareProfile.payment,
@@ -61,41 +69,41 @@ export class TripPlanner {
       )
     );
 
-    createEffect(() => {
-      if (this.active && !this.aRaw) this.url.select({[P.a]: 'aqui'}, true);
-    });
-
     createEffect(
       on(
-        () => this.active,
-        (active, was) => {
-          if (active && !was && !this.bRaw) this.openSearch('b');
-        }
+        () => this.#step,
+        () => {
+          this.#setPicking(false);
+          this.#setPreview(null);
+        },
+        {defer: true}
       )
     );
 
     createEffect(() => {
       const itinerary = this.#drawn();
-      this.#setPaths(new Map());
+      this.#setRides(new Map());
       if (!itinerary) return;
       void Promise.all(
-        itinerary.legs.map(async (leg, i) => (leg.mode === 'bus' ? ([i, await busPath(leg)] as const) : null))
+        itinerary.legs.map(async (leg, i) => (leg.mode === 'bus' ? ([i, await busRide(leg)] as const) : null))
       ).then((entries) => {
-        if (this.#drawn() === itinerary) this.#setPaths(new Map(entries.filter((e) => e !== null)));
+        if (this.#drawn() === itinerary) this.#setRides(new Map(entries.filter((e) => e !== null)));
       });
+    });
+
+    createEffect(() => this.live.watch(this.feed.itineraries.flatMap((i) => firstBus(i) ?? [])));
+    createEffect(() => {
+      const itinerary = this.#detailed();
+      if (!itinerary) return;
+      const legs = busLegs(itinerary);
+      this.live.watch(legs);
+      const timer = setInterval(() => this.live.watch(legs), LiveBoard.REFRESH_MS);
+      onCleanup(() => clearInterval(timer));
     });
   }
 
   get active(): boolean {
-    return this.url.has(P.trip);
-  }
-
-  get aRaw(): string | null {
-    return this.url.get(P.a);
-  }
-
-  get bRaw(): string | null {
-    return this.url.get(P.b);
+    return this.url.get(P.trip) !== null;
   }
 
   get at(): string | null {
@@ -106,87 +114,204 @@ export class TripPlanner {
     return this.url.get(P.mode) === 'pie' ? 'walk' : 'transit';
   }
 
-  get option(): number | null {
-    const raw = this.url.get(P.option);
-    return raw === null || Number.isNaN(Number(raw)) ? null : Number(raw);
+  get selected(): number {
+    return this.#option ?? 0;
+  }
+
+  get detail(): boolean {
+    return this.url.get(P.detail) !== null;
+  }
+
+  get detailed(): Itinerary | null {
+    return this.#detailed();
+  }
+
+  get liveBuses(): LiveBus[] | null {
+    return this.#liveBuses();
+  }
+
+  get field(): Field | null {
+    const step = this.#step;
+    return step === 'destination' ? 'b' : step === 'origin' ? 'a' : null;
   }
 
   get searching(): boolean {
-    return this.#searching();
+    return this.field !== null;
   }
 
-  get searchField(): Field {
-    return this.#searchField();
+  get picking(): boolean {
+    return this.searching && this.#picking();
+  }
+
+  get preview(): Candidate | null {
+    return this.searching ? this.#preview() : null;
+  }
+
+  get opposite(): Place | null {
+    const field = this.field;
+    if (field === 'a') return this.feed.b;
+    return field === 'b' && this.#editing === 'b' ? this.feed.a : null;
   }
 
   get center(): {lat: number; lng: number} | undefined {
     return this.#center();
   }
 
-  get picking(): Field | null {
-    if (!this.active || this.searching || this.childOpen()) return null;
-    const field = this.#pickField();
-    if (field) return field;
-    if (!this.aRaw || (this.aRaw === 'aqui' && this.feed.hereFailed)) return 'a';
-    if (!this.bRaw) return 'b';
-    return null;
+  get level(): SheetLevel | undefined {
+    if (!this.active) return undefined;
+    return this.picking ? SheetLevel.peek : SheetLevel.half;
+  }
+
+  get min(): SheetLevel | undefined {
+    return this.searching && !this.picking ? SheetLevel.half : undefined;
   }
 
   get drawing(): FeatureCollection | null {
-    return this.active ? tripFeatures(this.#drawn(), this.#paths(), this.feed.a, this.feed.b) : null;
+    if (!this.active) return null;
+    const field = this.field;
+    if (!field) return tripFeatures(this.#drawn(), this.#rides(), this.feed.a, this.feed.b);
+    const c = this.preview;
+    const preview: Place | null = c && {lat: c.lat, lng: c.lng, label: c.name};
+    return tripFeatures(null, new Map(), field === 'a' ? preview : this.feed.a, field === 'b' ? preview : this.feed.b);
   }
 
   get fitKey(): string | null {
-    if (!this.active || !(this.feed.a || this.feed.b)) return null;
-    const drawn = this.#drawn();
-    return `${this.aRaw}|${this.bRaw}|${this.option ?? 'list'}|${drawn?.departure ?? ''}|${drawn ? this.#paths().size : ''}`;
+    if (this.#step !== 'trip' || !(this.feed.a || this.feed.b)) return null;
+    return `${this.#aRaw}|${this.#bRaw}|${this.selected}|${this.#drawn()?.departure ?? ''}`;
+  }
+
+  get back(): (() => void) | undefined {
+    if (this.picking) return () => this.stopPicking();
+    if (this.#editing) return () => this.url.select({[P.trip]: ''});
+    if (this.#step === 'origin')
+      return () => this.url.select({[P.a]: null, [P.b]: null, [P.option]: null, [P.detail]: null});
+    return undefined;
   }
 
   setCenter(center: {lat: number; lng: number}) {
     this.#setCenter(center);
   }
 
-  openSearch(field: Field = 'b') {
+  start() {
     if (!this.active) this.url.select({[P.trip]: ''});
-    this.#setSearchField(field);
-    this.#setPickField(null);
-    this.#setSearching(true);
   }
 
-  closeSearch() {
-    this.#setSearching(false);
+  edit(field: Field) {
+    this.url.select({[P.trip]: EDITING[field]});
   }
 
-  pickOnMap(field: Field) {
-    this.#setSearching(false);
-    this.#setPickField(field);
+  leave() {
+    const back = this.back;
+    if (back) back();
+    else this.close();
   }
 
-  setPoint(field: Field, endpoint: Endpoint) {
-    this.#setPickField(null);
-    this.url.select({[P[field]]: endpointParam(endpoint), [P.option]: null});
+  showPreview(candidate: Candidate | null) {
+    this.#setPreview(candidate);
   }
 
-  choose(field: Field, endpoint: Endpoint) {
-    this.setPoint(field, endpoint);
-    if (field === 'b' || this.bRaw) this.#setSearching(false);
+  pickOnMap() {
+    this.#setPreview(null);
+    this.#setPicking(true);
+  }
+
+  stopPicking() {
+    this.#setPicking(false);
+    this.#setPreview(null);
+  }
+
+  pickPoint({lat, lng, stop}: PickedPoint) {
+    if (stop) {
+      this.#setPreview(Candidate.stop(stop.id, {lat, lng}, stop.name ?? 'Parada'));
+      return;
+    }
+    const candidate = Candidate.point({lat, lng});
+    this.#setPreview(candidate);
+    api
+      .reversePlace({lat, lng})
+      .then((near) => {
+        if (near && this.#preview() === candidate) this.#setPreview(Candidate.near(candidate, near));
+      })
+      .catch(() => {});
+  }
+
+  async confirm(candidate: Candidate) {
+    const field = this.field;
+    if (!field) return;
+    const value = endpointParam(candidate.endpoint);
+    if (field === 'b' && !this.#editing) {
+      const auto = !this.#aRaw && (await here.allowed());
+      this.url.select({
+        ...this.forget(),
+        [P.b]: value,
+        ...(auto ? {[P.a]: 'aqui'} : {}),
+        [P.option]: null,
+        [P.detail]: null,
+      });
+      return;
+    }
+    this.url.select({[P[field]]: value, [P.trip]: '', [P.option]: null, [P.detail]: null});
+  }
+
+  confirmHere() {
+    if (this.field === 'a') this.url.select({[P.a]: 'aqui', [P.trip]: '', [P.option]: null, [P.detail]: null});
   }
 
   swap() {
-    this.url.select({[P.a]: this.bRaw, [P.b]: this.aRaw, [P.option]: null});
+    this.url.select({[P.a]: this.#bRaw, [P.b]: this.#aRaw, [P.option]: null, [P.detail]: null});
   }
 
   setAt(at: string | null) {
-    this.url.select({[P.at]: at, [P.option]: null});
+    this.url.select({[P.at]: at, [P.option]: null, [P.detail]: null});
   }
 
-  setOption(index: number | null) {
-    this.url.select({[P.option]: index === null ? null : String(index)});
+  select(index: number) {
+    if (index !== this.selected) this.url.select({[P.option]: String(index)}, true);
+  }
+
+  openDetail() {
+    this.url.select({[P.detail]: ''});
+  }
+
+  closeDetail() {
+    this.url.select({[P.detail]: null});
   }
 
   close() {
-    this.#setSearching(false);
-    this.#setPickField(null);
-    this.url.select({[P.trip]: null, [P.a]: null, [P.b]: null, [P.at]: null, [P.mode]: null, [P.option]: null});
+    this.url.select({
+      [P.trip]: null,
+      [P.a]: null,
+      [P.b]: null,
+      [P.at]: null,
+      [P.mode]: null,
+      [P.option]: null,
+      [P.detail]: null,
+    });
+  }
+
+  get #aRaw(): string | null {
+    return this.url.get(P.a);
+  }
+
+  get #bRaw(): string | null {
+    return this.url.get(P.b);
+  }
+
+  get #option(): number | null {
+    const raw = this.url.get(P.option);
+    return raw === null || Number.isNaN(Number(raw)) ? null : Number(raw);
+  }
+
+  get #editing(): Field | null {
+    const raw = this.url.get(P.trip);
+    return raw === EDITING.a ? 'a' : raw === EDITING.b ? 'b' : null;
+  }
+
+  get #step(): TripStep | null {
+    if (!this.active) return null;
+    const editing = this.#editing;
+    if (editing === 'b' || !this.#bRaw) return 'destination';
+    if (editing === 'a' || !this.#aRaw) return 'origin';
+    return 'trip';
   }
 }

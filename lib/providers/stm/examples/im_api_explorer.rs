@@ -117,7 +117,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
   let token = auth["access_token"].as_str().expect("missing access_token in auth response").to_string();
   eprintln!("OK");
 
-  // Fetch /buses first to discover a real, active line.
   let line = SAMPLE_LINE;
   // let discovery_res = client.get(format!("{base}/buses")).bearer_auth(&token).send().await?;
   // let discovery_buses: Vec<serde_json::Value> = discovery_res.json().await.unwrap_or_default();

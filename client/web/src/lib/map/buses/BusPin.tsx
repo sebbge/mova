@@ -1,8 +1,10 @@
 import {createEffect, createSignal, For, on, Show, untrack} from 'solid-js';
 import type {Bus, BusFreshness} from '~/lib/api/types';
-import {delayLabel, splitCompanyLine} from '~/lib/format';
+import direction from '~/lib/assets/direction.svg?raw';
+import {arrivalSpoken, busLineParts, delayLabel, eta} from '~/lib/format';
 import MapTip from '~/lib/map/MapTip';
-import BusIcon from '~/lib/ui/icons/BusIcon';
+import bus from '~/lib/assets/bus.svg?raw';
+import Icon from '~/lib/ui/icons/Icon';
 import MetaIcon from '~/lib/ui/icons/MetaIcon';
 import {metaTags} from '~/lib/ui/icons/MetaIcons';
 import {companyOutlineVar, companyPinVar} from '~/lib/ui/palette';
@@ -20,12 +22,19 @@ export default function BusPin(props: {
   receded?: boolean; // far or off route, 44px tap
   compact?: boolean; // known line, icon only
   selected?: boolean; // open bus
+  leaving?: boolean;
+  eta?: number;
+  mapBearing?: number; // deg
   onSelect?: (bus: Bus) => void;
+  onHover?: (bus: Bus) => void; // mouse only
 }) {
   const hasDirection = () => props.bus.bearing_deg != null;
-  const parts = () =>
-    props.bus.company ? splitCompanyLine(props.bus.line, props.bus.company) : {line: props.bus.line};
+  const parts = () => busLineParts(props.bus);
   const number = () => parts().line;
+  const label = () =>
+    (props.bus.line ? `Bus de la línea ${props.bus.line}` : 'Bus sin línea confirmada') +
+    PRECISION[props.bus.freshness] +
+    (props.eta === undefined ? '' : `, ${arrivalSpoken({eta: props.eta, live: true})}`);
 
   // shortest turn, 350° -> 10° is 20°
   let heading = untrack(() => props.bus.bearing_deg) ?? 0;
@@ -42,17 +51,22 @@ export default function BusPin(props: {
     )
   );
 
+  const onScreen = () => rotation() - (props.mapBearing ?? 0);
+
   const [hovering, setHovering] = createSignal(false); // mouse only, tip built lazily
 
-  // ellipse from the number length, no dom measure
-  const reach = () => {
+  // from the number length, no dom measure
+  const half = () => {
     const n = number().length;
-    const a = props.compact ? 14 : Math.max(14, (12 + n * (n > 4 ? 6.6 : 7.2)) / 2);
-    const t = (rotation() * Math.PI) / 180;
-    return 1 / Math.hypot(Math.sin(t) / a, Math.cos(t) / 14) + 3;
+    return props.compact ? 14 : Math.max(14, (12 + n * (n > 4 ? 6.6 : 7.2)) / 2);
   };
 
-  // or the map reads a background click
+  const reach = () => {
+    const t = (onScreen() * Math.PI) / 180;
+    return 1 / Math.hypot(Math.sin(t) / half(), Math.cos(t) / 14) + 3;
+  };
+
+  // not onClick, delegated it reaches the map first
   const select = (e: MouseEvent) => {
     e.stopPropagation();
     props.onSelect?.(props.bus);
@@ -67,17 +81,19 @@ export default function BusPin(props: {
           [styles.dimmed]: Boolean(props.dimmed),
           [styles.receded]: Boolean(props.receded),
           [styles.selected]: Boolean(props.selected),
+          [styles.leaving]: Boolean(props.leaving),
         }}
         style={{'--pin': companyPinVar(props.bus.company), '--pin-outline': companyOutlineVar(props.bus.company)}}
-        onClick={select}
-        onPointerEnter={(e) => setHovering(e.pointerType === 'mouse')}
+        on:click={select}
+        onPointerEnter={(e) => {
+          setHovering(e.pointerType === 'mouse');
+          if (e.pointerType === 'mouse') props.onHover?.(props.bus);
+        }}
         onPointerLeave={() => setHovering(false)}
-        aria-label={`Bus de la línea ${props.bus.line}${PRECISION[props.bus.freshness]}`}>
+        aria-label={label()}>
         <Show when={hasDirection()}>
-          <span class={styles.dir} style={{rotate: `${rotation()}deg`, '--reach': `${reach()}px`}} aria-hidden='true'>
-            <svg viewBox='0 0 12 12' width='12' height='12'>
-              <path d='M6 0 L11 9 L6 7 L1 9 Z' />
-            </svg>
+          <span class={styles.dir} style={{rotate: `${onScreen()}deg`, '--reach': `${reach()}px`}} aria-hidden='true'>
+            <Icon svg={direction} size={12} />
           </span>
         </Show>
 
@@ -89,13 +105,19 @@ export default function BusPin(props: {
             </span>
           }>
           <span class={`${styles.badge} ${styles.compact}`}>
-            <BusIcon />
+            <Icon svg={bus} />
+          </span>
+        </Show>
+
+        <Show when={props.eta !== undefined}>
+          <span class={styles.eta} style={{'--half': `${half()}px`}} aria-hidden='true'>
+            {eta(props.eta)}
           </span>
         </Show>
 
         <Show when={parts().company && !props.compact}>
           <span class={styles.company} aria-hidden='true'>
-            {props.bus.company}
+            {parts().company}
           </span>
         </Show>
       </button>

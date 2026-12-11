@@ -28,7 +28,15 @@ fn platform(raw: &str) -> Option<StopName> {
 pub fn company_name(code: u32) -> String {
   match code {
     10 => "COETC".into(),
+    13 => "CASANOVA".into(),
+    18 => "COPSA".into(),
     20 => "COME".into(),
+    29 => "CITA".into(),
+    32 => "SAN ANTONIO".into(),
+    33 => "CODELESTE".into(),
+    35 => "TALA-PANDO".into(),
+    39 => "ZEBALLOS HERMANOS".into(),
+    41 => "RUTAS DEL NORTE".into(),
     50 => "CUTCSA".into(),
     70 => "UCOT".into(),
     _ => code.to_string(),
@@ -40,7 +48,7 @@ mod tests {
   use super::{company_name, route_name, stop_name};
 
   #[test]
-  fn names_online_companies_like_the_api() {
+  fn names_companies_by_code() {
     assert_eq!(company_name(50), "CUTCSA");
     assert_eq!(company_name(99), "99");
   }

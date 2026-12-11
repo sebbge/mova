@@ -7,7 +7,7 @@ mod timetable;
 mod tests;
 
 pub use fare::{Fare, Rider};
-pub use query::{Itinerary, Leg, Mode, Place, Query};
+pub use query::{Itinerary, Leg, LineChoice, Mode, Place, Query};
 use raptor::Raptor;
 
 use std::sync::Arc;
@@ -35,6 +35,10 @@ impl Planner {
     let raptor = Arc::new(Raptor::new(transit));
     raptor.clone().spawn();
     Self { raptor }
+  }
+
+  pub async fn ready(&self) -> bool {
+    self.raptor.ready().await
   }
 
   pub async fn plan(&self, query: Query) -> Result<Vec<Itinerary>> {

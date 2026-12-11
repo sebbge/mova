@@ -3,13 +3,30 @@ use crate::{Result, format};
 use std::collections::HashMap;
 
 pub type LinesByStop = HashMap<String, Vec<String>>;
-pub type HeadsignsByShape = HashMap<String, String>;
+pub type EndsByShape = HashMap<String, Ends>;
+
+pub struct Ends {
+  pub origin: Option<String>,
+  pub destination: String,
+}
+
+/// Ids from the same feed's GTFS
+pub struct Variant {
+  pub id: String,
+  pub route: String,
+  pub direction: u8,
+  pub origin: Option<String>,
+  pub destination: String,
+  pub stops: Vec<String>,
+  pub shape: Option<String>,
+}
 
 pub struct Static {
   pub gtfs: Vec<u8>,
+  pub variants: Vec<Variant>,
   pub lines_by_stop: Option<LinesByStop>,
-  /// Destination per shape, overrides `trip_headsign`
-  pub headsigns: Option<HeadsignsByShape>,
+  /// Per shape, overrides the destination
+  pub ends: Option<EndsByShape>,
 }
 
 pub struct StopName {

@@ -1,6 +1,8 @@
 import {createSignal, For, Show, untrack} from 'solid-js';
 import type {TravelMode} from '~/lib/api/types';
+import chevronDown from '~/lib/assets/chevron-down.svg?raw';
 import {localIso} from '~/lib/format';
+import Icon from '~/lib/ui/icons/Icon';
 import {slide, transition} from '~/lib/ui/motion';
 import {CATEGORIES, fareProfile, PAYMENTS} from './profile';
 import styles from './TripOptions.module.css';
@@ -17,7 +19,7 @@ function Chip(props: {on: boolean; onClick: () => void; children: string}) {
   );
 }
 
-export default function TripOptions(props: {mode: TravelMode; at: string | null; onAt?: (at: string | null) => void}) {
+export default function TripOptions(props: {mode: TravelMode; at: string | null; onAt: (at: string | null) => void}) {
   const opened = untrack(() => props.at); // opens with the trip's time
   const [when, setWhen] = createSignal<'now' | 'depart'>(opened ? 'depart' : 'now');
   const [stamp, setStamp] = createSignal(opened ?? localIso(new Date()));
@@ -25,7 +27,7 @@ export default function TripOptions(props: {mode: TravelMode; at: string | null;
 
   function pickWhen(next: 'now' | 'depart') {
     setWhen(next);
-    props.onAt?.(next === 'now' ? null : stamp());
+    props.onAt(next === 'now' ? null : stamp());
   }
 
   return (
@@ -45,7 +47,7 @@ export default function TripOptions(props: {mode: TravelMode; at: string | null;
           type='datetime-local'
           value={stamp()}
           onInput={(e) => setStamp(e.currentTarget.value)}
-          onChange={() => stamp() && props.onAt?.(stamp())}
+          onChange={() => stamp() && props.onAt(stamp())}
           aria-label='Hora de salida'
         />
       </Show>
@@ -59,9 +61,7 @@ export default function TripOptions(props: {mode: TravelMode; at: string | null;
           onClick={() => setFareOpen(!fareOpen())}>
           <span class={styles.label}>Boleto</span>
           <span class={styles.fareValue}>{fareProfile.label}</span>
-          <svg viewBox='0 0 24 24' width='16' height='16' aria-hidden='true'>
-            <path d='M6 9l6 6 6-6' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' />
-          </svg>
+          <Icon svg={chevronDown} size={16} />
         </button>
         <Show when={fareOpen()}>
           <div

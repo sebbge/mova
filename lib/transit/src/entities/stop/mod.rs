@@ -1,13 +1,20 @@
 use super::*;
 
 mod corridor;
+mod key;
+mod pass;
+mod repository;
+mod sources;
 use super::bus::{Bus, BusFreshness, Line};
 use crate::sdk::arrivals::{UpcomingArrival, UpcomingByLine};
+use crate::sdk::geo::Point;
+use crate::sdk::provider::Service;
 use crate::sdk::vehicles::BusEntry;
 
 pub(crate) use corridor::forget_shapes;
-
-mod repository;
+pub use key::StopKey;
+pub(crate) use pass::StopPass;
+pub(crate) use sources::SourceStops;
 
 pub type StopLines = HashMap<ServiceKey, StopLine>;
 
@@ -21,7 +28,7 @@ impl ServiceKey {
   }
 }
 
-///# GET <MOVA>/stops/{stop_id}/arrivals
+///# GET <MOVA>/stop/arrivals/{region}/{id}
 #[derive(Debug, Serialize, Deserialize)]
 pub struct StopDetail {
   /// ETAs count from here
@@ -29,7 +36,7 @@ pub struct StopDetail {
   pub lines: Vec<StopLine>,
 }
 
-///# GET <MOVA>/stops/{stop_id}/schedule
+///# GET <MOVA>/stop/schedule/{region}/{id}
 /// Absolute times, cacheable until midnight
 #[derive(Debug, Serialize, Deserialize)]
 pub struct StopSchedule {
@@ -49,27 +56,40 @@ pub struct ScheduledLine {
   pub interpolated: bool,
 }
 
-///# GET <MOVA>/stops/{stop_id}
+///# GET <MOVA>/stop/{region}/{id}
 /// GTFS only, prerendered by the web
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Stop {
-  pub stop_id: String,
+  pub stop_id: StopKey,
+  /// By priority
+  pub sources: Vec<String>,
+  pub services: Vec<Service>,
   pub stop_name: String,
   /// Platforms only: station and number
   pub station: Option<String>,
   pub platform: Option<String>,
+  #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+  pub terminal: bool,
   /// Department of the point
   pub area: Option<String>,
   pub lat: f64,
   pub lng: f64,
   pub bearing_rad: Option<f64>,
-  /// Refs of this same point, leader first
-  pub siblings: Vec<String>,
+  /// Same point, leader first
+  pub siblings: Vec<Sibling>,
   pub lines: Vec<StopRoute>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+pub struct Sibling {
+  pub id: StopKey,
+  pub sources: Vec<String>,
+  pub services: Vec<Service>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
 pub struct StopRoute {
+  pub provider: String,
   pub line: String,
   /// Department of the line page, not always the stop's
   #[serde(skip_serializing_if = "Option::is_none")]
@@ -81,14 +101,20 @@ pub struct StopRoute {
 #[skip_serializing_none]
 #[derive(Debug, Serialize, Deserialize, sqlx::FromRow)]
 pub struct StopItem {
-  pub id: String,
+  #[sqlx(flatten)]
+  pub id: StopKey,
   pub name: String,
   pub lat: f64,
   pub lng: f64,
-  /// Providers sharing the point, only when several
-  pub providers: Option<Vec<String>>,
+  /// Whole shelter's, own first
+  pub sources: Vec<String>,
+  #[sqlx(json)]
+  pub services: Vec<Service>,
   pub station: Option<String>,
   pub platform: Option<String>,
+  #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+  #[sqlx(skip)]
+  pub terminal: bool,
   /// Terminal outline, `[lng, lat, lng, lat, …]`
   pub footprint: Option<Vec<f64>>,
 }
@@ -96,7 +122,8 @@ pub struct StopItem {
 #[skip_serializing_none]
 #[derive(Debug, Serialize, Deserialize, sqlx::FromRow)]
 pub struct StopHit {
-  pub id: String,
+  #[sqlx(flatten)]
+  pub id: StopKey,
   pub name: String,
   pub lat: f64,
   pub lng: f64,
@@ -260,7 +287,7 @@ impl StopArrival {
   /// ETA from scheduled time between bus and stop
   /// Observed pace, else a plausible schedule, else commercial speed
   pub fn from_approaching_bus(bus: &Bus, row: &ApproachingBusRow, had_eta: bool, observed_s: Option<f64>) -> Self {
-    let waiting = !had_eta && bus.seen.speed.unwrap_or(0.0) < Self::DEPARTED_KMH;
+    let waiting = !had_eta && bus.seen.speed.is_some_and(|kmh| kmh < Self::DEPARTED_KMH);
     let scheduled = row.scheduled_s.filter(|&s| Self::PLAUSIBLE_KMH.contains(&(row.remaining_m / s * 3.6)));
     let fallback = row.remaining_m / (Self::FALLBACK_KMH / 3.6);
     let (secs, source) = match (observed_s, scheduled) {
@@ -327,7 +354,7 @@ impl StopLine {
     state: &crate::Transit,
     scope: &Scope,
     stop_id: &str,
-    stop_at: Option<&crate::sdk::geo::Point>,
+    at: &Point,
     mut lines: StopLines,
     upcoming: UpcomingByLine,
     live: &HashMap<String, Line>,
@@ -337,15 +364,16 @@ impl StopLine {
     let shape_ids: Vec<String> =
       upcoming.values().flatten().filter_map(|u| u.bus.shape_id.clone()).collect::<HashSet<_>>().into_iter().collect();
     let headsigns = Self::shape_headsigns(&state.db, scope, &shape_ids).await.unwrap_or_default();
+    let ending = Self::ending_shapes(&state.db, scope, stop_id, &shape_ids).await.unwrap_or_default();
     let mut by_service: HashMap<ServiceKey, (String, Option<String>, Vec<StopArrival>)> = HashMap::new();
     for (line_id, buses) in upcoming {
-      for u in &buses {
+      for u in buses.iter().filter(|u| u.bus.shape_id.as_ref().is_none_or(|s| !ending.contains(s))) {
         let destination =
           u.bus.shape_id.as_ref().and_then(|s| headsigns.get(s)).cloned().or_else(|| u.bus.destination.clone());
         let mut arrival = StopArrival::from_upcoming(u);
         // corridor pace wins over the provider API
-        if let (Some(stop), Some(shape)) = (stop_at, u.bus.shape_id.as_deref()) {
-          arrival.estimates.corridor_s = corridor::eta_secs(state, scope, shape, &u.bus.location, stop).await;
+        if let Some(shape) = u.bus.shape_id.as_deref() {
+          arrival.estimates.corridor_s = corridor::eta_secs(state, scope, shape, &u.bus.location, at).await;
           if let Some(secs) = arrival.estimates.corridor_s {
             arrival.eta = Some((secs / 60.0).round() as i64);
             arrival.source = ArrivalSource::Corridor;
@@ -379,60 +407,51 @@ impl StopLine {
       .filter(|a| a.live)
       .filter_map(|a| a.bus.as_ref().map(|b| b.seen.id.clone()))
       .collect();
-    let mut non_rt_ids: Vec<String> =
-      lines.iter().filter(|(k, _)| !covered.contains(*k)).map(|(_, l)| l.line.clone()).collect();
-    non_rt_ids.sort();
-    non_rt_ids.dedup();
+    let line_ids: Vec<String> = live.keys().cloned().collect();
+    let all_buses = Line::collect_deduped(&line_ids, live);
 
-    if !non_rt_ids.is_empty() {
-      let all_buses = Line::collect_deduped(&non_rt_ids, live);
-      if !all_buses.is_empty() {
-        let bus_meta: HashMap<String, &Bus> = all_buses.iter().map(|b| (b.seen.id.clone(), b)).collect();
+    if !all_buses.is_empty()
+      && let Ok(rows) = StopArrival::query_approaching(&state.db, scope, stop_id, &all_buses).await
+    {
+      use crate::cache::BusTracker;
+      let bus_meta: HashMap<String, &Bus> = all_buses.iter().map(|b| (b.seen.id.clone(), b)).collect();
+      let ghosts = state.cache.tracker().stop_ghosts(scope.region.id(), stop_id).await;
+      let mut computed: HashMap<ServiceKey, (String, Option<String>, Vec<StopArrival>)> = HashMap::new();
+      for row in rows {
+        let Some(bus) = bus_meta.get(&row.bus_id).filter(|_| !claimed.contains(&row.bus_id)) else {
+          continue;
+        };
+        let destination = row.headsign.clone().or_else(|| bus.seen.destination.clone());
+        let key = ServiceKey::new(&row.line, destination.as_deref());
+        if covered.contains(&key) {
+          continue;
+        }
+        let observed = match row.shape_id.as_deref() {
+          Some(shape) => corridor::eta_secs(state, scope, shape, &bus.seen.location, at).await,
+          None => None,
+        };
+        let had_eta = ghosts.contains_key(&BusTracker::key(scope.provider, &row.bus_id));
+        let arrival = StopArrival::from_approaching_bus(bus, &row, had_eta, observed);
+        computed.entry(key).or_insert_with(|| (row.line.clone(), destination, vec![])).2.push(arrival);
+      }
 
-        if let Ok(rows) = StopArrival::query_approaching(&state.db, scope, stop_id, &all_buses).await {
-          use crate::cache::BusTracker;
-          let ghosts = state.cache.tracker().stop_ghosts(scope.region.id(), stop_id).await;
-          let mut computed: HashMap<ServiceKey, (String, Option<String>, Vec<StopArrival>)> = HashMap::new();
-          for row in rows {
-            let Some(bus) = bus_meta.get(&row.bus_id).filter(|_| !claimed.contains(&row.bus_id)) else {
-              continue;
-            };
-            let destination = row.headsign.clone().or_else(|| bus.seen.destination.clone());
-            let observed = match (stop_at, row.shape_id.as_deref()) {
-              (Some(stop), Some(shape)) => corridor::eta_secs(state, scope, shape, &bus.seen.location, stop).await,
-              _ => None,
-            };
-            let had_eta = ghosts.contains_key(&BusTracker::key(scope.provider, &row.bus_id));
-            let arrival = StopArrival::from_approaching_bus(bus, &row, had_eta, observed);
-            computed
-              .entry(ServiceKey::new(&row.line, destination.as_deref()))
-              .or_insert_with(|| (row.line.clone(), destination, vec![]))
-              .2
-              .push(arrival);
-          }
+      for (line_id, destination, mut live_arrivals) in computed.into_values() {
+        StopArrival::merge(&mut live_arrivals);
+        if live_arrivals.is_empty() {
+          continue;
+        }
 
-          for (key, (line_id, destination, mut live_arrivals)) in computed {
-            if covered.contains(&key) {
-              continue;
-            }
-            StopArrival::merge(&mut live_arrivals);
-            if live_arrivals.is_empty() {
-              continue;
-            }
+        let stop_line = Self::slot(&mut lines, &line_id, destination.as_deref());
+        let has_rt = live_arrivals.first().is_some_and(|a| a.live);
 
-            let stop_line = Self::slot(&mut lines, &line_id, destination.as_deref());
-            let has_rt = live_arrivals.first().is_some_and(|a| a.live);
-
-            if has_rt {
-              live_arrivals.extend(stop_line.arrivals.iter().cloned());
-              StopArrival::merge(&mut live_arrivals);
-              stop_line.arrivals = live_arrivals;
-            } else if let (Some(first_gtfs), Some(first_live)) =
-              (stop_line.arrivals.first_mut(), live_arrivals.into_iter().next())
-            {
-              first_gtfs.bus = first_live.bus;
-            }
-          }
+        if has_rt {
+          live_arrivals.extend(stop_line.arrivals.iter().cloned());
+          StopArrival::merge(&mut live_arrivals);
+          stop_line.arrivals = live_arrivals;
+        } else if let (Some(first_gtfs), Some(first_live)) =
+          (stop_line.arrivals.first_mut(), live_arrivals.into_iter().next())
+        {
+          first_gtfs.bus = first_live.bus;
         }
       }
     }
@@ -450,7 +469,7 @@ impl StopLine {
     state: &crate::Transit,
     scope: &Scope,
     stop_id: &str,
-    stop_at: Option<&crate::sdk::geo::Point>,
+    at: &Point,
     lines: &mut StopLines,
     positions: &HashMap<String, Line>,
   ) {
@@ -493,8 +512,12 @@ impl StopLine {
       }
     }
 
-    let ghost_ids: Vec<String> =
-      ghost_map.keys().filter(|id| !current_rt_bus_ids.contains(id.as_str())).cloned().collect();
+    let ghost_ids: Vec<String> = ghost_map
+      .keys()
+      .filter(|id| BusTracker::split_key(id).is_some_and(|(p, _)| p == provider))
+      .filter(|id| !current_rt_bus_ids.contains(id.as_str()))
+      .cloned()
+      .collect();
 
     let mut ghost_count = 0usize;
     for id in ghost_ids {
@@ -516,12 +539,12 @@ impl StopLine {
 
       // from the last sighting at corridor pace, minus elapsed
       let elapsed_s = (chrono::Utc::now().timestamp() - last_seen_epoch).max(0) as f64;
-      let reprojected = match (stop_at, entry.arrival.bus.as_ref()) {
-        (Some(stop), Some(bus)) => match bus.seen.shape_id.as_deref() {
-          Some(shape) => corridor::eta_secs(state, scope, shape, &bus.seen.location, stop).await,
+      let reprojected = match entry.arrival.bus.as_ref() {
+        Some(bus) => match bus.seen.shape_id.as_deref() {
+          Some(shape) => corridor::eta_secs(state, scope, shape, &bus.seen.location, at).await,
           None => None,
         },
-        _ => None,
+        None => None,
       };
       let adjusted_eta = match reprojected {
         Some(secs) => Some(((secs - elapsed_s) / 60.0).round() as i64),
@@ -582,6 +605,7 @@ impl StopLine {
         if let Some(bus) = best {
           snap.bearing_deg = snap.bearing_deg.or(bus.bearing_deg);
           snap.headsign = snap.headsign.clone().or(bus.headsign.clone());
+          snap.service = snap.service.or(bus.service);
           snap.still = bus.still;
           snap.seen.speed = bus.seen.speed;
           if bus.freshness != BusFreshness::Live {
@@ -701,22 +725,113 @@ impl StopLine {
   }
 }
 
-use super::bus::Lines;
 use crate::scope::Scope;
-use crate::sdk::vehicles::Vehicles;
+
+impl Stop {
+  fn at(&self) -> Point {
+    Point { lat: self.lat, lng: self.lng }
+  }
+
+  fn is_terminal(name: &str, station: Option<&str>) -> bool {
+    let lower = name.to_lowercase();
+    station.is_some()
+      || ["terminal", "intercambiador"].iter().any(|word| {
+        lower.strip_prefix(word).is_some_and(|rest| !rest.starts_with(|c: char| c.is_alphanumeric() || c == '_'))
+      })
+  }
+
+  fn served(&self, state: &crate::Transit) -> Vec<(Scope, Vec<String>)> {
+    let mut served: Vec<(Scope, Vec<String>)> = Vec::new();
+    for route in &self.lines {
+      match served.iter_mut().find(|(s, _)| s.provider == route.provider) {
+        Some((_, lines)) => lines.push(route.line.clone()),
+        None => match state.resolve(&route.provider) {
+          Ok(scope) => served.push((scope, vec![route.line.clone()])),
+          Err(e) => tracing::warn!(error = ?e, "[stops] line of an unknown provider"),
+        },
+      }
+    }
+    served
+  }
+
+  pub async fn buses(&self, state: &crate::Transit) -> crate::Result<Vec<Bus>> {
+    let mut buses = Vec::new();
+    for (scope, lines) in self.served(state) {
+      let positions = Line::fetch(state, &scope, &lines).await?;
+      buses.extend(Line::collect_deduped(&lines, &positions));
+    }
+    Ok(buses)
+  }
+}
 
 impl StopLine {
+  async fn of_provider(
+    state: &crate::Transit,
+    scope: &Scope,
+    stop_id: &str,
+    at: &Point,
+    routes: &[String],
+  ) -> crate::Result<StopLines> {
+    let static_lines = Self::get(&state.db, scope, stop_id).await?;
+    let mut scheduled: Vec<String> = static_lines.values().map(|l| l.line.clone()).collect();
+    scheduled.sort();
+    scheduled.dedup();
+    let mut served: Vec<String> = routes.iter().chain(&scheduled).cloned().collect();
+    served.sort();
+    served.dedup();
+
+    let upcoming = async {
+      let Some(arrivals) = scope.arrivals() else { return Default::default() };
+      let upcoming = arrivals.upcoming(stop_id, &scheduled).await.map_err(crate::Error::from);
+      state.health.observe_arrivals(scope.provider, &upcoming);
+      upcoming.unwrap_or_default()
+    };
+    let (mut upcoming, positions) = tokio::join!(upcoming, Line::fetch(state, scope, &served));
+    Line::observe_upcoming(state, scope, at, &mut upcoming).await;
+    let positions = positions.unwrap_or_default();
+
+    let mut lines = Self::fuse(state, scope, stop_id, at, static_lines, upcoming, &positions).await;
+    Self::apply_ghosts(state, scope, stop_id, at, &mut lines, &positions).await;
+    Self::attach_past_stop_buses(state, scope, stop_id, &mut lines, &positions).await;
+    Self::attach_shapeless(state, scope, &mut lines, &positions).await;
+    Ok(lines)
+  }
+
+  fn absorb(lines: &mut StopLines, other: StopLines) {
+    use std::collections::hash_map::Entry;
+    for (key, line) in other {
+      match lines.entry(key) {
+        Entry::Occupied(mut found) => {
+          let mine = found.get_mut();
+          mine.arrivals.extend(line.arrivals);
+          StopArrival::merge(&mut mine.arrivals);
+          if mine.company.is_empty() {
+            mine.company = line.company;
+          }
+        }
+        Entry::Vacant(slot) => {
+          slot.insert(line);
+        }
+      }
+    }
+  }
+
   /// Same-authority buses placed here by their operator, name checked against code
-  async fn attach_relayed(state: &crate::Transit, scope: &Scope, stop_id: &str, lines: &mut StopLines) {
+  async fn attach_relayed(
+    state: &crate::Transit,
+    key: &StopKey,
+    served: &[(Scope, Vec<String>)],
+    lines: &mut StopLines,
+  ) {
     let others: Vec<Scope> = state
       .scopes()
-      .filter(|s| s.region == scope.region && s.provider != scope.provider)
-      .filter(|s| matches!(s.vehicles(), Some(Vehicles::Fleet(_))))
+      .filter(|s| s.region == key.region && !served.iter().any(|(o, _)| o.provider == s.provider))
+      .filter(|s| s.fleet().is_some())
       .collect();
     if others.is_empty() {
       return;
     }
-    let name = match Stop::name(&state.db, scope, stop_id).await {
+    let name = match Stop::name(&state.db, key).await {
       Ok(Some(name)) => match_key(&name),
       Ok(None) => return,
       Err(e) => {
@@ -726,8 +841,9 @@ impl StopLine {
     };
 
     let tracker = state.cache.tracker();
+    let id = key.to_string();
     let is_here = |stop: &Option<crate::sdk::vehicles::StopRef>| {
-      stop.as_ref().is_some_and(|p| p.id == stop_id && match_key(&p.name) == name)
+      stop.as_ref().is_some_and(|p| p.id == id && match_key(&p.name) == name)
     };
     for other in others {
       tracker.touch(other.provider);
@@ -760,47 +876,20 @@ fn match_key(raw: &str) -> String {
   raw.chars().filter(char::is_ascii_alphanumeric).map(|c| c.to_ascii_uppercase()).collect()
 }
 impl StopDetail {
-  pub async fn assemble(state: &crate::Transit, scope: &Scope, stop_id: &str) -> crate::Result<Self> {
-    // gtfs departures
-    let static_lines = StopLine::get(&state.db, scope, stop_id).await?;
-    let mut line_ids: Vec<String> = static_lines.values().map(|l| l.line.clone()).collect();
-    line_ids.sort();
-    line_ids.dedup();
+  pub async fn assemble(state: &crate::Transit, key: &StopKey) -> crate::Result<Self> {
+    let stop = Stop::load(state, key).await?;
+    let (at, served) = (stop.at(), stop.served(state));
 
-    // provider arrivals + line buses
-    let upcoming = async {
-      match scope.arrivals() {
-        Some(arrivals) => arrivals.upcoming(stop_id, &line_ids).await.unwrap_or_default(),
-        None => Default::default(),
-      }
-    };
-    let (mut upcoming_lines, live_lines, stop) =
-      tokio::join!(upcoming, Line::fetch(state, scope, &line_ids), Stop::load(state, scope, stop_id));
-    let at = stop.ok().map(|s| crate::sdk::geo::Point { lat: s.lat, lng: s.lng });
-    if let Some(at) = &at {
-      Line::observe_upcoming(state, scope, at, &mut upcoming_lines).await;
+    let found = futures_util::future::join_all(
+      served.iter().map(|(scope, routes)| StopLine::of_provider(state, scope, &key.id, &at, routes)),
+    )
+    .await;
+    let mut lines = StopLines::new();
+    for provider_lines in found {
+      StopLine::absorb(&mut lines, provider_lines?);
     }
-
-    // merge
-    Ok(Self::build(state, scope, stop_id, at, static_lines, upcoming_lines, live_lines.unwrap_or_default()).await)
-  }
-
-  pub async fn build(
-    state: &crate::Transit,
-    scope: &Scope,
-    stop_id: &str,
-    stop_at: Option<crate::sdk::geo::Point>,
-    static_lines: StopLines,
-    upcoming: UpcomingByLine,
-    positions: Lines,
-  ) -> Self {
-    let at = stop_at.as_ref();
-    let mut lines = StopLine::fuse(state, scope, stop_id, at, static_lines, upcoming, &positions).await;
-    StopLine::apply_ghosts(state, scope, stop_id, at, &mut lines, &positions).await;
-    StopLine::attach_past_stop_buses(state, scope, stop_id, &mut lines, &positions).await;
-    StopLine::attach_shapeless(state, scope, &mut lines, &positions).await;
-    StopLine::attach_relayed(state, scope, stop_id, &mut lines).await;
-    Self::from_lines(lines)
+    StopLine::attach_relayed(state, key, &served, &mut lines).await;
+    Ok(Self::from_lines(lines))
   }
 
   fn from_lines(line_map: StopLines) -> Self {

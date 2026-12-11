@@ -1,5 +1,6 @@
 use crate::BusmatickConfig;
-use crate::api::{codesa, colonia};
+use crate::api::{Source, codesa, colonia};
+use crate::sdk::gtfs;
 use crate::sdk::prelude::*;
 
 use std::sync::Arc;
@@ -10,24 +11,25 @@ use tokio::sync::RwLock;
 pub struct Busmatick {
   http: reqwest::Client,
   base: String,
+  source: Source,
   company: &'static str,
   tag: String,
 }
 impl Busmatick {
-  pub fn new(id: &str, company: &'static str, config: &BusmatickConfig) -> Result<Self> {
-    Ok(Self::with(http::client(Duration::from_secs(15))?, id, company, config))
+  pub fn new(id: &str, company: &'static str, source: Source, config: &BusmatickConfig) -> Result<Self> {
+    Ok(Self::with(http::client(Duration::from_secs(15))?, id, company, source, config))
   }
 
   pub fn legacy_tls(id: &str, company: &'static str, config: &BusmatickConfig) -> Result<Self> {
-    Ok(Self::with(http::legacy_tls_client(Duration::from_secs(15))?, id, company, config))
+    Ok(Self::with(http::legacy_tls_client(Duration::from_secs(15))?, id, company, Source::Xml, config))
   }
 
-  fn with(http: reqwest::Client, id: &str, company: &'static str, config: &BusmatickConfig) -> Self {
-    Self { http, base: config.base.clone(), company, tag: format!("[{id}/avl]") }
+  fn with(http: reqwest::Client, id: &str, company: &'static str, source: Source, config: &BusmatickConfig) -> Self {
+    Self { http, base: config.base.clone(), source, company, tag: format!("[{id}/avl]") }
   }
 
   async fn markers(&self) -> Result<Vec<crate::api::Marker>> {
-    crate::api::markers(&self.http, &self.base, self.company, &self.tag).await
+    self.source.markers(&self.http, &self.base, self.company, &self.tag).await
   }
 }
 #[async_trait::async_trait]
@@ -43,6 +45,8 @@ pub struct Codesa {
   base: String,
 }
 impl Codesa {
+  const AGENCY: gtfs::Agency<'static> = gtfs::Agency { id: "codesa", name: "CODESA", url: "https://www.codesa.com.uy" };
+
   pub fn new(config: &BusmatickConfig) -> Result<Self> {
     Ok(Self { http: http::client(Duration::from_secs(60))?, base: config.base.clone() })
   }
@@ -57,10 +61,10 @@ impl Feed for Codesa {
     let trips = codesa::parse_sheet(&codesa::sheet(&self.http).await?)?;
     let variants = codesa::variants(&self.http, &self.base, &trips).await;
 
-    let gtfs = tokio::task::spawn_blocking(move || codesa::synthesize(&trips, &variants))
+    let gtfs = tokio::task::spawn_blocking(move || codesa::synthesize(&trips, &variants, Self::AGENCY))
       .await
       .map_err(|e| Error::External(format!("feed synthesis panicked: {e}")))??;
-    Ok(Static { gtfs, lines_by_stop: None, headsigns: None })
+    Ok(Static { gtfs, variants: vec![], lines_by_stop: None, ends: None })
   }
 }
 
@@ -73,7 +77,7 @@ pub struct Solantigua {
 }
 impl Solantigua {
   pub fn new(config: &BusmatickConfig) -> Result<Self> {
-    let avl = Busmatick::new("solantigua", "SOL ANTIGUA", config)?;
+    let avl = Busmatick::new("solantigua", "SOL ANTIGUA", Source::Xml, config)?;
     Ok(Self { http: http::client(Duration::from_secs(60))?, avl, shapes: Arc::default() })
   }
 
@@ -109,7 +113,7 @@ impl Feed for Solantigua {
       Ok(shapes) => *self.shapes.write().await = Some(Arc::new(shapes)),
       Err(e) => tracing::warn!(error = ?e, "[solantigua/gtfs] no shape index, buses go unbound"),
     }
-    Ok(Static { gtfs, lines_by_stop: None, headsigns: None })
+    Ok(Static { gtfs, variants: vec![], lines_by_stop: None, ends: None })
   }
 }
 

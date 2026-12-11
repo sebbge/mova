@@ -1,5 +1,6 @@
 // https://seguitubus.trescruces.com.uy SeguíTuBus, Tres Cruces
 use super::index::Index;
+use crate::names;
 use crate::sdk::prelude::*;
 
 use chrono::{Datelike, FixedOffset, NaiveDateTime, Utc};
@@ -89,12 +90,13 @@ impl Service {
       id: BusEntry::identity(&self.company, &self.bus_number),
       unit: self.bus_number,
       line: format::line_name(line),
+      line_hint: None,
       company: self.company,
       location: Point { lat, lng },
       speed: None,
       shape_id: None,
-      origin: Some(format::place_name(&self.origin)),
-      destination: Some(format::place_name(&self.destination)),
+      origin: Some(names::place_name(&self.origin)),
+      destination: Some(names::place_name(&self.destination)),
       timestamp,
       delay_min,
       stop: None,

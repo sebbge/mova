@@ -1,6 +1,29 @@
 import solid from '@astrojs/solid-js';
 import {defineConfig, envField} from 'astro/config';
 
+function catalog() {
+  const id = 'virtual:catalog';
+  let api = '';
+  let body: Promise<string> | undefined;
+  const fetchCatalog = async () => {
+    const res = await fetch(`${api}/catalog`);
+    if (!res.ok) throw new Error(`${api}/catalog: ${res.status}`);
+    return `export default ${await res.text()};`;
+  };
+  return {
+    name: 'catalog',
+    configResolved(config: {env: Record<string, string>}) {
+      api = config.env.PUBLIC_API_URL ?? '';
+    },
+    resolveId: (source: string) => (source === id ? `\0${id}` : undefined),
+    load(resolved: string) {
+      if (resolved !== `\0${id}`) return;
+      body ??= fetchCatalog();
+      return body;
+    },
+  };
+}
+
 export default defineConfig({
   output: 'static',
   outDir: '../../.artifact/web',
@@ -16,6 +39,8 @@ export default defineConfig({
     },
   },
   vite: {
+    plugins: [catalog()],
+    define: {__BUILD__: JSON.stringify(Date.now().toString(36))},
     optimizeDeps: {exclude: ['maplibre-gl']}, // prebundling 404s the maplibre worker
     worker: {format: 'es'}, // maplibre loads its worker as a module
   },

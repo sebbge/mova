@@ -79,18 +79,16 @@ impl BusTracker {
   }
 
   /// Raw ids
-  pub async fn missing_ids(&self, provider: &str, line: Option<&str>, seen_ids: &HashSet<String>) -> Vec<String> {
+  pub async fn missing_ids(&self, provider: &str, seen_ids: &HashSet<String>) -> Vec<String> {
     let prefix = format!("{provider}:");
     self
       .buses
       .read()
       .await
-      .iter()
-      .filter_map(|(key, entry)| key.strip_prefix(&prefix).map(|raw| (raw, entry)))
-      .filter(|(raw, entry)| {
-        !seen_ids.contains(*raw) && line.is_none_or(|line| entry.bus.as_ref().is_some_and(|bus| bus.seen.line == line))
-      })
-      .map(|(raw, _)| raw.to_string())
+      .keys()
+      .filter_map(|key| key.strip_prefix(&prefix))
+      .filter(|raw| !seen_ids.contains(*raw))
+      .map(str::to_string)
       .collect()
   }
 

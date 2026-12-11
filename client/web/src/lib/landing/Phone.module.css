@@ -35,6 +35,6 @@
 .island {
   inline-size: 32%;
   block-size: 40%;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-full);
   background: var(--device-island);
 }

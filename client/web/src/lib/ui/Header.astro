@@ -1,20 +1,18 @@
 ---
 import styles from './Header.module.css';
-import {BackLink, Brand, TripQuery} from './HeaderParts';
+import {BackLink, TripQuery} from './HeaderParts';
 import ThemeToggle from './ThemeToggle';
 
 interface Props {
   back?: string;
-  brand?: boolean; // screens without a title
 }
 
-const {back, brand} = Astro.props;
+const {back} = Astro.props;
 ---
 
 <header class={styles.header}>
   <div class={styles.inner}>
     {back && <BackLink href={back} />}
-    {brand && <Brand />}
     <TripQuery />
     <ThemeToggle client:load class={styles.theme} />
   </div>

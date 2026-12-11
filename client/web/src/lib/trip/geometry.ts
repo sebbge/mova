@@ -1,56 +1,100 @@
 import type {Feature, FeatureCollection} from 'geojson';
 import {api} from '~/lib/api/client';
 import type {BusLeg, Itinerary, TripPlace} from '~/lib/api/types';
-import {serviceOf} from '~/lib/domain/providers';
+import {RouteTrack} from '~/lib/map/RouteTrack';
+import {shownLines} from './itinerary';
 import type {Place} from './TripFeed';
 
 type Coord = [number, number];
 
-// straight path if it can't be cut
-export async function busPath(leg: BusLeg): Promise<Coord[]> {
-  if (!leg.shape_id) return leg.path;
+export type TripMark = 'O' | 'D' | 'up' | 'down' | 'swap';
+
+interface RideStop {
+  cluster: string | null;
+  at: Coord;
+  bearing: number;
+}
+
+export interface Ride {
+  path: Coord[];
+  stops: RideStop[];
+}
+
+export async function busRide(leg: BusLeg): Promise<Ride> {
   try {
-    const shape = await api.shape(`${leg.provider}-${leg.shape_id}`);
-    const coords = shape.shape?.coordinates as Coord[] | undefined;
-    if (!coords || coords.length < 2) return leg.path;
-    const start = nearest(coords, leg.from.lng, leg.from.lat, 0);
-    const end = nearest(coords, leg.to.lng, leg.to.lat, start);
-    if (end <= start) return leg.path;
-    return [[leg.from.lng, leg.from.lat], ...coords.slice(start, end + 1), [leg.to.lng, leg.to.lat]];
+    const variant = await api.variant(leg.variant);
+    const board = variant.stops.findIndex((s) => s.stop_id === leg.from.id);
+    const alight = board < 0 ? -1 : variant.stops.findIndex((s, i) => i > board && s.stop_id === leg.to.id);
+    if (!variant.shape || alight < 0) return straightRide(leg);
+    const track = new RouteTrack(variant.shape, variant.stops);
+    return {
+      path: track.span(board, alight),
+      stops: variant.stops.slice(board, alight + 1).map((stop, k) => ({
+        cluster: stop.cluster,
+        at: track.points[board + k],
+        bearing: track.bearing(board + k),
+      })),
+    };
   } catch {
-    return leg.path;
+    return straightRide(leg);
   }
+}
+
+function straightRide(leg: BusLeg): Ride {
+  const path = leg.path;
+  return {
+    path,
+    stops: path.map((at, k) => ({
+      cluster: null,
+      at,
+      bearing: k + 1 < path.length ? RouteTrack.heading(at, path[k + 1]) : RouteTrack.heading(path[k - 1] ?? at, at),
+    })),
+  };
 }
 
 export function tripFeatures(
   itinerary: Itinerary | null,
-  paths: Map<number, Coord[]>,
+  rides: Map<number, Ride>,
   a: Place | null,
   b: Place | null
 ): FeatureCollection {
   const features: Feature[] = [];
+  const point = (at: Coord, properties: Record<string, unknown>): Feature => ({
+    type: 'Feature',
+    geometry: {type: 'Point', coordinates: at},
+    properties,
+  });
 
-  itinerary?.legs.forEach((leg, i) => {
-    if (leg.mode === 'walk') {
-      features.push({
-        type: 'Feature',
-        geometry: {type: 'LineString', coordinates: [coord(leg.from), coord(leg.to)]},
-        properties: {kind: 'walk'},
-      });
-      return;
-    }
-    const service = serviceOf(`${leg.provider}-`);
+  const legs = itinerary?.legs ?? [];
+  const buses = legs.flatMap((leg, i) => (leg.mode === 'bus' ? [[i, leg] as const] : []));
+
+  for (const leg of legs) {
+    if (leg.mode !== 'walk') continue;
     features.push({
       type: 'Feature',
-      geometry: {type: 'LineString', coordinates: paths.get(i) ?? leg.path},
-      properties: {kind: 'bus', service},
+      geometry: {type: 'LineString', coordinates: [coord(leg.from), coord(leg.to)]},
+      properties: {kind: 'walk'},
     });
-    for (const stop of [leg.from, leg.to]) {
-      features.push({
-        type: 'Feature',
-        geometry: {type: 'Point', coordinates: coord(stop)},
-        properties: {kind: 'transfer', service},
-      });
+  }
+
+  buses.forEach(([i, leg], n) => {
+    const ride = rides.get(i) ?? straightRide(leg);
+    features.push({type: 'Feature', geometry: {type: 'LineString', coordinates: ride.path}, properties: {kind: 'bus'}});
+    for (const stop of ride.stops.slice(1, -1)) {
+      features.push(point(stop.at, {kind: 'pass', bearing: stop.bearing, cluster: stop.cluster}));
+    }
+    const [first, last] = [ride.stops[0], ride.stops[ride.stops.length - 1]];
+    const prev = buses[n - 1]?.[1];
+    const next = buses[n + 1]?.[1];
+    const swap = next?.from.id === leg.to.id;
+    if (first && prev?.to.id !== leg.from.id) {
+      const mark: TripMark = prev ? 'up' : 'O';
+      features.push(point(first.at, {kind: 'mark', mark, cluster: first.cluster, down: '', up: boarding(leg)}));
+    }
+    if (last) {
+      const mark: TripMark = !next ? 'D' : swap ? 'swap' : 'down';
+      const up = next && swap ? boarding(next) : '';
+      features.push(point(last.at, {kind: 'mark', mark, cluster: last.cluster, down: leg.line, up}));
     }
   });
 
@@ -58,33 +102,17 @@ export function tripFeatures(
     [a, 'origin', 'A'],
     [b, 'destination', 'B'],
   ] as const) {
-    if (!place) continue;
-    features.push({
-      type: 'Feature',
-      geometry: {type: 'Point', coordinates: [place.lng, place.lat]},
-      properties: {kind, label},
-    });
+    if (place) features.push(point([place.lng, place.lat], {kind, label}));
   }
 
   return {type: 'FeatureCollection', features};
 }
 
-function coord(p: TripPlace): Coord {
-  return [p.lng, p.lat];
+function boarding(leg: BusLeg): string {
+  const {shown, more} = shownLines(leg);
+  return shown.map((choice) => choice.line).join(', ') + (more ? ` +${more}` : '');
 }
 
-function nearest(coords: Coord[], lng: number, lat: number, from: number): number {
-  const scale = Math.cos((lat * Math.PI) / 180);
-  let best = from;
-  let bestD = Infinity;
-  for (let i = from; i < coords.length; i++) {
-    const dx = (coords[i][0] - lng) * scale;
-    const dy = coords[i][1] - lat;
-    const d = dx * dx + dy * dy;
-    if (d < bestD) {
-      bestD = d;
-      best = i;
-    }
-  }
-  return best;
+function coord(p: TripPlace): Coord {
+  return [p.lng, p.lat];
 }

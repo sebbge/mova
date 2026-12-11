@@ -1,0 +1,31 @@
+.scroller {
+  --fade-start: 0px;
+  --fade-end: 0px;
+  display: block;
+  min-width: 0;
+  overflow: auto hidden;
+  white-space: nowrap;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+  user-select: none;
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--fade-start),
+    #000 calc(100% - var(--fade-end)),
+    transparent
+  );
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* inside a drag surface */
+.panX {
+  touch-action: pan-x;
+}
+
+.inner {
+  display: inline-block;
+}

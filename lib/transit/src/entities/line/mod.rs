@@ -1,6 +1,34 @@
+use super::stop::StopKey;
+use crate::sdk::provider::Service;
 use serde::{Deserialize, Serialize};
 
+mod course;
 mod repository;
+mod variants;
+pub(crate) use variants::{Pattern, Variants};
+
+///# GET <MOVA>/line/courses/{provider}/{line}?stop=
+#[derive(Debug, Serialize, Deserialize)]
+pub struct LineCourse {
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub outbound: Option<CourseSide>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub inbound: Option<CourseSide>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CourseSide {
+  pub route_id: String,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub company: Option<String>,
+  pub direction_id: i16,
+  pub variant: String,
+  pub variants: Vec<String>,
+  pub origin: Option<String>,
+  pub destination: Option<String>,
+  pub trips: i64,
+  pub serves: bool,
+}
 
 ///# GET <MOVA>/routes/search?q={term}
 #[derive(Debug, Serialize, Deserialize, sqlx::FromRow)]
@@ -12,23 +40,26 @@ pub struct Route {
   pub region: String,
   /// Department with most of its stops
   pub area: Option<String>,
+  #[sqlx(json)]
+  pub service: Service,
 }
 
-///# GET <MOVA>/route/shape/:provider/:route_id?direction_id=0|1
-///# GET <MOVA>/shape/:provider/:shape_id
+///# GET <MOVA>/variant/{provider}/{id}
+///# GET <MOVA>/shape/{provider}/{shape_id}
 #[derive(Debug, Serialize, Deserialize)]
-pub struct RouteShape {
+pub struct Variant {
+  pub variant_id: String,
   pub route_id: String,
-  /// Drawn shape
-  pub shape_id: Option<String>,
   pub direction_id: i16,
+  pub origin: Option<String>,
   pub headsign: Option<String>,
+  pub shape_id: Option<String>,
   pub shape: serde_json::Value,
   pub stops: Vec<RouteStop>,
   pub available_directions: Vec<DirectionInfo>,
 }
 
-///# GET <MOVA>/route/times/:provider/:route_id?direction_id=0&shape_id=&stop=
+///# GET <MOVA>/variant/times/{provider}/{id}?stop=
 #[derive(Debug, Serialize, Deserialize)]
 pub struct RouteTimes {
   /// Next trip time per stop (s from midnight), `null` where it skips
@@ -41,11 +72,11 @@ pub struct DirectionInfo {
   pub headsign: Option<String>,
 }
 
-#[derive(Debug, Serialize, Deserialize, sqlx::FromRow)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct RouteStop {
-  pub stop_id: String,
+  pub stop_id: StopKey,
   /// Shelter ref
-  pub cluster: String,
+  pub cluster: StopKey,
   pub stop_name: String,
   #[serde(skip_serializing_if = "Option::is_none")]
   pub area: Option<String>,
@@ -70,7 +101,7 @@ pub enum DayType {
   Sunday,
 }
 
-///# GET <MOVA>/route/schedule/:provider/:route_id?direction_id=0&stop=<id>&day=habil|sabado|domingo
+///# GET <MOVA>/route/schedule/{provider}/{route_id}?direction_id=0&stop=<id>&day=habil|sabado|domingo
 #[derive(Debug, Serialize, Deserialize)]
 pub struct RouteSchedule {
   pub day: DayType,

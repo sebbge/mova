@@ -2,6 +2,7 @@ use super::{Grid, Pattern, Stop, Time, Timetable, Transfer, Trip, Walking};
 use crate::fare::FareCatalog;
 use mova_sdk::fares::FareProduct;
 use mova_transit::entities::service_day::ServiceDay;
+use mova_transit::entities::stop::StopKey;
 
 use rustc_hash::FxHashMap;
 
@@ -11,7 +12,7 @@ impl Timetable {
   pub fn build(day: ServiceDay, fares: Vec<FareProduct>) -> Self {
     let ServiceDay { date, stops: day_stops, trips: day_trips } = day;
 
-    let (stops, clusters): (Vec<Stop>, Vec<String>) =
+    let (stops, clusters): (Vec<Stop>, Vec<StopKey>) =
       day_stops.into_iter().map(|s| (Stop { id: s.id, name: s.name, location: s.location }, s.cluster)).unzip();
 
     let mut trips = Vec::with_capacity(day_trips.len());
@@ -24,7 +25,13 @@ impl Timetable {
         .map(|st| Time { arrival: st.arrival, departure: st.departure.max(st.arrival), interpolated: st.interpolated })
         .collect();
       groups.entry(sequence).or_default().push((trips.len() as u32, times));
-      trips.push(Trip { route: trip.route, line: trip.line, headsign: trip.headsign, shape_id: trip.shape_id });
+      trips.push(Trip {
+        variant: trip.variant,
+        line: trip.line,
+        company: trip.company,
+        service: trip.service,
+        headsign: trip.headsign,
+      });
     }
 
     let mut patterns = Vec::new();

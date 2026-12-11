@@ -9,7 +9,7 @@ export interface StopHit {
 }
 
 // mouse only, hidden while moving and under buses
-export function hoverStops(map: MapLibreMap, layers: readonly string[], onHover: (hit: StopHit | null) => void) {
+export function hoverStops(map: MapLibreMap, layers: () => readonly string[], onHover: (hit: StopHit | null) => void) {
   let hovered: string | null = null;
   let moving = false;
 
@@ -21,7 +21,7 @@ export function hoverStops(map: MapLibreMap, layers: readonly string[], onHover:
 
   const hover = (point: PointLike) => {
     if (moving) return;
-    const present = layers.filter((l) => map.getLayer(l));
+    const present = layers().filter((l) => map.getLayer(l));
     const feature = present.length ? map.queryRenderedFeatures(point, {layers: present})[0] : undefined;
     const props = feature?.properties;
     if (!feature || !props?.stop_id) return leave();

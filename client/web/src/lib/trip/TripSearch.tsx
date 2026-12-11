@@ -1,130 +1,189 @@
-import {createSignal, onCleanup, onMount, Show} from 'solid-js';
-import {createStore} from 'solid-js/store';
-import type {TravelMode} from '~/lib/api/types';
-import {fly, transition} from '~/lib/ui/motion';
-import type {Endpoint} from './endpoint';
-import SearchResults from './SearchResults';
-import TripOptions from './TripOptions';
+import {createEffect, createSignal, on, onCleanup, onMount, Show} from 'solid-js';
+import cross from '~/lib/assets/cross.svg?raw';
+import locateFixed from '~/lib/assets/locate-fixed.svg?raw';
+import mapPin from '~/lib/assets/map-pin.svg?raw';
+import search from '~/lib/assets/search.svg?raw';
+import {here} from '~/lib/domain/here';
+import Icon from '~/lib/ui/icons/Icon';
+import {useSheet} from '~/lib/ui/sheet/context';
+import {SheetLevel} from '~/lib/ui/sheet/Sheet';
+import type {Candidate, Field} from './endpoint';
+import SearchResults, {CandidateDetail} from './SearchResults';
 import type {Place} from './TripFeed';
 import styles from './TripSearch.module.css';
+import {TripHeader} from './TripSheet';
 
-type Field = 'a' | 'b';
+const COPY: Record<Field, {title: string; confirm: string; target: string; opposite: string}> = {
+  a: {title: '¿Desde dónde salís?', confirm: 'Desde aquí', target: 'el origen', opposite: 'Hacia'},
+  b: {title: '¿A dónde vas?', confirm: 'Ir hacia aquí', target: 'el destino', opposite: 'Desde'},
+};
+
+// keyboard covers lower half
+const softKeyboard = () => matchMedia('(pointer: coarse)').matches;
 
 export default function TripSearch(props: {
-  a: Place | null;
-  b: Place | null;
   field: Field;
-  near?: {lat: number; lng: number};
-  mode: TravelMode;
-  at: string | null;
-  onPoint?: (field: Field, endpoint: Endpoint, label: string) => void;
-  onPick?: (field: Field) => void;
-  onSwap?: () => void;
-  onAt?: (at: string | null) => void;
-  onClose?: () => void;
+  opposite: Place | null;
+  near: {lat: number; lng: number} | undefined;
+  preview: Candidate | null;
+  picking: boolean;
+  onPreview: (candidate: Candidate | null) => void;
+  onConfirm: (candidate: Candidate) => void;
+  onHere: () => void;
+  onPick: () => void;
+  onStopPicking: () => void;
+  onBack: () => void;
 }) {
-  const [active, setActive] = createSignal<Field>('b');
-  const [terms, setTerms] = createStore<Record<Field, string>>({a: '', b: ''});
-  const inputs: Partial<Record<Field, HTMLInputElement>> = {};
-  let panel!: HTMLDivElement;
-  const term = () => terms[active()].trim();
+  const [term, setTerm] = createSignal('');
+  const [locating, setLocating] = createSignal(false);
+  const [hereFailed, setHereFailed] = createSignal(false);
+  const copy = () => COPY[props.field];
+  const sheet = useSheet();
+  let input: HTMLInputElement | undefined;
+  let panel: HTMLDivElement | undefined;
 
   onMount(() => {
-    setActive(props.field);
     const opener = document.activeElement as HTMLElement | null;
-    inputs[props.field]?.focus();
     onCleanup(() => opener?.focus());
   });
 
-  // focus trap, escape closes the panel only
-  function trap(e: KeyboardEvent) {
-    if (e.key === 'Escape') {
-      e.stopPropagation();
-      props.onClose?.();
-      return;
+  // the focused control unmounts
+  createEffect(
+    on(
+      () => props.picking,
+      (picking) => (picking ? panel : input)?.focus()
+    )
+  );
+
+  function escape(e: KeyboardEvent) {
+    if (e.key !== 'Escape') return;
+    e.stopPropagation();
+    props.onBack();
+  }
+
+  function raise() {
+    if (softKeyboard()) sheet?.raise(SheetLevel.full);
+  }
+
+  function clear() {
+    setTerm('');
+    props.onPreview(null);
+    input?.focus();
+  }
+
+  function select(candidate: Candidate | null) {
+    if (candidate) {
+      input?.blur();
+      if (softKeyboard()) sheet?.lower(SheetLevel.half);
     }
-    if (e.key !== 'Tab') return;
-    const focusable = [...panel.querySelectorAll<HTMLElement>('button:not(:disabled), input')];
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
-    if (e.shiftKey && document.activeElement === first) {
-      e.preventDefault();
-      last?.focus();
-    } else if (!e.shiftKey && document.activeElement === last) {
-      e.preventDefault();
-      first?.focus();
+    props.onPreview(candidate);
+  }
+
+  async function locate() {
+    if (locating()) return;
+    setLocating(true);
+    setHereFailed(false);
+    try {
+      await here.locate();
+      props.onHere();
+    } catch {
+      setHereFailed(true);
+    } finally {
+      setLocating(false);
     }
   }
 
-  function type(which: Field, value: string) {
-    setTerms(which, value);
-    setActive(which);
-  }
-
-  function choose(endpoint: Endpoint, label: string) {
-    const which = active();
-    setTerms(which, '');
-    props.onPoint?.(which, endpoint, label);
-    if (which === 'a' && !props.b) {
-      setActive('b');
-      inputs.b?.focus();
-    }
-  }
-
-  const Input = (p: {field: Field; label: string; placeholder: string}) => (
-    <div class={styles.field}>
-      <span class={`${styles.dot} ${p.field === 'a' ? styles.origin : styles.destination}`} aria-hidden='true'>
-        {p.field.toUpperCase()}
-      </span>
-      <input
-        ref={(el) => (inputs[p.field] = el)}
-        value={terms[p.field]}
-        onInput={(e) => type(p.field, e.currentTarget.value)}
-        onFocus={() => setActive(p.field)}
-        placeholder={p.placeholder}
-        aria-label={p.label}
-        type='search'
-      />
-    </div>
+  const byName = () => (
+    <button class={styles.link} onClick={() => props.onStopPicking()}>
+      Buscar por nombre
+    </button>
   );
 
   return (
-    <div
-      ref={(el) => {
-        panel = el;
-        transition(el, fly('8px'), {enter: 200, leave: 120});
-      }}
-      class={styles.panel}
-      role='dialog'
-      aria-modal='true'
-      aria-label='Planificar viaje'
-      tabindex='-1'
-      on:keydown={trap}>
-      <div class={styles.fields}>
-        <Input field='a' label='Origen' placeholder={props.a?.label ?? 'Origen'} />
-        <Input field='b' label='Destino' placeholder={props.b?.label ?? '¿A dónde vas?'} />
-        <button class={styles.swap} onClick={() => props.onSwap?.()} aria-label='Invertir origen y destino'>
-          <svg viewBox='0 0 24 24' width='18' height='18' aria-hidden='true'>
-            <path
-              d='M8 4v16M8 4L4 8M8 4l4 4M16 20V4M16 20l-4-4M16 20l4-4'
-              fill='none'
-              stroke='currentColor'
-              stroke-width='2'
-              stroke-linecap='round'
-              stroke-linejoin='round'
-            />
-          </svg>
-        </button>
+    <>
+      <TripHeader />
+
+      <div class={styles.body} on:keydown={escape}>
+        <Show
+          when={!props.picking}
+          fallback={
+            <div ref={panel} class={`${styles.picking} sheet-scroll`} tabindex='-1'>
+              <Show
+                when={props.preview}
+                fallback={
+                  <>
+                    <p class={styles.hint}>Tocá el mapa o una parada para elegir {copy().target}.</p>
+                    {byName()}
+                  </>
+                }>
+                {(candidate) => (
+                  <CandidateDetail candidate={candidate()} confirm={copy().confirm} onConfirm={props.onConfirm}>
+                    {byName()}
+                  </CandidateDetail>
+                )}
+              </Show>
+            </div>
+          }>
+          <section class={styles.query} aria-labelledby='trip-query'>
+            <h3 id='trip-query' class={styles.title}>
+              {copy().title}
+            </h3>
+            <Show when={props.opposite}>
+              {(other) => (
+                <span class={styles.tag}>
+                  {copy().opposite}: {other().label}
+                </span>
+              )}
+            </Show>
+            <div class={styles.search}>
+              <Icon svg={search} size={20} />
+              <input
+                ref={input}
+                value={term()}
+                onInput={(e) => setTerm(e.currentTarget.value)}
+                onFocus={raise}
+                placeholder='Buscar dirección, parada o lugar'
+                aria-labelledby='trip-query'
+                autocomplete='off'
+                type='search'
+              />
+              <Show when={term()}>
+                <button class={styles.clear} onClick={clear} aria-label='Borrar búsqueda'>
+                  <Icon svg={cross} size={16} />
+                </button>
+              </Show>
+            </div>
+            <div class={styles.shortcuts}>
+              <Show when={props.field === 'a'}>
+                <button
+                  class={styles.shortcut}
+                  classList={{[styles.dim]: !here.granted}}
+                  aria-busy={locating() || undefined}
+                  onClick={() => void locate()}>
+                  <Icon svg={locateFixed} size={18} />
+                  Mi ubicación
+                </button>
+              </Show>
+              <button class={styles.shortcut} onClick={() => props.onPick()}>
+                <Icon svg={mapPin} size={18} />
+                Elegir en el mapa
+              </button>
+            </div>
+            <Show when={hereFailed()}>
+              <p class={styles.hint}>No pudimos obtener tu ubicación. Revisá el permiso del navegador.</p>
+            </Show>
+          </section>
+
+          <SearchResults
+            term={term().trim()}
+            near={props.near}
+            selected={props.preview}
+            confirm={copy().confirm}
+            onSelect={select}
+            onConfirm={props.onConfirm}
+          />
+        </Show>
       </div>
-
-      <SearchResults term={term()} near={props.near} onChoose={choose} onPick={() => props.onPick?.(active())} />
-      <Show when={!term()}>
-        <TripOptions mode={props.mode} at={props.at} onAt={props.onAt} />
-      </Show>
-
-      <button class={styles.done} onClick={() => props.onClose?.()}>
-        Listo
-      </button>
-    </div>
+    </>
   );
 }

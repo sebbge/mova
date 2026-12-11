@@ -1,15 +1,18 @@
 use axum::Json;
 use axum::extract::{FromRequestParts, Path, Query, State};
-use axum::http::StatusCode;
+use axum::http::{HeaderValue, StatusCode, header};
+use axum::response::Response;
 
 pub mod bus;
+pub mod catalog;
+pub mod coverage;
 pub mod health;
 pub mod place;
 pub mod plan;
 pub mod routes;
 pub mod stop;
 
-use crate::transit::{entities, scope::Scope};
+use crate::transit::{Encoding, entities, entities::stop::StopKey, scope::Scope};
 
 /// `{provider}/{id}` path, provider resolved
 pub struct Scoped {
@@ -27,6 +30,22 @@ impl FromRequestParts<crate::State> for Scoped {
       .map_err(|e| crate::Error::BadRequest(e.body_text()))?;
     let scope = state.transit.resolve(&provider)?;
     Ok(Self { scope, provider, id })
+  }
+}
+
+/// `{region}/{id}` stop path, `region` the authority slug
+pub struct Keyed(pub StopKey);
+
+impl FromRequestParts<crate::State> for Keyed {
+  type Rejection = crate::Error;
+
+  async fn from_request_parts(parts: &mut axum::http::request::Parts, state: &crate::State) -> crate::Result<Self> {
+    let Path((slug, id)) = Path::<(String, String)>::from_request_parts(parts, state)
+      .await
+      .map_err(|e| crate::Error::BadRequest(e.body_text()))?;
+    let key =
+      StopKey::from_parts(&slug, &id).ok_or_else(|| crate::transit::Error::NotFound(format!("stop {slug}/{id}")))?;
+    Ok(Self(key))
   }
 }
 
@@ -58,4 +77,16 @@ pub fn point(raw: &str) -> crate::Result<crate::sdk::geo::Point> {
     return Err(invalid());
   }
   Ok(crate::sdk::geo::Point { lat, lng })
+}
+
+fn precompressed(body: Vec<u8>, enc: Encoding, content_type: &'static str) -> Response {
+  let mut res = Response::new(axum::body::Body::from(body));
+  let h = res.headers_mut();
+  h.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
+  // caches must not mix encodings
+  h.insert(header::VARY, HeaderValue::from_static("accept-encoding"));
+  if let Some(name) = enc.header() {
+    h.insert(header::CONTENT_ENCODING, HeaderValue::from_static(name));
+  }
+  res
 }

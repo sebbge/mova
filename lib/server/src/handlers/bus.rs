@@ -14,7 +14,7 @@ pub async fn list(State(state): State<crate::State>, Query(query): Query<RegionQ
   Ok(Json(buses))
 }
 
-///# GET <MOVA>/line/buses/:provider/:id
+///# GET <MOVA>/line/buses/{provider}/{id}
 pub async fn line(
   State(state): State<crate::State>,
   Scoped { scope, provider, id: line_id }: Scoped,

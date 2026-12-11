@@ -1,6 +1,8 @@
+import type {ExpressionSpecification} from 'maplibre-gl';
 import busSvg from '~/lib/assets/bus.svg?raw';
 import type {Service} from '~/lib/domain/providers';
 import {outline, pinColor, pinOutline} from '~/lib/map/paint';
+import {strokeIcon} from './icon';
 
 const [vbX, vbY, vbW, vbH] = (busSvg.match(/viewBox="([^"]+)"/)?.[1] ?? '0 0 1 1').split(/\s+/).map(Number);
 const busPath = new Path2D(busSvg.match(/ d="([^"]+)"/)?.[1] ?? '');
@@ -169,8 +171,50 @@ function halved(
   }
 }
 
+// under 12.75 the route dots shrink
+export const TERMINAL_ZOOMS = [11, 12.75, 14, 17];
+export const TERMINAL_HALF = [6, 9, 11, 16]; // px, half side, the image is 32
+
+export const TERMINAL_SIZE = [
+  'interpolate',
+  ['linear'],
+  ['zoom'],
+  ...TERMINAL_ZOOMS.flatMap((z, i) => [z, TERMINAL_HALF[i] / 16]),
+] as ExpressionSpecification;
+
+export const belowTerminal = (textSize: number, gap: number) =>
+  [
+    'interpolate',
+    ['linear'],
+    ['zoom'],
+    ...TERMINAL_ZOOMS.flatMap((z, i) => [z, ['literal', [0, (TERMINAL_HALF[i] + gap) / textSize]]]),
+  ] as ExpressionSpecification;
+
 // 64 image px, 32 on screen
 export function routeTerminalImage(letter: 'O' | 'D', color: string, selected: boolean, size = 64): ImageData | null {
+  const [fill, ink] = selected ? [color, outline()] : [outline(), color];
+  return terminalSquare(fill, ink, size, (ctx) => {
+    ctx.font = `700 ${Math.round(size * 0.5)}px system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(letter, size / 2, size / 2 + size * 0.03);
+  });
+}
+
+export function routeTerminalIcon(svg: string, color: string, size = 64): ImageData | null {
+  const side = size * 0.56;
+  return terminalSquare(outline(), color, size, (ctx) => {
+    ctx.strokeStyle = color;
+    strokeIcon(ctx, svg, (size - side) / 2, (size - side) / 2, side, 2.75);
+  });
+}
+
+function terminalSquare(
+  fill: string,
+  ink: string,
+  size: number,
+  mark: (ctx: CanvasRenderingContext2D) => void
+): ImageData | null {
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
@@ -180,7 +224,6 @@ export function routeTerminalImage(letter: 'O' | 'D', color: string, selected: b
 
   const ring = size * 0.09;
   const side = size - ring;
-  const [fill, ink] = selected ? [color, outline()] : [outline(), color];
 
   roundedRect(ctx, ring / 2, ring / 2, side, side, side * 0.28);
   ctx.fillStyle = fill;
@@ -190,10 +233,7 @@ export function routeTerminalImage(letter: 'O' | 'D', color: string, selected: b
   ctx.stroke();
 
   ctx.fillStyle = ink;
-  ctx.font = `700 ${Math.round(size * 0.5)}px system-ui, sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(letter, size / 2, size / 2 + size * 0.03);
+  mark(ctx);
 
   return ctx.getImageData(0, 0, size, size);
 }

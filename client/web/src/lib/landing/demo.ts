@@ -1,10 +1,11 @@
 import type {Service} from '~/lib/domain/providers';
 
-// one per department with live data
+// one per department
 export const DEMO_STOPS = [
-  {id: 'stm-3179', label: 'Montevideo'},
-  {id: 'codesa-934', label: 'Punta del Este'},
-  {id: 'solantigua-8', label: 'Colonia'},
+  {id: 'mo-3179', label: 'Montevideo'},
+  {id: 'ma-71', label: 'Punta del Este'},
+  {id: 'co-8', label: 'Colonia'},
+  {id: 'sa-313891579627', label: 'Salto'},
 ] as const;
 
 export interface DemoStop {

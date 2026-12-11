@@ -1,57 +1,167 @@
 import type {FeatureCollection} from 'geojson';
 import type {ExpressionSpecification, GeoJSONSource, Map as MapLibreMap} from 'maplibre-gl';
-import type {RouteShape} from '~/lib/api/types';
+import type {Variant} from '~/lib/api/types';
 import {CHEVRON_PIXEL_RATIO, chevronImage} from '~/lib/map/images/chevron';
-import {routeTerminalImage, STOP_PIN_PIXEL_RATIO} from '~/lib/map/images/stopPin';
+import {
+  routeTerminalImage,
+  STOP_PIN_PIXEL_RATIO,
+  TERMINAL_HALF,
+  TERMINAL_SIZE,
+  TERMINAL_ZOOMS as ZOOMS,
+} from '~/lib/map/images/stopPin';
 import {outline, routeColor} from '~/lib/map/paint';
 import type {RouteTrack} from '~/lib/map/RouteTrack';
+import {underLabels} from '~/lib/map/style';
 import {metersPerPixel} from '~/lib/map/viewport';
+import {Fader, type Faded} from './fade';
 
 const CHEVRON = 'route-chevron';
 const EMPTY: FeatureCollection = {type: 'FeatureCollection', features: []};
 
-// under 12.75 the dots shrink
-const ZOOMS = [11, 12.75, 14, 17];
 // px, bigger than the band (half width 3, 5.5, 9)
 const STOP = {radius: [2.5, 4.67, 5.5, 8.5], stroke: [1, 2.17, 3, 5.5]};
 const STOP_SELECTED = {radius: [4.5, 5.67, 6.5, 9.5], stroke: [1, 2.17, 3, 5.5]};
-const TERMINAL_HALF = [6, 9, 11, 16]; // px, half side, the image is 32
 
 const ORDER: ExpressionSpecification = ['case', ['get', 'selected'], 1, 0];
 
+type Slot = 0 | 1;
+const SLOTS: readonly Slot[] = [0, 1];
+const ids = (slot: Slot) => ({
+  route: `route-${slot}`,
+  sections: `route-sections-${slot}`,
+  stops: `route-stops-${slot}`,
+  line: `route-line-${slot}`,
+  chevrons: `route-chevrons-${slot}`,
+  circles: `route-stops-circle-${slot}`,
+  terminals: `route-terminals-${slot}`,
+});
+
+function faded(slot: Slot): Faded {
+  const id = ids(slot);
+  return [
+    [id.line, 'line-opacity'],
+    [id.chevrons, 'icon-opacity'],
+    [id.circles, 'circle-opacity'],
+    [id.circles, 'circle-stroke-opacity'],
+    [id.terminals, 'icon-opacity'],
+  ];
+}
+
 export interface RouteView {
-  shape: RouteShape | null;
+  shape: Variant | null;
   track: RouteTrack | null;
   isSelected: (stopId: string) => boolean;
 }
 
 // band, stop dots, O/D squares
-export const routeLayer = {
-  HITS: ['route-terminals', 'route-stops-circle'],
+export class RouteLayer {
+  static readonly HITS = SLOTS.flatMap((slot) => [ids(slot).terminals, ids(slot).circles]);
+
+  readonly #faders = SLOTS.map((slot) => new Fader(faded(slot)));
+  #slot: Slot = 0;
+  #leaving: Slot | null = null;
+  #drawn: Variant | null = null;
+  #revealing = false;
+  #company: string | undefined;
+  #zoom = 0;
 
   addSources(map: MapLibreMap) {
     const chevron = chevronImage();
     if (chevron && !map.hasImage(CHEVRON)) map.addImage(CHEVRON, chevron, {pixelRatio: CHEVRON_PIXEL_RATIO});
-    for (const id of ['route', 'route-sections', 'route-stops']) map.addSource(id, {type: 'geojson', data: EMPTY});
-  },
+    for (const slot of SLOTS) {
+      const id = ids(slot);
+      for (const s of [id.route, id.sections, id.stops]) map.addSource(s, {type: 'geojson', data: EMPTY});
+    }
+  }
 
   addLayers(map: MapLibreMap, company: string | undefined) {
-    const color = routeColor(company);
-    map.addLayer({
-      id: 'route-line',
+    this.#company = company;
+    for (const slot of SLOTS) addSlot(map, slot, routeColor(company));
+  }
+
+  paint(map: MapLibreMap, company: string | undefined) {
+    this.#company = company;
+    paintSlot(map, this.#slot, company);
+  }
+
+  set(map: MapLibreMap, view: RouteView) {
+    if (view.shape === this.#drawn) {
+      if (view.shape) write(map, this.#slot, view);
+      return;
+    }
+    const from = this.#slot;
+    const visible = this.#drawn !== null && !this.#revealing;
+    this.#drawn = view.shape;
+
+    if (!view.shape) {
+      this.#revealing = false;
+      this.#fadeOut(map, from);
+      if (this.#leaving !== null && this.#leaving !== from) this.#fadeOut(map, this.#leaving);
+      this.#leaving = null;
+      return;
+    }
+
+    const to = visible ? other(from) : from;
+    if (visible) this.#leaving = from;
+    this.#slot = to;
+    this.#revealing = true;
+    paintSlot(map, to, this.#company);
+    write(map, to, view);
+    this.cut(map, view, this.#zoom);
+    const id = ids(to);
+    this.#faders[to].in(map, [id.route, id.sections, id.stops], () => {
+      this.#revealing = false;
+      if (this.#leaving !== null) this.#fadeOut(map, this.#leaving);
+      this.#leaving = null;
+    });
+  }
+
+  // only on half zoom steps
+  cut(map: MapLibreMap, view: RouteView, zoom: number) {
+    this.#zoom = zoom;
+    const {shape, track, isSelected} = view;
+    if (!shape) return;
+    const stops = shape.stops;
+    const sections = source(map, ids(this.#slot).sections);
+    if (!track) {
+      sections?.setData(EMPTY);
+      return;
+    }
+    const mpp = metersPerPixel(zoom, track.points[0]?.[1] ?? 0);
+    const margin = (i: number) => clearance(zoom, isSelected(stops[i].stop_id), terminalOf(i, stops.length) !== '');
+    sections?.setData(track.sections((i) => margin(i) * mpp));
+  }
+
+  #fadeOut(map: MapLibreMap, slot: Slot) {
+    this.#faders[slot].out(map, () => {
+      const id = ids(slot);
+      for (const s of [id.route, id.sections, id.stops]) source(map, s)?.setData(EMPTY);
+    });
+  }
+}
+
+const other = (slot: Slot): Slot => (slot === 0 ? 1 : 0);
+
+function addSlot(map: MapLibreMap, slot: Slot, color: string) {
+  const id = ids(slot);
+  map.addLayer(
+    {
+      id: id.line,
       type: 'line',
-      source: 'route',
+      source: id.route,
       layout: {'line-cap': 'round', 'line-join': 'round'},
       paint: {
         'line-color': color,
         'line-width': ['interpolate', ['linear'], ['zoom'], 11, 6, 14, 11, 17, 18],
       },
-    });
-    // per section, chevrons never land on a dot
-    map.addLayer({
-      id: 'route-chevrons',
+    },
+    underLabels(map)
+  );
+  map.addLayer(
+    {
+      id: id.chevrons,
       type: 'symbol',
-      source: 'route-sections',
+      source: id.sections,
       layout: {
         'symbol-placement': 'line',
         'symbol-spacing': ['interpolate', ['linear'], ['zoom'], 11, 5, 14, 9, 17, 14],
@@ -61,11 +171,14 @@ export const routeLayer = {
         'icon-allow-overlap': true,
         'icon-ignore-placement': true,
       },
-    });
-    map.addLayer({
-      id: 'route-stops-circle',
+    },
+    underLabels(map)
+  );
+  map.addLayer(
+    {
+      id: id.circles,
       type: 'circle',
-      source: 'route-stops',
+      source: id.stops,
       filter: ['==', ['get', 'terminal'], ''],
       layout: {'circle-sort-key': ORDER},
       paint: {
@@ -73,74 +186,67 @@ export const routeLayer = {
         'circle-stroke-width': byZoom('stroke'),
         ...stopColors(color),
       },
-    });
-    bakeTerminals(map, color);
-    map.addLayer({
-      id: 'route-terminals',
+    },
+    underLabels(map)
+  );
+  bakeTerminals(map, slot, color);
+  map.addLayer(
+    {
+      id: id.terminals,
       type: 'symbol',
-      source: 'route-stops',
+      source: id.stops,
       filter: ['!=', ['get', 'terminal'], ''],
       layout: {
-        'icon-image': ['concat', 'route-terminal-', ['get', 'terminal'], ['case', ['get', 'selected'], '-sel', '']],
-        'icon-size': [
-          'interpolate',
-          ['linear'],
-          ['zoom'],
-          ...ZOOMS.flatMap((z, i) => [z, TERMINAL_HALF[i] / 16]),
-        ] as ExpressionSpecification,
+        'icon-image': [
+          'concat',
+          `route-terminal-${slot}-`,
+          ['get', 'terminal'],
+          ['case', ['get', 'selected'], '-sel', ''],
+        ],
+        'icon-size': TERMINAL_SIZE,
         'icon-allow-overlap': true,
         'icon-ignore-placement': true,
         'symbol-sort-key': ORDER,
       },
-    });
-  },
+    },
+    underLabels(map)
+  );
+}
 
-  paint(map: MapLibreMap, company: string | undefined) {
-    if (!map.getLayer('route-line')) return;
-    const color = routeColor(company);
-    map.setPaintProperty('route-line', 'line-color', color);
-    const colors = stopColors(color);
-    map.setPaintProperty('route-stops-circle', 'circle-color', colors['circle-color']);
-    map.setPaintProperty('route-stops-circle', 'circle-stroke-color', colors['circle-stroke-color']);
-    bakeTerminals(map, color);
-  },
+function paintSlot(map: MapLibreMap, slot: Slot, company: string | undefined) {
+  const id = ids(slot);
+  if (!map.getLayer(id.line)) return;
+  const color = routeColor(company);
+  map.setPaintProperty(id.line, 'line-color', color);
+  const colors = stopColors(color);
+  map.setPaintProperty(id.circles, 'circle-color', colors['circle-color']);
+  map.setPaintProperty(id.circles, 'circle-stroke-color', colors['circle-stroke-color']);
+  bakeTerminals(map, slot, color);
+}
 
-  set(map: MapLibreMap, view: RouteView) {
-    const {shape, track, isSelected} = view;
-    const stops = shape?.stops ?? [];
-    source(map, 'route')?.setData({
-      type: 'FeatureCollection',
-      features: shape?.shape ? [{type: 'Feature', geometry: shape.shape, properties: {}}] : [],
-    });
-    source(map, 'route-stops')?.setData({
-      type: 'FeatureCollection',
-      features: stops.map((stop, i) => ({
-        type: 'Feature' as const,
-        geometry: {type: 'Point' as const, coordinates: track?.points[i] ?? [stop.lng, stop.lat]},
-        properties: {
-          stop_id: stop.stop_id,
-          stop_name: stop.stop_name,
-          cluster: stop.cluster,
-          selected: isSelected(stop.stop_id),
-          terminal: terminalOf(i, stops.length),
-        },
-      })),
-    });
-  },
-
-  // only on half zoom steps
-  cut(map: MapLibreMap, view: RouteView, zoom: number) {
-    const {shape, track, isSelected} = view;
-    const stops = shape?.stops ?? [];
-    if (!track) {
-      source(map, 'route-sections')?.setData(EMPTY);
-      return;
-    }
-    const mpp = metersPerPixel(zoom, track.points[0]?.[1] ?? 0);
-    const margin = (i: number) => clearance(zoom, isSelected(stops[i].stop_id), terminalOf(i, stops.length) !== '');
-    source(map, 'route-sections')?.setData(track.sections((i) => margin(i) * mpp));
-  },
-};
+function write(map: MapLibreMap, slot: Slot, view: RouteView) {
+  const {shape, track, isSelected} = view;
+  const id = ids(slot);
+  const stops = shape?.stops ?? [];
+  source(map, id.route)?.setData({
+    type: 'FeatureCollection',
+    features: shape?.shape ? [{type: 'Feature', geometry: shape.shape, properties: {}}] : [],
+  });
+  source(map, id.stops)?.setData({
+    type: 'FeatureCollection',
+    features: stops.map((stop, i) => ({
+      type: 'Feature' as const,
+      geometry: {type: 'Point' as const, coordinates: track?.points[i] ?? [stop.lng, stop.lat]},
+      properties: {
+        stop_id: stop.stop_id,
+        stop_name: stop.stop_name,
+        cluster: stop.cluster,
+        selected: isSelected(stop.stop_id),
+        terminal: terminalOf(i, stops.length),
+      },
+    })),
+  });
+}
 
 function source(map: MapLibreMap, id: string): GeoJSONSource | undefined {
   return map.getSource(id) as GeoJSONSource | undefined;
@@ -182,11 +288,10 @@ function stopColors(color: string) {
   };
 }
 
-// color baked in
-function bakeTerminals(map: MapLibreMap, color: string) {
+function bakeTerminals(map: MapLibreMap, slot: Slot, color: string) {
   for (const letter of ['O', 'D'] as const) {
     for (const selected of [false, true]) {
-      const id = `route-terminal-${letter}${selected ? '-sel' : ''}`;
+      const id = `route-terminal-${slot}-${letter}${selected ? '-sel' : ''}`;
       const image = routeTerminalImage(letter, color, selected);
       if (!image) continue;
       if (map.hasImage(id)) map.updateImage(id, image);

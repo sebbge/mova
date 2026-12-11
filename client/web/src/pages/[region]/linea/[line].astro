@@ -2,7 +2,8 @@
 import {PUBLIC_SITE_URL} from 'astro:env/client';
 import Base from '~/layouts/Base.astro';
 import {api} from '~/lib/api/client';
-import type {RouteShape} from '~/lib/api/types';
+import type {Variant} from '~/lib/api/types';
+import {courseSides} from '~/lib/domain/courses';
 import {regionById, type Region} from '~/lib/domain/regions';
 import LineBadge from '~/lib/line/LineBadge';
 import Header from '~/lib/ui/Header.astro';
@@ -17,31 +18,29 @@ export const getStaticPaths = linePaths;
 
 const {region, line} = Astro.props as {region: Region; line: string};
 
-const variants = (await api.searchRoutes(line).catch(() => [])).filter((r) => r.route_short_name === line);
-const longName = variants[0]?.route_long_name ?? '';
+const routes = (await api.searchRoutes(line).catch(() => [])).filter(
+  (r) => r.route_short_name === line && r.area === region.id
+);
+const longName = routes[0]?.route_long_name ?? '';
 
-// every variant in the html, query params get no url
-const requested = await Promise.all(
-  variants.flatMap((v) => [0, 1].map((d) => api.routeShape(v.route_id, d).catch(() => null)))
+const here = new Set(routes.map((r) => r.route_id));
+const providers = [...new Set(routes.map((r) => providerOf(r.route_id)))];
+const courses = await Promise.all(providers.map((p) => api.lineCourses(p, line, null).catch(() => [])));
+const sides = courses
+  .flat()
+  .flatMap(courseSides)
+  .filter((s) => here.has(s.route_id));
+const variants = (await Promise.all(sides.map((s) => api.variant(s.variant).catch(() => null)))).filter(
+  (v): v is Variant => v !== null
 );
 
-// dedup what the server served, one-way routes repeat
-const seen = new Set<string>();
-const shapes = requested
-  .filter((s): s is RouteShape => s !== null)
-  .filter((s) => !seen.has(key(s)) && seen.add(key(s)));
-
-function key(s: RouteShape): string {
-  return `${s.route_id}-${s.direction_id}`;
-}
-
-function headsign(s: RouteShape, fallback: [string, string]): string {
-  return s.headsign ?? fallback[s.direction_id === 0 ? 0 : 1];
+function headsign(v: Variant, fallback: [string, string]): string {
+  return v.headsign ?? fallback[v.direction_id === 0 ? 0 : 1];
 }
 ---
 
 <Base
-  title={`${line}${longName ? ` · ${longName}` : ''} | ${region.name} | Bondi`}
+  title={`${line}${longName ? ` · ${longName}` : ''} | ${region.name} - Bondi`}
   description={`Recorrido y paradas de la línea ${line} de ${region.name}${longName ? `: ${longName}` : ''}.`}
   canonical={`${PUBLIC_SITE_URL}${href.line(region.slug, line)}`}>
   <Header back={href.region(region.slug)} />
@@ -54,29 +53,27 @@ function headsign(s: RouteShape, fallback: [string, string]): string {
 
     <MapLink href={href.map({linea: line})} title='Ver en el mapa' sub='Recorrido y buses en vivo' data-map-link />
 
-    {shapes.length === 0 ? (
+    {variants.length === 0 ? (
       <p class='note'>No encontramos recorridos para la línea {line}.</p>
     ) : (
       <>
-        {shapes.length > 1 && (
+        {variants.length > 1 && (
           <nav aria-label='Recorrido'>
-            {shapes.map((s) => (
-              <a
-                href={href.line(region.slug, line, {route: s.route_id, direction: s.direction_id})}
-                data-route-link={key(s)}>
-                {headsign(s, ['Ida', 'Vuelta'])}
+            {variants.map((v) => (
+              <a href={href.line(region.slug, line, v.variant_id)} data-variant-link={v.variant_id}>
+                {headsign(v, ['Ida', 'Vuelta'])}
               </a>
             ))}
           </nav>
         )}
 
-        {shapes.map((s) => (
-          <section data-route={key(s)} data-map={href.map({linea: line, v: s.route_id, d: String(s.direction_id)})}>
+        {variants.map((v) => (
+          <section data-variant={v.variant_id} data-map={href.map({linea: line, v: v.variant_id})}>
             <h2>
-              Hacia {headsign(s, ['ida', 'vuelta'])}, con {s.stops.length} paradas
+              Hacia {headsign(v, ['ida', 'vuelta'])}, con {v.stops.length} paradas
             </h2>
             <ol class='rows stops'>
-              {s.stops.map((stop) => (
+              {v.stops.map((stop) => (
                 <li>
                   <a href={href.stop((regionById(stop.area) ?? region).slug, stop.stop_id)}>
                     <span class='id'>{rawId(stop.stop_id)}</span>
@@ -90,21 +87,21 @@ function headsign(s: RouteShape, fallback: [string, string]): string {
       </>
     )}
 
-    <SourceCredit provider={shapes[0] ? providerOf(shapes[0].route_id) : undefined} />
+    <SourceCredit provider={variants[0] ? providerOf(variants[0].variant_id) : undefined} />
   </main>
 </Base>
 
 <script>
   const params = new URLSearchParams(location.search);
-  const sections = [...document.querySelectorAll<HTMLElement>('[data-route]')];
-  const wanted = `${params.get('v')}-${params.get('d') ?? 0}`;
-  const active = sections.some((s) => s.dataset.route === wanted) ? wanted : sections[0]?.dataset.route;
+  const sections = [...document.querySelectorAll<HTMLElement>('[data-variant]')];
+  const wanted = params.get('v');
+  const active = sections.some((s) => s.dataset.variant === wanted) ? wanted : sections[0]?.dataset.variant;
 
-  for (const section of sections) section.hidden = section.dataset.route !== active;
-  const map = sections.find((s) => s.dataset.route === active)?.dataset.map;
+  for (const section of sections) section.hidden = section.dataset.variant !== active;
+  const map = sections.find((s) => s.dataset.variant === active)?.dataset.map;
   if (map) document.querySelector('[data-map-link]')?.setAttribute('href', map);
-  for (const link of document.querySelectorAll<HTMLElement>('[data-route-link]')) {
-    if (link.dataset.routeLink === active) link.setAttribute('aria-current', 'true');
+  for (const link of document.querySelectorAll<HTMLElement>('[data-variant-link]')) {
+    if (link.dataset.variantLink === active) link.setAttribute('aria-current', 'true');
   }
 </script>
 
@@ -154,7 +151,7 @@ function headsign(s: RouteShape, fallback: [string, string]): string {
     padding: var(--space-2) var(--space-3);
     background: var(--surface);
     border: 1px solid var(--divider);
-    border-radius: var(--radius-pill);
+    border-radius: var(--radius);
     font-size: var(--text-sm);
   }
 

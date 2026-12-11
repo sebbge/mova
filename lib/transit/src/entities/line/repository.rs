@@ -1,7 +1,11 @@
+use super::super::stop::StopKey;
+use super::course::VariantRow;
 use super::{
-  DayType, DirectionInfo, Route, RouteSchedule, RouteShape, RouteStop, RouteTimes, ScheduleDeparture, ScheduleHour,
+  DayType, DirectionInfo, LineCourse, Route, RouteSchedule, RouteStop, RouteTimes, ScheduleDeparture, ScheduleHour,
+  Variant,
 };
 use crate::scope::Scope;
+use crate::sdk::Ref;
 
 use chrono::{Datelike, NaiveDate, Timelike, Weekday};
 use std::collections::{HashMap, VecDeque};
@@ -13,9 +17,11 @@ impl Route {
 
     let routes = sqlx::query_as::<_, Route>(
       r#"
-    SELECT provider || '-' || route_id AS route_id, route_short_name, route_long_name, agency_id, region, area
-    FROM routes
-    WHERE route_short_name ILIKE $1 OR route_long_name ILIKE $1
+    SELECT provider || '-' || route_id AS route_id, route_short_name, route_long_name, agency_id, region, area,
+           to_jsonb(service) AS service
+    FROM routes r
+    WHERE (route_short_name ILIKE $1 OR route_long_name ILIKE $1)
+      AND EXISTS (SELECT 1 FROM variants v WHERE v.region = r.region AND v.provider = r.provider AND v.route_id = r.route_id)
     ORDER BY
       CASE WHEN UPPER(route_short_name) = UPPER($2) THEN 0 ELSE 1 END,
       route_short_name
@@ -34,8 +40,10 @@ impl Route {
 impl Route {
   pub async fn list(db: &crate::Db) -> crate::Result<Vec<Self>> {
     let q = r#"
-    SELECT provider || '-' || route_id AS route_id, route_short_name, route_long_name, agency_id, region, area
-    FROM routes
+    SELECT provider || '-' || route_id AS route_id, route_short_name, route_long_name, agency_id, region, area,
+           to_jsonb(service) AS service
+    FROM routes r
+    WHERE EXISTS (SELECT 1 FROM variants v WHERE v.region = r.region AND v.provider = r.provider AND v.route_id = r.route_id)
     ORDER BY NULLIF(regexp_replace(route_short_name, '\D', '', 'g'), '')::bigint NULLS LAST,
              route_short_name, route_id
     "#;
@@ -54,122 +62,72 @@ impl Route {
   }
 }
 
-struct Resolved {
+#[derive(sqlx::FromRow)]
+struct VariantHead {
+  variant_id: String,
   route_id: String,
-  trip_id: String,
-  shape_id: Option<String>,
   direction_id: i16,
-  headsign: Option<String>,
-  available_directions: Vec<DirectionInfo>,
+  shape_id: Option<String>,
+  destination: Option<String>,
+  origin: Option<String>,
 }
 
-impl RouteShape {
-  pub async fn get(db: &crate::Db, scope: &Scope, route_id: &str, direction: i16) -> crate::Result<Self> {
-    let directions = Self::directions(db, scope, route_id).await?;
-    let Some(first) = directions.first() else {
-      return Err(crate::Error::NotFound(format!("no trips found for route {route_id}")));
-    };
-
-    // direction_id is a preference
-    let resolved = directions.iter().find(|r| r.direction_id == direction).unwrap_or(first);
-    let (direction, headsign) = (resolved.direction_id, resolved.headsign.clone());
-
-    // most frequent shape of the destination, else the trip with most stops
+impl Variant {
+  pub async fn get(db: &crate::Db, scope: &Scope, variant_id: &str) -> crate::Result<Self> {
     let q = r#"
-      SELECT t.trip_id, t.shape_id FROM trips t
-      WHERE t.region = $3 AND t.provider = $4 AND t.route_id = $1 AND t.direction_id = $2
-      ORDER BY t.shape_id IS NULL,
-        t.trip_headsign IS NOT DISTINCT FROM $5 DESC,
-        count(*) OVER (PARTITION BY t.shape_id, t.trip_headsign) DESC,
-        CASE WHEN t.shape_id IS NULL THEN -(SELECT count(*) FROM stop_times st
-          WHERE st.region = t.region AND st.provider = t.provider AND st.trip_id = t.trip_id) END,
-        t.trip_id
-      LIMIT 1
+      SELECT variant_id, route_id, direction_id, shape_id, destination, origin FROM variants
+      WHERE region = $1 AND provider = $2 AND variant_id = $3
     "#;
-    let (trip_id, shape_id): (String, Option<String>) = sqlx::query_as(q)
-      .bind(route_id)
-      .bind(direction)
+    let head: VariantHead = sqlx::query_as(q)
       .bind(scope.region.id())
       .bind(scope.provider)
-      .bind(&headsign)
+      .bind(variant_id)
       .fetch_optional(db)
       .await?
-      .ok_or_else(|| crate::Error::NotFound(format!("no trips found for route {route_id} direction {direction}")))?;
-
-    let resolved = Resolved {
-      route_id: route_id.to_string(),
-      trip_id,
-      shape_id,
-      direction_id: direction,
-      headsign,
-      available_directions: directions,
-    };
-    Self::build(db, scope, resolved).await
+      .ok_or_else(|| crate::Error::NotFound(format!("no variant {variant_id}")))?;
+    Self::build(db, scope, head).await
   }
 
-  /// Route of a live bus, from its shape
   pub async fn get_by_shape(db: &crate::Db, scope: &Scope, shape_id: &str) -> crate::Result<Self> {
-    #[derive(sqlx::FromRow)]
-    struct Row {
-      route_id: String,
-      trip_id: String,
-      direction_id: i16,
-      trip_headsign: Option<String>,
-    }
-
     let q = r#"
-      SELECT route_id, MIN(trip_id) AS trip_id, COALESCE(direction_id, 0)::int2 AS direction_id, trip_headsign
-      FROM trips
-      WHERE region = $2 AND provider = $3 AND shape_id = $1
-      GROUP BY route_id, direction_id, trip_headsign
-      ORDER BY COUNT(*) DESC
+      SELECT v.variant_id, v.route_id, v.direction_id, v.shape_id, v.destination, v.origin FROM variants v
+      WHERE v.region = $1 AND v.provider = $2 AND v.shape_id = $3
+      ORDER BY (SELECT count(*) FROM trips t
+                WHERE t.region = v.region AND t.provider = v.provider AND t.variant_id = v.variant_id) DESC,
+               (SELECT count(*) FROM variant_stops s
+                WHERE s.region = v.region AND s.provider = v.provider AND s.variant_id = v.variant_id) DESC,
+               v.variant_id
       LIMIT 1
     "#;
-    let row = sqlx::query_as::<_, Row>(q)
-      .bind(shape_id)
+    let head: VariantHead = sqlx::query_as(q)
       .bind(scope.region.id())
       .bind(scope.provider)
+      .bind(shape_id)
       .fetch_optional(db)
       .await?
-      .ok_or_else(|| crate::Error::NotFound(format!("no trips found for shape {shape_id}")))?;
-
-    let available_directions = Self::directions(db, scope, &row.route_id).await?;
-    let resolved = Resolved {
-      route_id: row.route_id,
-      trip_id: row.trip_id,
-      shape_id: Some(shape_id.to_string()),
-      direction_id: row.direction_id,
-      headsign: row.trip_headsign,
-      available_directions,
-    };
-    Self::build(db, scope, resolved).await
+      .ok_or_else(|| crate::Error::NotFound(format!("no variants for shape {shape_id}")))?;
+    Self::build(db, scope, head).await
   }
 
-  // most frequent headsign per direction
   async fn directions(db: &crate::Db, scope: &Scope, route_id: &str) -> crate::Result<Vec<DirectionInfo>> {
-    #[derive(sqlx::FromRow)]
-    struct Row {
-      direction_id: i16,
-      trip_headsign: Option<String>,
-    }
-
     let q = r#"
-      SELECT DISTINCT ON (direction_id) direction_id, trip_headsign
+      SELECT DISTINCT ON (direction_id) direction_id, destination
       FROM (
-        SELECT direction_id, trip_headsign, COUNT(*) AS trips
-        FROM trips
-        WHERE region = $2 AND provider = $3 AND route_id = $1 AND direction_id IS NOT NULL
-        GROUP BY direction_id, trip_headsign
-      ) t
-      ORDER BY direction_id, trips DESC
+        SELECT v.direction_id, v.destination, count(t.trip_id) AS trips
+        FROM variants v
+        LEFT JOIN trips t ON t.region = v.region AND t.provider = v.provider AND t.variant_id = v.variant_id
+        WHERE v.region = $2 AND v.provider = $3 AND v.route_id = $1
+        GROUP BY v.direction_id, v.destination
+      ) d
+      ORDER BY direction_id, trips DESC, destination
     "#;
-    let rows =
-      sqlx::query_as::<_, Row>(q).bind(route_id).bind(scope.region.id()).bind(scope.provider).fetch_all(db).await?;
-    Ok(rows.into_iter().map(|r| DirectionInfo { direction_id: r.direction_id, headsign: r.trip_headsign }).collect())
+    let rows: Vec<(i16, Option<String>)> =
+      sqlx::query_as(q).bind(route_id).bind(scope.region.id()).bind(scope.provider).fetch_all(db).await?;
+    Ok(rows.into_iter().map(|(direction_id, headsign)| DirectionInfo { direction_id, headsign }).collect())
   }
 
-  async fn build(db: &crate::Db, scope: &Scope, r: Resolved) -> crate::Result<Self> {
-    let shape = match &r.shape_id {
+  async fn build(db: &crate::Db, scope: &Scope, head: VariantHead) -> crate::Result<Self> {
+    let shape = match &head.shape_id {
       Some(shape_id) => {
         let q = r#"
           SELECT ST_AsGeoJSON(geom, 5) FROM shapes
@@ -183,48 +141,81 @@ impl RouteShape {
       None => serde_json::Value::Null,
     };
 
-    let q = r#"
-      SELECT s.provider || '-' || s.stop_id AS stop_id,
-             COALESCE(s.cluster, s.provider || '-' || s.stop_id) AS cluster,
-             s.stop_name, s.area, st.stop_sequence, round(ST_Y(s.geom::geometry)::numeric, 5)::float8 AS lat, round(ST_X(s.geom::geometry)::numeric, 5)::float8 AS lng, s.bearing_rad,
-             s.station, s.platform
-      FROM stop_times st JOIN stops s ON s.region = st.region AND s.provider = st.provider AND s.stop_id = st.stop_id
-      WHERE st.region = $2 AND st.provider = $3 AND st.trip_id = $1
-      ORDER BY st.stop_sequence
-    "#;
-    let stops = sqlx::query_as::<_, RouteStop>(q)
-      .bind(&r.trip_id)
-      .bind(scope.region.id())
-      .bind(scope.provider)
-      .fetch_all(db)
-      .await?;
+    #[derive(sqlx::FromRow)]
+    struct StopRow {
+      stop_id: String,
+      cluster: String,
+      stop_name: String,
+      area: Option<String>,
+      stop_sequence: i32,
+      lat: f64,
+      lng: f64,
+      bearing_rad: Option<f64>,
+      station: Option<String>,
+      platform: Option<String>,
+    }
 
-    Ok(RouteShape {
-      route_id: crate::scope::Scope::qualify(scope.provider, &r.route_id),
-      shape_id: r.shape_id,
-      direction_id: r.direction_id,
-      headsign: r.headsign,
+    let q = r#"
+      SELECT s.stop_id, COALESCE(s.cluster, s.stop_id) AS cluster,
+             s.stop_name, s.area, vs.stop_sequence, round(ST_Y(s.geom::geometry)::numeric, 5)::float8 AS lat, round(ST_X(s.geom::geometry)::numeric, 5)::float8 AS lng, s.bearing_rad,
+             s.station, s.platform
+      FROM variant_stops vs JOIN stops s ON s.region = vs.region AND s.stop_id = vs.stop_id
+      WHERE vs.region = $2 AND vs.provider = $3 AND vs.variant_id = $1
+      ORDER BY vs.stop_sequence
+    "#;
+    let rows: Vec<StopRow> =
+      sqlx::query_as(q).bind(&head.variant_id).bind(scope.region.id()).bind(scope.provider).fetch_all(db).await?;
+    let stops = rows
+      .into_iter()
+      .map(|s| RouteStop {
+        stop_id: StopKey::new(scope.region, s.stop_id),
+        cluster: StopKey::new(scope.region, s.cluster),
+        stop_name: s.stop_name,
+        area: s.area,
+        stop_sequence: s.stop_sequence,
+        lat: s.lat,
+        lng: s.lng,
+        bearing_rad: s.bearing_rad,
+        station: s.station,
+        platform: s.platform,
+      })
+      .collect();
+
+    Ok(Variant {
+      variant_id: Ref::new(scope.provider, &head.variant_id).to_string(),
+      route_id: Ref::new(scope.provider, &head.route_id).to_string(),
+      available_directions: Self::directions(db, scope, &head.route_id).await?,
+      direction_id: head.direction_id,
+      origin: head.origin,
+      headsign: head.destination,
+      shape_id: head.shape_id,
       shape,
       stops,
-      available_directions: r.available_directions,
     })
   }
 }
 
 impl RouteTimes {
-  /// Next trip times through `stop`, aligned with `stops`
-  async fn get(db: &crate::Db, scope: &Scope, shape: &RouteShape, stop: Option<&str>) -> crate::Result<Self> {
-    let prefix = format!("{}-", scope.provider);
-    let route_id = shape.route_id.strip_prefix(&prefix).unwrap_or(&shape.route_id);
+  /// Aligned with `stops`
+  async fn get(db: &crate::Db, scope: &Scope, variant: &Variant, stop: Option<&str>) -> crate::Result<Self> {
+    let variant_id = variant.variant_id.parse::<Ref>().map(|r| r.id).unwrap_or_default();
 
     // yesterday past 24 h, 1 min grace, local time from here
     let now = chrono::Local::now();
     let q = r#"
-      WITH day_trips AS (
+      WITH shown AS (
+        SELECT route_id, direction_id, shape_id, destination FROM variants
+        WHERE region = $1 AND provider = $2 AND variant_id = $3
+      ),
+      day_trips AS (
         SELECT t.trip_id, t.starts, d.shift
-        FROM trips t
+        FROM shown w
+        JOIN variants v ON v.region = $1 AND v.provider = $2 AND v.route_id = w.route_id
+         AND v.direction_id = w.direction_id AND v.shape_id IS NOT DISTINCT FROM w.shape_id
+         AND (w.shape_id IS NOT NULL OR v.destination IS NOT DISTINCT FROM w.destination)
+        JOIN trips t ON t.region = v.region AND t.provider = v.provider AND t.variant_id = v.variant_id
         JOIN calendar c ON c.region = t.region AND c.provider = t.provider AND c.service_id = t.service_id
-        JOIN (VALUES ($8::date, 0), ($8::date - 1, 86400)) AS d(day, shift)
+        JOIN (VALUES ($5::date, 0), ($5::date - 1, 86400)) AS d(day, shift)
           ON c.start_date <= d.day AND c.end_date >= d.day
          AND CASE EXTRACT(DOW FROM d.day)::int
                WHEN 1 THEN c.monday    WHEN 2 THEN c.tuesday
@@ -232,22 +223,18 @@ impl RouteTimes {
                WHEN 5 THEN c.friday    WHEN 6 THEN c.saturday
                WHEN 0 THEN c.sunday
              END = true
-        WHERE t.region = $1 AND t.provider = $2 AND t.route_id = $3
-          AND COALESCE(t.direction_id, 0) = $4
-          AND t.shape_id IS NOT DISTINCT FROM $5::text
-          AND ($5::text IS NOT NULL OR t.trip_headsign IS NOT DISTINCT FROM $6::text)
       ),
       anchor_stop AS (
         SELECT v.trip_id, v.shift, EXTRACT(EPOCH FROM v.starts)::int - v.shift AS secs
-        FROM day_trips v WHERE $7::text IS NULL AND v.starts IS NOT NULL
+        FROM day_trips v WHERE $4::text IS NULL AND v.starts IS NOT NULL
         UNION ALL
         SELECT v.trip_id, v.shift, EXTRACT(EPOCH FROM st.departure_time)::int - v.shift
         FROM day_trips v
-        JOIN stop_times st ON st.region = $1 AND st.provider = $2 AND st.trip_id = v.trip_id AND st.stop_id = $7
+        JOIN stop_times st ON st.region = $1 AND st.provider = $2 AND st.trip_id = v.trip_id AND st.stop_id = $4
       ),
       next_trip AS (
         SELECT trip_id, shift FROM anchor_stop
-        WHERE secs >= $9 - 60
+        WHERE secs >= $6 - 60
         ORDER BY secs LIMIT 1
       )
       SELECT st.stop_id, EXTRACT(EPOCH FROM st.arrival_time)::int - p.shift AS secs
@@ -258,10 +245,7 @@ impl RouteTimes {
     let rows: Vec<(String, i32)> = sqlx::query_as(q)
       .bind(scope.region.id())
       .bind(scope.provider)
-      .bind(route_id)
-      .bind(shape.direction_id)
-      .bind(&shape.shape_id)
-      .bind(&shape.headsign)
+      .bind(&variant_id)
       .bind(stop)
       .bind(now.date_naive())
       .bind(now.num_seconds_from_midnight() as i32)
@@ -275,7 +259,7 @@ impl RouteTimes {
     let times = if by_stop.is_empty() {
       vec![]
     } else {
-      shape.stops.iter().map(|s| by_stop.get_mut(s.stop_id.strip_prefix(&prefix)?)?.pop_front()).collect()
+      variant.stops.iter().map(|s| by_stop.get_mut(&s.stop_id.id)?.pop_front()).collect()
     };
     Ok(Self { times })
   }
@@ -311,11 +295,12 @@ impl RouteSchedule {
       SELECT DISTINCT ON (secs) secs, (secs / 60 % 60) AS minute, zonal, interpolated
       FROM (
         SELECT EXTRACT(EPOCH FROM st.departure_time)::int AS secs, st.zonal, st.interpolated
-        FROM trips t
+        FROM variants v
+        JOIN trips t ON t.region = v.region AND t.provider = v.provider AND t.variant_id = v.variant_id
         JOIN calendar c ON c.region = t.region AND c.provider = t.provider AND c.service_id = t.service_id
         JOIN stop_times st ON st.region = t.region AND st.provider = t.provider AND st.trip_id = t.trip_id
-        WHERE t.region = $1 AND t.provider = $2 AND t.route_id = $3
-          AND COALESCE(t.direction_id, 0) = $4
+        WHERE v.region = $1 AND v.provider = $2 AND v.route_id = $3
+          AND v.direction_id = $4
           AND st.stop_id = $5
           AND c.start_date <= $6 AND c.end_date >= $6
           AND CASE EXTRACT(DOW FROM $6::date)::int
@@ -351,6 +336,38 @@ impl RouteSchedule {
   }
 }
 
+impl LineCourse {
+  pub async fn get(db: &crate::Db, scope: &Scope, line: &str, stop: Option<&str>) -> crate::Result<Vec<Self>> {
+    let q = r#"
+      WITH counted AS (
+        SELECT v.*, r.route_long_name, r.company,
+               (SELECT count(*) FROM trips t
+                WHERE t.region = v.region AND t.provider = v.provider AND t.variant_id = v.variant_id) AS trips,
+               (SELECT count(*) FROM variant_stops s
+                WHERE s.region = v.region AND s.provider = v.provider AND s.variant_id = v.variant_id) AS stops,
+               EXISTS (SELECT 1 FROM variant_stops s WHERE s.region = v.region AND s.provider = v.provider
+                       AND s.variant_id = v.variant_id AND s.stop_id = $4) AS serves
+        FROM routes r
+        JOIN variants v ON v.region = r.region AND v.provider = r.provider AND v.route_id = r.route_id
+        WHERE r.region = $1 AND r.provider = $2 AND r.route_short_name = $3
+      )
+      SELECT provider || '-' || route_id AS route_id, route_long_name, company, direction_id, shape_id, destination,
+             origin,
+             sum(trips)::int8 AS trips, bool_or(serves) AS serves,
+             array_agg(provider || '-' || variant_id ORDER BY trips DESC, stops DESC, variant_id) AS variants
+      FROM counted
+      GROUP BY provider, route_id, route_long_name, company, direction_id, shape_id, destination, origin
+      ORDER BY trips DESC, route_id, direction_id, shape_id, destination, origin
+    "#;
+    let rows: Vec<VariantRow> =
+      sqlx::query_as(q).bind(scope.region.id()).bind(scope.provider).bind(line).bind(stop).fetch_all(db).await?;
+    if rows.is_empty() {
+      return Err(crate::Error::NotFound(format!("no variants found for line {line}")));
+    }
+    Ok(Self::assemble(rows))
+  }
+}
+
 //- cache
 impl Route {
   fn search_key(q: &str) -> String {
@@ -363,15 +380,20 @@ impl Route {
   }
 }
 
-impl RouteShape {
-  fn shape_key(scope: &Scope, line: &str, direction: i16) -> String {
-    crate::cache::Cache::key(scope.region.id(), &format!("routes:shape:{}:{line}:{direction}", scope.provider))
-  }
-
-  pub async fn load(state: &crate::Transit, scope: &Scope, route_id: &str, direction: i16) -> crate::Result<Self> {
+impl LineCourse {
+  pub async fn load(state: &crate::Transit, scope: &Scope, line: &str, stop: Option<&str>) -> crate::Result<Vec<Self>> {
     let cache = &state.cache;
-    let key = Self::shape_key(scope, route_id, direction);
-    cache.get_or_load(&key, cache.until_sync(), Self::get(&state.db, scope, route_id, direction)).await
+    let rest = format!("routes:courses:{}:{line}:{}", scope.provider, stop.unwrap_or(""));
+    let key = crate::cache::Cache::key(scope.region.id(), &rest);
+    cache.get_or_load(&key, cache.until_sync(), Self::get(&state.db, scope, line, stop)).await
+  }
+}
+
+impl Variant {
+  pub async fn load(state: &crate::Transit, scope: &Scope, variant_id: &str) -> crate::Result<Self> {
+    let cache = &state.cache;
+    let key = crate::cache::Cache::key(scope.region.id(), &format!("variants:{}:{variant_id}", scope.provider));
+    cache.get_or_load(&key, cache.until_sync(), Self::get(&state.db, scope, variant_id)).await
   }
 
   pub async fn load_by_shape(state: &crate::Transit, scope: &Scope, shape_id: &str) -> crate::Result<Self> {
@@ -385,24 +407,16 @@ impl RouteTimes {
   /// Short TTL
   const TTL: u64 = 30;
 
-  /// On the shown shape, or the direction's main one
   pub async fn load(
     state: &crate::Transit,
     scope: &Scope,
-    route_id: &str,
-    direction: i16,
-    shape_id: Option<&str>,
+    variant_id: &str,
     stop: Option<&str>,
   ) -> crate::Result<Self> {
-    let shape = match shape_id {
-      Some(id) => RouteShape::load_by_shape(state, scope, id).await?,
-      None => RouteShape::load(state, scope, route_id, direction).await?,
-    };
-    let variant = shape.shape_id.as_deref().or(shape.headsign.as_deref()).unwrap_or("");
-    let rest =
-      format!("routes:times:{}:{route_id}:{}:{variant}:{}", scope.provider, shape.direction_id, stop.unwrap_or(""));
+    let variant = Variant::load(state, scope, variant_id).await?;
+    let rest = format!("variants:times:{}:{variant_id}:{}", scope.provider, stop.unwrap_or(""));
     let key = crate::cache::Cache::key(scope.region.id(), &rest);
-    state.cache.get_or_load(&key, Self::TTL, Self::get(&state.db, scope, &shape, stop)).await
+    state.cache.get_or_load(&key, Self::TTL, Self::get(&state.db, scope, &variant, stop)).await
   }
 }
 

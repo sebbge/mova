@@ -1,11 +1,19 @@
 import {Marker, type Map as MapLibreMap} from 'maplibre-gl';
 import {createComponent, createRoot, createSignal, type Setter} from 'solid-js';
 import {render} from 'solid-js/web';
-import type {Bus, RouteShape} from '~/lib/api/types';
+import type {Bus, Variant} from '~/lib/api/types';
 import {follows} from '~/lib/domain/buses';
 import BusPin from './BusPin';
 
 type LngLat = [number, number];
+
+interface BusView {
+  focusId?: string | null;
+  shape?: Variant | null;
+  far?: boolean;
+  line?: string | null;
+  etas?: ReadonlyMap<string, number | undefined>;
+}
 
 interface Entry {
   marker: Marker;
@@ -13,6 +21,9 @@ interface Entry {
   setDimmed: Setter<boolean>;
   setReceded: Setter<boolean>;
   setCompact: Setter<boolean>;
+  setLeaving: Setter<boolean>;
+  setEta: Setter<number | undefined>;
+  removal: ReturnType<typeof setTimeout> | null;
   dispose: () => void;
   from: LngLat;
   to: LngLat;
@@ -23,26 +34,29 @@ interface Entry {
 export class BusLayer {
   static readonly TWEEN_MS = 900;
   static readonly TWEEN_MAX = 600; // m, farther teleports
+  static readonly LEAVE_MS = 120; // .leaving in BusPin.module.css
 
   readonly #entries = new Map<string, Entry>();
+  readonly #leaving = new Map<string, Entry>();
   readonly #instant = matchMedia('(prefers-reduced-motion: reduce)').matches;
   #frame: number | null = null;
   // one focus for every pin
   readonly #focus = createRoot(() => createSignal<string | null>(null));
+  readonly #bearing = createRoot(() => createSignal(0));
+  readonly #rotate = () => this.#bearing[1](this.map.getBearing());
 
   constructor(
     private readonly map: MapLibreMap,
-    private readonly onSelect?: (bus: Bus) => void
-  ) {}
+    private readonly onSelect?: (bus: Bus) => void,
+    private readonly onHover?: (bus: Bus) => void
+  ) {
+    map.on('rotate', this.#rotate);
+    this.#rotate();
+  }
 
   // far or with a route, off-route buses shrink and fade
-  render(
-    buses: Bus[],
-    focusId: string | null = null,
-    shape: RouteShape | null = null,
-    far = false,
-    line: string | null = null
-  ) {
+  render(buses: Bus[], view: BusView = {}) {
+    const {focusId = null, shape = null, far = false, line = null, etas} = view;
     const seen = new Set<string>();
     const now = performance.now();
     this.#focus[1](focusId);
@@ -51,7 +65,7 @@ export class BusLayer {
       const offRoute = bus.id !== focusId && shape !== null && !follows(bus, shape);
       if (focusId !== null && offRoute) continue;
       seen.add(bus.id);
-      const entry = this.#entries.get(bus.id) ?? this.#add(bus);
+      const entry = this.#entries.get(bus.id) ?? this.#back(bus.id) ?? this.#add(bus);
 
       entry.setBus(bus); // no remount, keeps the animation
       entry.setDimmed(offRoute);
@@ -59,28 +73,48 @@ export class BusLayer {
       const compact = line !== null && bus.line === line;
       entry.setCompact(compact);
       entry.setReceded(bus.id !== focusId && (offRoute || (far && !compact)));
+      entry.setEta(etas?.get(bus.id));
       entry.marker.getElement().style.zIndex = bus.id === focusId ? '1' : '';
       this.#moveTo(entry, [bus.location.lng, bus.location.lat], now);
     }
 
     for (const [id, entry] of this.#entries) {
       if (seen.has(id)) continue;
-      entry.dispose();
-      entry.marker.remove();
       this.#entries.delete(id);
+      this.#leave(id, entry);
     }
 
     this.#start();
   }
 
   destroy() {
+    this.map.off('rotate', this.#rotate);
     if (this.#frame !== null) cancelAnimationFrame(this.#frame);
     this.#frame = null;
-    for (const entry of this.#entries.values()) {
-      entry.dispose();
-      entry.marker.remove();
-    }
+    for (const entry of [...this.#entries.values(), ...this.#leaving.values()]) drop(entry);
     this.#entries.clear();
+    this.#leaving.clear();
+  }
+
+  #leave(id: string, entry: Entry) {
+    if (this.#instant) return drop(entry);
+    entry.setLeaving(true);
+    this.#leaving.set(id, entry);
+    entry.removal = setTimeout(() => {
+      this.#leaving.delete(id);
+      drop(entry);
+    }, BusLayer.LEAVE_MS);
+  }
+
+  #back(id: string): Entry | undefined {
+    const entry = this.#leaving.get(id);
+    if (!entry) return undefined;
+    this.#leaving.delete(id);
+    if (entry.removal !== null) clearTimeout(entry.removal);
+    entry.removal = null;
+    entry.setLeaving(false);
+    this.#entries.set(id, entry);
+    return entry;
   }
 
   #moveTo(entry: Entry, to: LngLat, now: number) {
@@ -131,8 +165,11 @@ export class BusLayer {
     const [dimmed, setDimmed] = createSignal(false);
     const [receded, setReceded] = createSignal(false);
     const [compact, setCompact] = createSignal(false);
+    const [leaving, setLeaving] = createSignal(false);
+    const [eta, setEta] = createSignal<number | undefined>();
     const [focus] = this.#focus;
-    const onSelect = this.onSelect;
+    const [bearing] = this.#bearing;
+    const {onSelect, onHover} = this;
     const dispose = render(
       () =>
         createComponent(BusPin, {
@@ -148,10 +185,20 @@ export class BusLayer {
           get compact() {
             return compact();
           },
+          get leaving() {
+            return leaving();
+          },
+          get eta() {
+            return eta();
+          },
           get selected() {
             return focus() === bus().id;
           },
+          get mapBearing() {
+            return bearing();
+          },
           onSelect,
+          onHover,
         }),
       element
     );
@@ -163,6 +210,9 @@ export class BusLayer {
       setDimmed,
       setReceded,
       setCompact,
+      setLeaving,
+      setEta,
+      removal: null,
       dispose,
       from: at,
       to: at,
@@ -171,6 +221,12 @@ export class BusLayer {
     this.#entries.set(initial.id, entry);
     return entry;
   }
+}
+
+function drop(entry: Entry) {
+  if (entry.removal !== null) clearTimeout(entry.removal);
+  entry.dispose();
+  entry.marker.remove();
 }
 
 function metersApart(a: LngLat, b: LngLat): number {

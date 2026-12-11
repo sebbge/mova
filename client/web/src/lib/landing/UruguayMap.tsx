@@ -23,8 +23,6 @@ export default function UruguayMap(props: {coverage: CoverageSummary}) {
     props.coverage.departments
       .filter((d) => d.coverage !== 'inter')
       .sort((a, b) => b.lines - a.lines || b.stops - a.stops);
-  const inter = () =>
-    props.coverage.departments.filter((d) => d.coverage === 'inter').sort((a, b) => a.name.localeCompare(b.name, 'es'));
 
   const track = (id: string) => ({
     onPointerEnter: () => setActive(id),
@@ -37,17 +35,16 @@ export default function UruguayMap(props: {coverage: CoverageSummary}) {
     <section class={styles.coverage} aria-labelledby='coverage-title'>
       <div class={styles.copy}>
         <h2 class='title' id='coverage-title'>
-          Todo Uruguay, departamento por departamento
+          Cobertura nacional
         </h2>
         <p>
-          Más de {atLeast(props.coverage.lines, 50)} líneas y {atLeast(props.coverage.stops, 500)} paradas. Los
-          interdepartamentales llegan a los 19 departamentos.
+          Más de {atLeast(props.coverage.lines, 50)} líneas y {atLeast(props.coverage.stops, 500)} paradas distribuidas
+          por todos los departamentos.
         </p>
       </div>
 
       <div class={styles.atlas}>
         <figure class={styles.map}>
-          {/* the list is the accessible path */}
           <svg viewBox={DEPARTMENTS_VIEWBOX} aria-hidden='true'>
             <For each={props.coverage.departments}>
               {(d) => (
@@ -65,20 +62,7 @@ export default function UruguayMap(props: {coverage: CoverageSummary}) {
             </For>
           </svg>
           <figcaption class={styles.readout} aria-hidden='true'>
-            <Show
-              when={shown()}
-              fallback={
-                <ul class={styles.legend}>
-                  <For each={LEGEND}>
-                    {(item) => (
-                      <li>
-                        <span class={`${styles.swatch} ${styles[item.coverage]}`} />
-                        {item.label}
-                      </li>
-                    )}
-                  </For>
-                </ul>
-              }>
+            <Show when={shown()}>
               {(d) => (
                 <>
                   <strong>{d().name}</strong>
@@ -104,24 +88,16 @@ export default function UruguayMap(props: {coverage: CoverageSummary}) {
             </For>
           </ul>
 
-          <div class={styles.inter}>
-            <h3>Solo interdepartamentales en</h3>
-            <ul>
-              <For each={inter()}>
-                {(d) => (
-                  <li>
-                    <a
-                      href={href.region(d.slug)}
-                      classList={{[styles.active]: active() === d.id}}
-                      aria-label={`${d.name}, ${summary(d)}`}
-                      {...track(d.id)}>
-                      {d.name}
-                    </a>
-                  </li>
-                )}
-              </For>
-            </ul>
-          </div>
+          <ul class={styles.legend}>
+            <For each={LEGEND}>
+              {(item) => (
+                <li>
+                  <span class={`${styles.swatch} ${styles[item.coverage]}`} aria-hidden='true' />
+                  {item.label}
+                </li>
+              )}
+            </For>
+          </ul>
         </div>
       </div>
     </section>

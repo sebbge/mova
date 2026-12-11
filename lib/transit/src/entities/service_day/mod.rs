@@ -1,4 +1,5 @@
-use crate::sdk::{Ref, geo::Point};
+use super::stop::StopKey;
+use crate::sdk::{Ref, geo::Point, provider::Service};
 
 use chrono::NaiveDate;
 
@@ -11,17 +12,18 @@ pub struct ServiceDay {
 }
 
 pub struct DayStop {
-  pub id: Ref,
+  pub id: StopKey,
   pub name: String,
   pub location: Point,
-  pub cluster: String,
+  pub cluster: StopKey,
 }
 
 pub struct DayTrip {
-  pub route: Ref,
+  pub variant: Ref,
   pub line: String,
+  pub company: Option<String>,
+  pub service: Service,
   pub headsign: Option<String>,
-  pub shape_id: Option<String>,
   pub stop_times: Vec<DayStopTime>,
 }
 

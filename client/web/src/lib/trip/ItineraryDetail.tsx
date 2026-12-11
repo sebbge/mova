@@ -1,10 +1,11 @@
 import {For, Show} from 'solid-js';
-import type {BusLeg, Itinerary, TripPlace, WalkLeg} from '~/lib/api/types';
+import type {BusLeg, Itinerary, LineChoice, TripPlace, WalkLeg} from '~/lib/api/types';
 import {clock, distance, duration, eta, fareLabel, money} from '~/lib/format';
 import LineBadge from '~/lib/line/LineBadge';
-import WalkIcon from '~/lib/ui/icons/WalkIcon';
+import walk from '~/lib/assets/walk.svg?raw';
+import Icon from '~/lib/ui/icons/Icon';
 import styles from './ItineraryDetail.module.css';
-import {firstBus} from './LiveBoard';
+import {firstBus} from './itinerary';
 
 function placeName(place: TripPlace, fallback: string): string {
   return 'name' in place ? place.name : fallback;
@@ -12,11 +13,11 @@ function placeName(place: TripPlace, fallback: string): string {
 
 export default function ItineraryDetail(props: {
   itinerary: Itinerary;
-  live?: number | null;
+  live: number | undefined;
   originLabel: string;
   destinationLabel: string;
-  onSelectStop?: (ref: string, name: string) => void;
-  onSelectLine?: (leg: BusLeg) => void;
+  onSelectStop: (ref: string, name: string) => void;
+  onSelectLine: (choice: LineChoice) => void;
 }) {
   const first = () => firstBus(props.itinerary);
   const last = () => props.itinerary.legs.length - 1;
@@ -24,7 +25,7 @@ export default function ItineraryDetail(props: {
   const Walk = (p: {leg: WalkLeg; index: number}) => (
     <li class={`${styles.leg} ${styles.walk}`}>
       <span class={styles.rail} aria-hidden='true'>
-        <WalkIcon />
+        <Icon svg={walk} size={18} />
       </span>
       <div class={styles.content}>
         <p class={styles.title}>Caminá {distance(p.leg.distance_m)}</p>
@@ -33,7 +34,7 @@ export default function ItineraryDetail(props: {
           {'id' in p.leg.to ? (
             <button
               class={styles.link}
-              onClick={() => 'id' in p.leg.to && props.onSelectStop?.(p.leg.to.id, p.leg.to.name)}>
+              onClick={() => 'id' in p.leg.to && props.onSelectStop(p.leg.to.id, p.leg.to.name)}>
               {p.leg.to.name}
             </button>
           ) : p.index === last() ? (
@@ -55,18 +56,29 @@ export default function ItineraryDetail(props: {
     <li class={`${styles.leg} ${styles.bus}`}>
       <span class={styles.rail} aria-hidden='true' />
       <div class={styles.content}>
-        <button class={styles.line} onClick={() => props.onSelectLine?.(p.leg)}>
-          <LineBadge line={p.leg.line} size='sm' />
-          <span class={styles.headsign}>{p.leg.headsign ?? 'Ver línea'}</span>
-        </button>
-        <Show when={p.leg === first() && props.live != null}>
-          <p class={styles.live}>En vivo: pasa en {eta(props.live ?? undefined)}</p>
+        <ul class={styles.choices}>
+          <For each={p.leg.lines}>
+            {(choice) => (
+              <li>
+                <button class={styles.line} onClick={() => props.onSelectLine(choice)}>
+                  <LineBadge line={choice.line} company={choice.company ?? undefined} size='sm' />
+                  <span class={styles.headsign}>{choice.headsign ?? 'Ver línea'}</span>
+                  <span class={styles.choiceTimes}>
+                    {clock(choice.departure)} → {clock(choice.arrival)}
+                  </span>
+                </button>
+              </li>
+            )}
+          </For>
+        </ul>
+        <Show when={p.leg === first() && props.live !== undefined}>
+          <p class={styles.live}>En vivo: pasa en {eta(props.live)}</p>
         </Show>
         <p class={styles.stop}>
           <span class={styles.at} classList={{[styles.estimated]: p.leg.interpolated}}>
             {clock(p.leg.departure)}
           </span>
-          <button class={styles.link} onClick={() => props.onSelectStop?.(p.leg.from.id, p.leg.from.name)}>
+          <button class={styles.link} onClick={() => props.onSelectStop(p.leg.from.id, p.leg.from.name)}>
             {p.leg.from.name}
           </button>
         </p>
@@ -77,7 +89,7 @@ export default function ItineraryDetail(props: {
           <span class={styles.at} classList={{[styles.estimated]: p.leg.interpolated}}>
             {clock(p.leg.arrival)}
           </span>
-          <button class={styles.link} onClick={() => props.onSelectStop?.(p.leg.to.id, p.leg.to.name)}>
+          <button class={styles.link} onClick={() => props.onSelectStop(p.leg.to.id, p.leg.to.name)}>
             {p.leg.to.name}
           </button>
         </p>

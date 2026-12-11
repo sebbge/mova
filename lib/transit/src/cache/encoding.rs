@@ -68,3 +68,68 @@ impl Encoding {
     }
   }
 }
+
+pub struct Packed {
+  bodies: Vec<(Encoding, Vec<u8>)>,
+}
+
+impl Packed {
+  pub async fn new<T: serde::Serialize>(value: &T, what: &str) -> crate::Result<Self> {
+    let json =
+      serde_json::to_vec(value).map_err(|e| crate::Error::External(format!("couldn't serialize {what}: {e}")))?;
+
+    let bodies = tokio::task::spawn_blocking(move || {
+      Encoding::ALL.iter().map(|&enc| enc.compress(&json).map(|b| (enc, b))).collect::<Result<Vec<_>, _>>()
+    })
+    .await
+    .map_err(|e| crate::Error::External(format!("{what} compression panicked: {e}")))?
+    .map_err(|e| crate::Error::External(format!("couldn't compress {what}: {e}")))?;
+    Ok(Self { bodies })
+  }
+
+  pub fn size(&self, enc: Encoding) -> usize {
+    self.body(enc).len()
+  }
+
+  pub fn token(&self) -> String {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut hasher = DefaultHasher::new();
+    self.body(Encoding::Identity).hash(&mut hasher);
+    format!("{:016x}", hasher.finish())
+  }
+
+  fn body(&self, enc: Encoding) -> &[u8] {
+    self.bodies.iter().find_map(|(e, b)| (*e == enc).then_some(b.as_slice())).unwrap_or_default()
+  }
+
+  fn take(self, enc: Encoding) -> crate::Result<Vec<u8>> {
+    self
+      .bodies
+      .into_iter()
+      .find_map(|(e, bytes)| (e == enc).then_some(bytes))
+      .ok_or_else(|| crate::Error::External("missing requested encoding variant".into()))
+  }
+}
+
+//- cache
+impl super::Cache {
+  fn packed_key(key: &str, enc: Encoding) -> String {
+    format!("{key}{}", enc.suffix())
+  }
+
+  pub async fn get_packed<F>(&self, key: &str, enc: Encoding, warm: F) -> crate::Result<Vec<u8>>
+  where
+    F: Future<Output = crate::Result<Packed>>,
+  {
+    if let Some(bytes) = self.get_bytes(&Self::packed_key(key, enc)).await {
+      return Ok(bytes);
+    }
+    warm.await?.take(enc)
+  }
+
+  pub async fn set_packed(&self, key: &str, packed: &Packed, ttl: u64) {
+    for (enc, bytes) in &packed.bodies {
+      self.set_bytes(&Self::packed_key(key, *enc), bytes, ttl).await;
+    }
+  }
+}

@@ -14,6 +14,14 @@ export function splitCompanyLine(line: string, company?: string): {line: string;
   return i < 0 ? {line} : {line: line.slice(i + 1), company: line.slice(0, i)};
 }
 
+export function busLineParts(bus: {line: string; line_hint?: string; line_company?: string}): {
+  line: string;
+  company?: string;
+} {
+  const line = bus.line || `${bus.line_hint ?? ''}?`;
+  return bus.line_company ? splitCompanyLine(line, bus.line_company) : {line};
+}
+
 // "Andén 4" needs its station
 export function fullStopName(name: string, station?: string | null): string {
   return station ? `${station} · ${name}` : name;

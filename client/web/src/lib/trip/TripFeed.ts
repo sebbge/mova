@@ -1,8 +1,9 @@
 import {createSignal, type Accessor, type Setter} from 'solid-js';
 import {ApiError, api} from '~/lib/api/client';
 import type {Category, Itinerary, Payment, PlaceHit, TravelMode} from '~/lib/api/types';
+import {here} from '~/lib/domain/here';
 import {fullStopName} from '~/lib/format';
-import type {Endpoint} from './endpoint';
+import {POINT_NAME, type Endpoint} from './endpoint';
 
 export interface Place {
   lat: number;
@@ -21,35 +22,6 @@ export interface TripInput {
   payment: Payment;
   category: Category;
 }
-
-const POINT_LABEL = 'Punto en el mapa';
-
-// reused for a minute
-class Here {
-  static readonly MAX_AGE_MS = 60_000;
-  static readonly TIMEOUT_MS = 10_000;
-  #fix: {lat: number; lng: number; at: number} | null = null;
-
-  locate(): Promise<{lat: number; lng: number}> {
-    if (this.#fix && Date.now() - this.#fix.at < Here.MAX_AGE_MS) return Promise.resolve(this.#fix);
-    return new Promise((resolve, reject) => {
-      if (!('geolocation' in navigator)) {
-        reject(new Error('unsupported'));
-        return;
-      }
-      navigator.geolocation.getCurrentPosition(
-        (p) => {
-          this.#fix = {lat: p.coords.latitude, lng: p.coords.longitude, at: Date.now()};
-          resolve(this.#fix);
-        },
-        (e) => reject(new Error(e.code === e.PERMISSION_DENIED ? 'denied' : 'unavailable')),
-        {enableHighAccuracy: true, timeout: Here.TIMEOUT_MS, maximumAge: Here.MAX_AGE_MS}
-      );
-    });
-  }
-}
-
-const here = new Here();
 
 export class TripFeed {
   readonly #a: Accessor<Place | null>;
@@ -189,10 +161,12 @@ export class TripFeed {
 
 async function resolve(endpoint: Endpoint): Promise<Place> {
   switch (endpoint.kind) {
-    case 'here':
-      return {...(await here.locate()), label: 'Mi ubicación'};
+    case 'here': {
+      const {lat, lng} = await here.locate();
+      return {lat, lng, label: 'Mi ubicación'};
+    }
     case 'point':
-      return {lat: endpoint.lat, lng: endpoint.lng, label: POINT_LABEL};
+      return {lat: endpoint.lat, lng: endpoint.lng, label: POINT_NAME};
     case 'stop': {
       const stop = await api.stop(endpoint.ref);
       return {lat: stop.lat, lng: stop.lng, label: fullStopName(stop.stop_name, stop.station), ref: endpoint.ref};
@@ -205,6 +179,6 @@ async function resolve(endpoint: Endpoint): Promise<Place> {
 }
 
 function pointLabel(near: PlaceHit | null): string {
-  if (!near) return POINT_LABEL;
-  return near.kind === 'corner' ? near.name : `${POINT_LABEL}, ${near.name}`;
+  if (!near) return POINT_NAME;
+  return near.kind === 'corner' ? near.name : `${POINT_NAME}, ${near.name}`;
 }

@@ -1,5 +1,6 @@
+use super::super::stop::StopKey;
 use super::{DayStop, DayStopTime, DayTrip, ServiceDay};
-use crate::sdk::{Ref, geo::Point};
+use crate::sdk::{Ref, geo::Point, provider::Service};
 
 use chrono::NaiveDate;
 use futures_util::TryStreamExt;
@@ -13,7 +14,7 @@ macro_rules! with_nodes {
   ),
   active AS (
     SELECT (row_number() OVER (ORDER BY t.region, t.provider, t.trip_id, d.shift) - 1)::int AS idx,
-           t.region, t.provider, t.trip_id, t.route_id, t.shape_id, t.trip_headsign, d.shift
+           t.region, t.provider, t.trip_id, t.variant_id, d.shift
     FROM trips t
     JOIN calendar c ON c.region = t.region AND c.provider = t.provider AND c.service_id = t.service_id
     JOIN days d ON c.start_date <= d.day AND c.end_date >= d.day
@@ -28,7 +29,7 @@ macro_rules! with_nodes {
        OR (d.shift = 1 AND t.starts < INTERVAL '6 hours')
   ),
   nodes AS (
-    SELECT (row_number() OVER (ORDER BY region, provider, stop_id) - 1)::int AS idx, region, provider, stop_id
+    SELECT (row_number() OVER (ORDER BY region, stop_id) - 1)::int AS idx, region, stop_id
     FROM stops
     WHERE NOT zonal
   )"#,
@@ -54,8 +55,8 @@ impl ServiceDay {
   async fn stops(tx: &mut sqlx::PgConnection, date: NaiveDate) -> crate::Result<Vec<DayStop>> {
     #[derive(sqlx::FromRow)]
     struct Row {
-      provider: String,
-      stop_id: String,
+      #[sqlx(flatten)]
+      id: StopKey,
       stop_name: String,
       lat: f64,
       lng: f64,
@@ -64,10 +65,10 @@ impl ServiceDay {
 
     let q = with_nodes!(
       r#"
-      SELECT s.provider, s.stop_id, s.stop_name, ST_Y(s.geom::geometry) AS lat, ST_X(s.geom::geometry) AS lng,
-             COALESCE(s.cluster, s.provider || '-' || s.stop_id) AS cluster
+      SELECT s.region, s.stop_id, s.stop_name, ST_Y(s.geom::geometry) AS lat, ST_X(s.geom::geometry) AS lng,
+             COALESCE(s.cluster, s.stop_id) AS cluster
       FROM nodes n
-      JOIN stops s ON s.region = n.region AND s.provider = n.provider AND s.stop_id = n.stop_id
+      JOIN stops s ON s.region = n.region AND s.stop_id = n.stop_id
       ORDER BY n.idx"#
     );
     let rows: Vec<Row> = sqlx::query_as(q).bind(date).fetch_all(&mut *tx).await?;
@@ -75,10 +76,10 @@ impl ServiceDay {
       rows
         .into_iter()
         .map(|r| DayStop {
-          id: Ref::new(r.provider, r.stop_id),
+          cluster: StopKey::new(r.id.region, r.cluster),
+          id: r.id,
           name: r.stop_name,
           location: Point { lat: r.lat, lng: r.lng },
-          cluster: r.cluster,
         })
         .collect(),
     )
@@ -88,17 +89,23 @@ impl ServiceDay {
     #[derive(sqlx::FromRow)]
     struct Row {
       provider: String,
-      route_id: String,
+      variant_id: String,
       line: String,
-      trip_headsign: Option<String>,
-      shape_id: Option<String>,
+      company: Option<String>,
+      #[sqlx(json)]
+      service: Service,
+      destination: Option<String>,
     }
 
     let q = with_nodes!(
       r#"
-      SELECT a.provider, a.route_id, COALESCE(r.route_short_name, '') AS line, a.trip_headsign, a.shape_id
+      SELECT a.provider, a.variant_id, COALESCE(r.route_short_name, '') AS line,
+             COALESCE(r.company, lc.company) AS company,
+             to_jsonb(COALESCE(r.service, 'neutral')) AS service, v.destination
       FROM active a
-      LEFT JOIN routes r ON r.region = a.region AND r.provider = a.provider AND r.route_id = a.route_id
+      JOIN variants v ON v.region = a.region AND v.provider = a.provider AND v.variant_id = a.variant_id
+      LEFT JOIN routes r ON r.region = v.region AND r.provider = v.provider AND r.route_id = v.route_id
+      LEFT JOIN line_company lc ON lc.region = r.region AND lc.provider = r.provider AND lc.line = r.route_short_name
       ORDER BY a.idx"#
     );
     let rows: Vec<Row> = sqlx::query_as(q).bind(date).fetch_all(&mut *tx).await?;
@@ -106,10 +113,11 @@ impl ServiceDay {
       rows
         .into_iter()
         .map(|r| DayTrip {
-          route: Ref::new(r.provider, r.route_id),
+          variant: Ref::new(r.provider, r.variant_id),
           line: r.line,
-          headsign: r.trip_headsign,
-          shape_id: r.shape_id,
+          company: r.company,
+          service: r.service,
+          headsign: r.destination,
           stop_times: Vec::new(),
         })
         .collect(),
@@ -136,7 +144,7 @@ impl ServiceDay {
              st.interpolated
       FROM active a
       JOIN stop_times st ON st.region = a.region AND st.provider = a.provider AND st.trip_id = a.trip_id
-      JOIN nodes n ON n.region = st.region AND n.provider = st.provider AND n.stop_id = st.stop_id"#
+      JOIN nodes n ON n.region = st.region AND n.stop_id = st.stop_id"#
     );
 
     let mut sequenced: Vec<Vec<(i32, DayStopTime)>> = vec![Vec::new(); trips.len()];

@@ -1,9 +1,9 @@
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
-use mova_provider_stm::{StmConfig, provider};
-use mova_sdk::vehicles::Vehicles;
+use mova_provider_stm::{StmApi, StmConfig, provider};
 
 use std::collections::HashSet;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 const STOP_ID: &str = "3663";
@@ -23,8 +23,8 @@ fn config() -> StmConfig {
 #[tokio::test]
 #[ignore = "network: hits the IM"]
 async fn one_request_brings_the_whole_fleet() {
-  let stm = provider(config()).unwrap();
-  let Some(Vehicles::Fleet(fleet)) = stm.vehicles.clone() else { panic!("stm should declare Fleet") };
+  let stm = provider(Arc::new(StmApi::new(config()).unwrap())).unwrap();
+  let Some(fleet) = stm.fleet.clone() else { panic!("stm should declare Fleet") };
 
   let buses = fleet.fleet().await.expect("fleet");
   let ids: HashSet<&str> = buses.iter().map(|b| b.id.as_str()).collect();
@@ -36,7 +36,7 @@ async fn one_request_brings_the_whole_fleet() {
 #[tokio::test]
 #[ignore = "network: hits the IM"]
 async fn concurrent_arrivals_share_one_request() {
-  let stm = provider(config()).unwrap();
+  let stm = provider(Arc::new(StmApi::new(config()).unwrap())).unwrap();
   let arrivals = stm.arrivals.clone().unwrap();
   let lines: Vec<String> = LINES.iter().map(|l| (*l).to_owned()).collect();
 

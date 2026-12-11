@@ -9,6 +9,7 @@ export default function ArrivalsSkeleton(props: {rows?: number}) {
       <For each={Array.from({length: props.rows ?? 14}, (_, i) => WIDTHS[i % WIDTHS.length])}>
         {(width) => (
           <li>
+            <span class={styles.bar} />
             <span class={`${styles.badge} shimmer`} />
             <span class={`${styles.destination} shimmer`} style={{width: `${width}%`}} />
             <span class={`${styles.eta} shimmer`} />

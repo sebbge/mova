@@ -81,7 +81,7 @@
   width: 0.75rem;
   height: 0.75rem;
   border: 3px solid var(--route);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-full);
   background: var(--map-outline);
 }
 
@@ -137,11 +137,7 @@
   height: 1em;
   margin-left: var(--space-1);
   vertical-align: -0.15em;
-  fill: none;
-  stroke: currentColor;
   stroke-width: 2.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 
 .at {
@@ -206,7 +202,7 @@
   place-items: center;
   padding: 0.2rem;
   border: 2px solid var(--map-outline);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-full);
   background: var(--route);
   color: var(--service-header-on);
   transform: translate(-50%, -50%);
