@@ -44,6 +44,14 @@ export function hasLive(provider: string): boolean {
   return !!p && (p.fleet || p.arrivals);
 }
 
+export function lastUpdate(providers: Iterable<string>): string | undefined {
+  const times = [...providers].flatMap((p) => {
+    const updated = PROVIDERS.get(p)?.updated;
+    return updated ? [Date.parse(updated)] : [];
+  });
+  return times.length ? new Date(Math.max(...times)).toISOString() : undefined;
+}
+
 export function providerOf(ref: string): string {
   const i = ref.indexOf('-');
   return i === -1 ? '' : ref.slice(0, i);

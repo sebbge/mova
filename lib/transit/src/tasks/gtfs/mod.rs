@@ -114,6 +114,7 @@ async fn run_once(state: &crate::Transit) {
       assign_services(state).await;
       tokio::join!(warm_stop_lists(state), warm_catalog(state));
     },
+    warm_timetables(state),
     warm_coverage(state),
   );
 
@@ -162,6 +163,12 @@ async fn assign_services(state: &crate::Transit) {
   match Stop::rebuild_services(&state.tasks_db, &defaults, &partial).await {
     Ok(n) => tracing::info!(stops = n, "[stops] services assigned"),
     Err(e) => tracing::warn!(error = ?e, "[stops] couldn't assign services"),
+  }
+}
+
+async fn warm_timetables(state: &crate::Transit) {
+  if let Err(e) = crate::entities::stop::StopTimetable::warm(&state.tasks_db, &state.cache, &state.timetables).await {
+    tracing::warn!(error = ?e, "[timetables] couldn't build");
   }
 }
 

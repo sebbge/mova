@@ -1,13 +1,19 @@
 ---
 import Base from '~/layouts/Base.astro';
-import type {Region} from '~/lib/domain/regions';
+import {api} from '~/lib/api/client';
+import {SERVICE_INFO, SERVICES} from '~/lib/domain/providers';
+import {COUNTRY_SLUG, type Region} from '~/lib/domain/regions';
+import {fullStopName} from '~/lib/format';
 import {COVERAGE_LABEL, department} from '~/lib/landing/coverage';
 import DepartmentShape from '~/lib/landing/DepartmentShape';
 import LiveBuses from '~/lib/landing/LiveBuses';
+import LineBadge from '~/lib/line/LineBadge';
 import LineSearch from '~/lib/line/LineSearch';
+import {crumbs} from '~/lib/ui/crumbs';
+import Crumbs from '~/lib/ui/Crumbs.astro';
 import Header from '~/lib/ui/Header.astro';
 import {href} from '~/lib/ui/href';
-import {regionPaths} from '../_paths';
+import {regionLines, regionPaths} from '../_paths';
 
 export const getStaticPaths = regionPaths;
 
@@ -20,13 +26,28 @@ const stats = [
   {value: d.lines, label: d.lines === 1 ? 'línea' : 'líneas'},
   {value: d.stops, label: d.stops === 1 ? 'parada' : 'paradas'},
 ].filter((s) => s.value > 0);
+
+const lines = await regionLines(region);
+const companies = new Set(lines.map((l) => l.company)).size;
+const groups = SERVICES.flatMap((service) => {
+  const own = lines.filter((l) => l.service === service);
+  const names = [...new Set(own.map((l) => l.company))].sort();
+  const label = service === 'neutral' ? 'Líneas' : SERVICE_INFO[service].label;
+  return own.length
+    ? [{label, companies: names.map((c) => ({name: c, lines: own.filter((l) => l.company === c)}))}]
+    : [];
+});
+const national = (await api.stops(region.id)).filter((s) => !s.lineless && s.id.startsWith(`${COUNTRY_SLUG}-`));
+const trail = crumbs(region);
 ---
 
 <Base
-  title={`Transporte público en ${region.name} - Bondi`}
-  description={`Horarios, recorridos y llegadas en tiempo real de los ómnibus de ${region.name}.`}>
+  title={`Transporte público en ${region.name}`}
+  description={`Horarios, recorridos y llegadas en tiempo real de los ómnibus de ${region.name}.`}
+  crumbs={trail}>
   <Header back='/' />
   <main>
+    <Crumbs crumbs={trail} />
     <section class='intro' aria-labelledby='region-title'>
       <div class='copy'>
         <h1 id='region-title'>{region.name}</h1>
@@ -56,6 +77,55 @@ const stats = [
     <a class='cta' href={href.map({region: region.slug})}>
       Ver mapa
     </a>
+
+    {lines.length > 0 && (
+      <section aria-labelledby='lines-title'>
+        <h2 id='lines-title'>Líneas</h2>
+        <p class='note'>
+          {count(lines.length)} {lines.length === 1 ? 'línea' : 'líneas'} de {companies}{' '}
+          {companies === 1 ? 'empresa' : 'empresas'}. <a href={href.lines(region.path)}>Ver todas con su recorrido</a>
+        </p>
+        {groups.map((g) => (
+          <div class='group'>
+            <h3>{g.label}</h3>
+            {g.companies.map((c) => (
+              <div class='company'>
+                <h4>{c.name}</h4>
+                <ul class='badges'>
+                  {c.lines.map((l) => (
+                    <li>
+                      <a href={href.line(region.path, l.line)} title={l.name}>
+                        <LineBadge line={l.line} />
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        ))}
+      </section>
+    )}
+
+    <section aria-labelledby='stops-title'>
+      <h2 id='stops-title'>Paradas</h2>
+      <p class='note'>
+        Cada parada tiene su página con las líneas que pasan y las próximas llegadas.{' '}
+        <a href={href.stops(region.path)}>Buscar una parada</a>
+      </p>
+      {national.length > 0 && (
+        <>
+          <h3>Paradas interdepartamentales</h3>
+          <ul class='rows national'>
+            {national.map((s) => (
+              <li>
+                <a href={href.stop(region.path, s.id)}>{fullStopName(s.name, s.station)}</a>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
   </main>
 </Base>
 
@@ -137,6 +207,63 @@ const stats = [
     @media (min-width: 560px) {
       width: 11rem;
     }
+  }
+
+  section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  h2 {
+    font-size: var(--text-xl);
+  }
+
+  h3 {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    letter-spacing: var(--tracking-label);
+  }
+
+  h4 {
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+
+  .note {
+    color: var(--text-secondary);
+  }
+
+  .group,
+  .company {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .group {
+    gap: var(--space-4);
+  }
+
+  .badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .badges a {
+    display: inline-flex;
+    text-decoration: none;
+  }
+
+  .national a {
+    display: block;
+    padding: var(--space-3) var(--space-4);
   }
 
   .cta {

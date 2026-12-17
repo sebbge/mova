@@ -8,6 +8,7 @@ mod repository;
 use company::Company;
 use repository::Census;
 
+use chrono::{DateTime, Utc};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -64,6 +65,7 @@ pub struct ProviderEntry {
   pub fleet: bool,
   pub arrivals: bool,
   pub fares: bool,
+  pub updated: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Default, Serialize)]
@@ -140,6 +142,7 @@ impl ProviderEntry {
       fleet: provider.fleet.is_some(),
       arrivals: provider.arrivals.is_some(),
       fares: provider.fares.is_some(),
+      updated: census.synced(provider.id),
     }
   }
 }

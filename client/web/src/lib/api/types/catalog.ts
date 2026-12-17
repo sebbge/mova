@@ -42,6 +42,7 @@ export interface CatalogProvider {
   fleet: boolean;
   arrivals: boolean;
   fares: boolean;
+  updated: string | null;
 }
 
 // GET /catalog

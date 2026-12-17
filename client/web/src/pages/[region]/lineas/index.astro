@@ -1,0 +1,123 @@
+---
+import Base from '~/layouts/Base.astro';
+import type {Region} from '~/lib/domain/regions';
+import {folded} from '~/lib/format';
+import LineBadge from '~/lib/line/LineBadge';
+import {crumbs} from '~/lib/ui/crumbs';
+import Crumbs from '~/lib/ui/Crumbs.astro';
+import Header from '~/lib/ui/Header.astro';
+import {href} from '~/lib/ui/href';
+import {lineIndexPaths, regionLines} from '../../_paths';
+
+export const getStaticPaths = lineIndexPaths;
+
+const {region} = Astro.props as {region: Region};
+const lines = await regionLines(region);
+const trail = crumbs(region, {name: 'Líneas', href: href.lines(region.path)});
+---
+
+<Base
+  title={`Líneas de ómnibus de ${region.name}`}
+  description={`Las ${lines.length} líneas de ómnibus de ${region.name}, con su recorrido, sus paradas y la empresa que las opera.`}
+  crumbs={trail}>
+  <Header back={href.region(region.path)} />
+  <main>
+    <Crumbs crumbs={trail} />
+    <h1>Líneas de {region.name}</h1>
+    <input
+      type='search'
+      class='filter'
+      placeholder='Filtrá por número, destino o empresa'
+      aria-label='Filtrar líneas'
+      data-filter
+    />
+    <ul class='rows lines'>
+      {lines.map((l) => (
+        <li data-text={folded(`${l.line} ${l.name} ${l.company}`)}>
+          <a href={href.line(region.path, l.line)}>
+            <LineBadge line={l.line} />
+            <span class='names'>
+              {l.name || `Línea ${l.line}`}
+              <span class='sub'>{l.company}</span>
+            </span>
+          </a>
+        </li>
+      ))}
+    </ul>
+    <p class='note' data-empty hidden>
+      Ninguna línea coincide.
+    </p>
+  </main>
+</Base>
+
+<script>
+  import {folded} from '~/lib/format';
+
+  const input = document.querySelector<HTMLInputElement>('[data-filter]');
+  const rows = [...document.querySelectorAll<HTMLElement>('[data-text]')];
+  const empty = document.querySelector<HTMLElement>('[data-empty]');
+  input?.addEventListener('input', () => {
+    const words = folded(input.value).split(/\s+/).filter(Boolean);
+    let shown = 0;
+    for (const row of rows) {
+      row.hidden = !words.every((w) => row.dataset.text?.includes(w));
+      if (!row.hidden) shown++;
+    }
+    if (empty) empty.hidden = shown > 0;
+  });
+</script>
+
+<style>
+  main {
+    max-width: var(--content-max);
+    margin: 0 auto;
+    padding: var(--space-6) var(--gutter);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+
+  h1 {
+    font-size: var(--text-2xl);
+  }
+
+  .filter {
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--divider);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    color: var(--text-primary);
+    font-size: var(--text-base);
+  }
+
+  .filter:focus {
+    border-color: var(--brand);
+    outline: none;
+  }
+
+  .lines a {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+  }
+
+  @media (hover: hover) {
+    .lines a:hover {
+      text-decoration: none;
+      background: color-mix(in srgb, var(--brand) 8%, var(--surface));
+    }
+  }
+
+  .names {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .sub,
+  .note {
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+  }
+</style>

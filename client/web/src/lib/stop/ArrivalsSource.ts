@@ -1,4 +1,5 @@
 import {createMemo, createRoot, createSignal, type Accessor, type Setter} from 'solid-js';
+import {isServer} from 'solid-js/web';
 import {api} from '~/lib/api/client';
 import type {Bus, StopLine, StopSchedule} from '~/lib/api/types';
 import {scheduleToLines} from '~/lib/domain/schedule';
@@ -42,7 +43,7 @@ export class ArrivalsSource {
   readonly #waitingLive: Accessor<boolean>;
   readonly #refreshing: Accessor<boolean>;
   readonly #dispose: () => void;
-  readonly #timer: ReturnType<typeof setInterval>;
+  readonly #timer?: ReturnType<typeof setInterval>;
   protected readonly controller = new AbortController();
 
   constructor(readonly ref: string) {
@@ -79,6 +80,7 @@ export class ArrivalsSource {
     this.#loading = loading;
     this.#waitingLive = waitingLive;
     this.#refreshing = refreshing;
+    if (isServer) return;
 
     api
       .stopSchedule(ref, {signal: this.controller.signal})

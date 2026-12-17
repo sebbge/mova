@@ -1,11 +1,13 @@
 import catalog from 'virtual:catalog';
 import type {Bounds, CatalogRegion} from '~/lib/api/types';
+import {placeSlug} from '~/lib/format';
 import {contains, near} from './geo';
 
 // id ISO 3166-2, slug subdivision only
 export interface Region {
   id: string;
   slug: string;
+  path: string;
   name: string;
   bounds: Bounds;
   allBuses: boolean;
@@ -21,7 +23,15 @@ function rank(r: CatalogRegion): number {
 
 export const REGIONS: readonly Region[] = [...catalog.regions]
   .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, 'es'))
-  .map(({id, slug, name, bounds, fleet, all_buses}) => ({id, slug, name, bounds, fleet, allBuses: all_buses}));
+  .map(({id, slug, name, bounds, fleet, all_buses}) => ({
+    id,
+    slug,
+    path: placeSlug(name),
+    name,
+    bounds,
+    fleet,
+    allBuses: all_buses,
+  }));
 
 // starts over Montevideo
 export const MAP_CAMERA = {
@@ -35,6 +45,8 @@ export type MapCamera = typeof MAP_CAMERA & {focus?: Region['bounds']};
 export const DEFAULT_REGION = REGIONS[0];
 
 export const COUNTRY_NAME = catalog.country.name;
+
+export const COUNTRY_SLUG = catalog.country.slug;
 
 const BY_ID = new Map(REGIONS.map((r) => [r.id, r]));
 

@@ -1,18 +1,18 @@
 import catalog from 'virtual:catalog';
 import type {Coverage} from '~/lib/api/types';
-import {REGIONS} from '~/lib/domain/regions';
+import {REGIONS, regionById} from '~/lib/domain/regions';
 
 export type {Coverage};
 
 export const COVERAGE_LABEL: Record<Coverage, string> = {
-  urban: 'Líneas urbanas',
-  suburban: 'Metropolitanas',
-  inter: 'Solo interdepartamentales',
+  urban: 'Transporte urbano',
+  suburban: 'Transporte suburbano',
+  inter: 'Datos limitados',
 };
 
 export interface Department {
   id: string;
-  slug: string;
+  path: string;
   name: string;
   coverage: Coverage;
   lines: number; // anchored here only
@@ -29,8 +29,8 @@ export interface CoverageSummary {
 const BY_ID = new Map(catalog.regions.map((r) => [r.id, r]));
 
 export function department(id: string): Department {
-  const {slug, name, coverage, lines, stops, live_only} = BY_ID.get(id)!;
-  return {id, slug, name, coverage, lines, stops, liveOnly: live_only};
+  const {name, coverage, lines, stops, live_only} = BY_ID.get(id)!;
+  return {id, path: regionById(id)!.path, name, coverage, lines, stops, liveOnly: live_only};
 }
 
 export function coverage(): CoverageSummary {

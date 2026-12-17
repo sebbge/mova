@@ -2,7 +2,7 @@ use super::*;
 
 use axum::http::HeaderMap;
 use entities::bus::Bus;
-use entities::stop::{Stop, StopDetail, StopHit, StopSchedule};
+use entities::stop::{Stop, StopDetail, StopHit, StopSchedule, StopTimetable};
 
 #[derive(serde::Deserialize)]
 pub struct AreaQuery {
@@ -25,12 +25,29 @@ pub async fn list(
   Ok(precompressed(body, enc, "application/json"))
 }
 
+///# GET <MOVA>/timetables?area=uy-mo
+/// Precompressed by the sync
+pub async fn timetables(
+  State(state): State<crate::State>,
+  Query(query): Query<AreaQuery>,
+  headers: HeaderMap,
+) -> crate::Result<Response> {
+  let area = query.area;
+  let enc = Encoding::best(headers.get(header::ACCEPT_ENCODING).and_then(|v| v.to_str().ok()));
+
+  let body = StopTimetable::load(&state.transit, &area, enc).await?;
+
+  tracing::info!(area, bytes = body.len(), encoding = ?enc, "GET 200 /timetables");
+  Ok(precompressed(body, enc, "application/json"))
+}
+
 ///# GET <MOVA>/stop/{region}/{id}
 /// GTFS only, no IM quota
 pub async fn stop(State(state): State<crate::State>, Keyed(key): Keyed) -> crate::Res<Stop> {
   let stop = Stop::load(&state.transit, &key).await?;
 
-  tracing::info!(stop = %key, lines = stop.lines.len(), "GET 200 /stop/:region/:id");
+  let lines: usize = stop.siblings.iter().map(|s| s.lines.len()).sum();
+  tracing::info!(stop = %key, siblings = stop.siblings.len(), lines, "GET 200 /stop/:region/:id");
   Ok(Json(stop))
 }
 

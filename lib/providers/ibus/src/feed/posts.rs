@@ -69,7 +69,8 @@ impl Post {
 
   /// ~11 m grid
   fn id(seed: &Point, taken: &mut HashSet<String>) -> String {
-    let base = format!("{:.0}{:.0}", (seed.lat * 1e4).abs(), (seed.lng * 1e4).abs());
+    let within_degree = |deg: f64| (deg.abs() * 1e4).round() as u64 % 10_000;
+    let base = (within_degree(seed.lat) * 10_000 + within_degree(seed.lng)).to_string();
     let mut id = base.clone();
     for suffix in 'b'..='z' {
       if taken.insert(id.clone()) {

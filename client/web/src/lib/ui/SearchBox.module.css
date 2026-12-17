@@ -88,7 +88,7 @@
   font-size: var(--text-base);
 }
 
-.variants {
+.sub {
   color: var(--text-secondary);
   font-size: var(--text-sm);
 }

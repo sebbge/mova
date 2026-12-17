@@ -1,5 +1,5 @@
 use super::{Coverage, CoverageProperties, ProviderCoverage};
-use crate::cache::{Cache, Encoding, Packed};
+use crate::cache::{Cache, Effort, Encoding, Packed};
 
 use sqlx::types::Json;
 
@@ -77,7 +77,7 @@ impl Coverage {
   async fn pack(db: &crate::Db, cache: &Cache) -> crate::Result<Packed> {
     let coverage = Self::get(db).await?;
     let providers = coverage.features.len();
-    let packed = Packed::new(coverage, "coverage").await?;
+    let packed = Packed::new(coverage, "coverage", Effort::Max).await?;
 
     let ttl = cache.until_sync();
     cache.set_packed(&Self::key(), &packed, ttl).await;

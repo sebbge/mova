@@ -1,5 +1,6 @@
 // usage: pnpm gen [--primary <color>] [--src logo.svg] [--out gen]
 import {Resvg} from '@resvg/resvg-js';
+import * as fontkit from 'fontkit';
 import {mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -39,7 +40,10 @@ const OUTPUTS = [
   {file: 'icon-maskable-512.png', tile: 'maskable', size: 512},
 ];
 
+const OG = {width: 1200, height: 630, tile: 168, gap: 44, name: 176, tagline: 48, line: 'Transporte público de Uruguay'};
+
 const logo = parse(readFileSync(resolve(here, args.src), 'utf8'));
+const font = fontkit.openSync(resolve(here, '../../client/web/public/fonts/instrument-sans.woff2'));
 const out = resolve(here, args.out);
 rmSync(out, {recursive: true, force: true});
 
@@ -51,6 +55,7 @@ for (const [name, colors] of Object.entries(VARIANTS)) {
     const data = file.endsWith('.svg') ? svg : file.endsWith('.ico') ? ico(sizes.map((s) => png(svg, s))) : png(svg, size);
     writeFileSync(join(dir, file), data);
   }
+  writeFileSync(join(dir, 'og.png'), png(og(colors), OG.width));
   console.log(`${args.out}/${name}`);
 }
 
@@ -91,6 +96,35 @@ function compose({radius, fill, reach}, {bg, fg}) {
     `<g fill="${fg}" transform="translate(${n(tx)} ${n(ty)}) scale(${n(k)})">${body}</g>` +
     `</svg>\n`
   );
+}
+
+function og({bg, fg}) {
+  const name = text('bondi', OG.name, 600, -0.025);
+  const line = text(OG.line, OG.tagline, 400, 0);
+  const row = OG.tile + OG.gap + name.width;
+  const x = (OG.width - row) / 2;
+  const cy = OG.height * 0.42;
+  const tile = compose(TILES.icon, {bg: fg, fg: bg}).replace('<svg ', `<svg x="${x}" y="${cy - OG.tile / 2}" width="${OG.tile}" height="${OG.tile}" `);
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${OG.width} ${OG.height}">` +
+    `<rect width="${OG.width}" height="${OG.height}" fill="${bg}"/>${tile}` +
+    `<g fill="${fg}" transform="translate(${x + OG.tile + OG.gap} ${cy + name.middle})">${name.paths}</g>` +
+    `<g fill="${fg}" fill-opacity="0.85" transform="translate(${(OG.width - line.width) / 2} ${cy + OG.tile / 2 + OG.tagline * 2.2})">${line.paths}</g>` +
+    `</svg>\n`
+  );
+}
+
+function text(str, size, weight, tracking) {
+  const face = font.getVariation({wght: weight});
+  const run = face.layout(str);
+  const k = size / face.unitsPerEm;
+  let x = 0;
+  const paths = run.glyphs.map((glyph, i) => {
+    const at = x + run.positions[i].xOffset * k;
+    x += run.positions[i].xAdvance * k + tracking * size;
+    return `<path transform="translate(${at.toFixed(2)} 0) scale(${k} ${-k})" d="${glyph.path.toSVG()}"/>`;
+  });
+  return {paths: paths.join(''), width: x - tracking * size, middle: ((run.bbox.maxY + run.bbox.minY) / 2) * k};
 }
 
 function png(svg, size) {

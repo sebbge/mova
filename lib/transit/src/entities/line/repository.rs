@@ -1,8 +1,8 @@
 use super::super::stop::StopKey;
 use super::course::VariantRow;
 use super::{
-  DayType, DirectionInfo, LineCourse, Route, RouteSchedule, RouteStop, RouteTimes, ScheduleDeparture, ScheduleHour,
-  Variant,
+  DayTimetable, DayType, DirectionInfo, LineCourse, Route, RouteSchedule, RouteStop, RouteTimes, ScheduleDeparture,
+  ScheduleHour, Variant, Week,
 };
 use crate::scope::Scope;
 use crate::sdk::Ref;
@@ -266,6 +266,8 @@ impl RouteTimes {
 }
 
 impl DayType {
+  pub const ALL: [Self; 3] = [Self::Workday, Self::Saturday, Self::Sunday];
+
   pub fn of(date: NaiveDate) -> Self {
     match date.weekday() {
       Weekday::Sat => Self::Saturday,
@@ -277,6 +279,34 @@ impl DayType {
   /// Today if it matches, else the next one
   pub fn next_date(self, today: NaiveDate) -> NaiveDate {
     today.iter_days().find(|d| Self::of(*d) == self).unwrap_or(today)
+  }
+
+  async fn busiest_dates(db: &crate::Db) -> crate::Result<Vec<NaiveDate>> {
+    let today = chrono::Local::now().date_naive();
+    let q = r#"
+    SELECT d.date::date, count(*)
+    FROM generate_series($1::date, $1::date + 13, interval '1 day') AS d(date)
+    JOIN calendar c ON c.start_date <= d.date AND c.end_date >= d.date
+      AND CASE EXTRACT(DOW FROM d.date)::int
+            WHEN 1 THEN c.monday    WHEN 2 THEN c.tuesday
+            WHEN 3 THEN c.wednesday WHEN 4 THEN c.thursday
+            WHEN 5 THEN c.friday    WHEN 6 THEN c.saturday
+            WHEN 0 THEN c.sunday
+          END
+    JOIN trips t ON t.region = c.region AND t.provider = c.provider AND t.service_id = c.service_id
+    GROUP BY 1
+    "#;
+    let counts: Vec<(NaiveDate, i64)> = sqlx::query_as(q).bind(today).fetch_all(db).await?;
+    Ok(
+      Self::ALL
+        .iter()
+        .map(|&day| {
+          let busiest =
+            counts.iter().filter(|(date, _)| Self::of(*date) == day).max_by(|(a, x), (b, y)| x.cmp(y).then(b.cmp(a)));
+          busiest.map_or_else(|| day.next_date(today), |(date, _)| *date)
+        })
+        .collect(),
+    )
   }
 }
 
@@ -337,10 +367,16 @@ impl RouteSchedule {
 }
 
 impl LineCourse {
-  pub async fn get(db: &crate::Db, scope: &Scope, line: &str, stop: Option<&str>) -> crate::Result<Vec<Self>> {
+  pub async fn get(
+    db: &crate::Db,
+    scope: &Scope,
+    line: &str,
+    stop: Option<&str>,
+    dates: &[NaiveDate],
+  ) -> crate::Result<Vec<Self>> {
     let q = r#"
       WITH counted AS (
-        SELECT v.*, r.route_long_name, r.company,
+        SELECT v.*, r.route_long_name, COALESCE(r.company, lc.company) AS company,
                (SELECT count(*) FROM trips t
                 WHERE t.region = v.region AND t.provider = v.provider AND t.variant_id = v.variant_id) AS trips,
                (SELECT count(*) FROM variant_stops s
@@ -349,6 +385,7 @@ impl LineCourse {
                        AND s.variant_id = v.variant_id AND s.stop_id = $4) AS serves
         FROM routes r
         JOIN variants v ON v.region = r.region AND v.provider = r.provider AND v.route_id = r.route_id
+        LEFT JOIN line_company lc ON lc.region = r.region AND lc.provider = r.provider AND lc.line = r.route_short_name
         WHERE r.region = $1 AND r.provider = $2 AND r.route_short_name = $3
       )
       SELECT provider || '-' || route_id AS route_id, route_long_name, company, direction_id, shape_id, destination,
@@ -359,12 +396,61 @@ impl LineCourse {
       GROUP BY provider, route_id, route_long_name, company, direction_id, shape_id, destination, origin
       ORDER BY trips DESC, route_id, direction_id, shape_id, destination, origin
     "#;
-    let rows: Vec<VariantRow> =
-      sqlx::query_as(q).bind(scope.region.id()).bind(scope.provider).bind(line).bind(stop).fetch_all(db).await?;
+    let rows = sqlx::query_as::<_, VariantRow>(q)
+      .bind(scope.region.id())
+      .bind(scope.provider)
+      .bind(line)
+      .bind(stop)
+      .fetch_all(db);
+    let (rows, departures) = tokio::join!(rows, Self::departures(db, scope, line, dates));
+    let rows = rows?;
     if rows.is_empty() {
       return Err(crate::Error::NotFound(format!("no variants found for line {line}")));
     }
-    Ok(Self::assemble(rows))
+    let departures = departures?;
+    let mut courses = Self::assemble(rows);
+    for side in courses.iter_mut().flat_map(|c| c.outbound.iter_mut().chain(&mut c.inbound)) {
+      side.days = side.timetable(&departures);
+    }
+    Ok(courses)
+  }
+
+  async fn departures(
+    db: &crate::Db,
+    scope: &Scope,
+    line: &str,
+    dates: &[NaiveDate],
+  ) -> crate::Result<HashMap<String, Week>> {
+    let q = r#"
+      SELECT t.provider || '-' || t.variant_id AS variant, EXTRACT(EPOCH FROM t.starts)::int AS starts,
+             bit_or(1 << (d.day - 1)::int) AS days
+      FROM routes r
+      JOIN variants v ON v.region = r.region AND v.provider = r.provider AND v.route_id = r.route_id
+      JOIN trips t ON t.region = v.region AND t.provider = v.provider AND t.variant_id = v.variant_id
+      JOIN calendar c ON c.region = t.region AND c.provider = t.provider AND c.service_id = t.service_id
+      JOIN unnest($4::date[]) WITH ORDINALITY AS d(date, day) ON c.start_date <= d.date AND c.end_date >= d.date
+        AND CASE EXTRACT(DOW FROM d.date)::int
+              WHEN 1 THEN c.monday    WHEN 2 THEN c.tuesday
+              WHEN 3 THEN c.wednesday WHEN 4 THEN c.thursday
+              WHEN 5 THEN c.friday    WHEN 6 THEN c.saturday
+              WHEN 0 THEN c.sunday
+            END
+      WHERE r.region = $1 AND r.provider = $2 AND r.route_short_name = $3 AND t.starts IS NOT NULL
+      GROUP BY t.region, t.provider, t.trip_id
+    "#;
+    let rows: Vec<(String, i32, i32)> =
+      sqlx::query_as(q).bind(scope.region.id()).bind(scope.provider).bind(line).bind(dates).fetch_all(db).await?;
+
+    let mut variants: HashMap<String, Week> = HashMap::new();
+    for (variant, starts, days) in rows {
+      let week = variants.entry(variant).or_default();
+      for (day, departures) in week.iter_mut().enumerate() {
+        if days & (1 << day) != 0 {
+          departures.push((DayTimetable::normalize(starts), true));
+        }
+      }
+    }
+    Ok(variants)
   }
 }
 
@@ -380,12 +466,23 @@ impl Route {
   }
 }
 
+impl DayType {
+  pub(crate) async fn load_busiest_dates(cache: &crate::cache::Cache, db: &crate::Db) -> crate::Result<Vec<NaiveDate>> {
+    let key = crate::cache::Cache::key(crate::cache::Cache::SHARED, "timetables:dates");
+    cache.get_or_load(&key, cache.until_sync(), Self::busiest_dates(db)).await
+  }
+}
+
 impl LineCourse {
   pub async fn load(state: &crate::Transit, scope: &Scope, line: &str, stop: Option<&str>) -> crate::Result<Vec<Self>> {
     let cache = &state.cache;
     let rest = format!("routes:courses:{}:{line}:{}", scope.provider, stop.unwrap_or(""));
     let key = crate::cache::Cache::key(scope.region.id(), &rest);
-    cache.get_or_load(&key, cache.until_sync(), Self::get(&state.db, scope, line, stop)).await
+    let load = async {
+      let dates = DayType::load_busiest_dates(cache, &state.db).await?;
+      Self::get(&state.db, scope, line, stop, &dates).await
+    };
+    cache.get_or_load(&key, cache.until_sync(), load).await
   }
 }
 

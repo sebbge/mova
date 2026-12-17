@@ -1,0 +1,50 @@
+---
+import Base from '~/layouts/Base.astro';
+import type {Region} from '~/lib/domain/regions';
+import StopSearch from '~/lib/stop/StopSearch';
+import {crumbs} from '~/lib/ui/crumbs';
+import Crumbs from '~/lib/ui/Crumbs.astro';
+import Header from '~/lib/ui/Header.astro';
+import {href} from '~/lib/ui/href';
+import {regionPaths} from '../../_paths';
+
+export const getStaticPaths = regionPaths;
+
+const {region} = Astro.props as {region: Region};
+const trail = crumbs(region, {name: 'Paradas', href: href.stops(region.path)});
+---
+
+<Base
+  title={`Paradas de ómnibus de ${region.name}`}
+  description={`Buscá una parada de ómnibus de ${region.name} por su número o por la calle: líneas que pasan, horarios y próximas llegadas.`}
+  crumbs={trail}>
+  <Header back={href.region(region.path)} />
+  <main>
+    <Crumbs crumbs={trail} />
+    <h1>Paradas de {region.name}</h1>
+    <p class='note'>
+      Buscá por el número que figura en el cartel de la parada o por el nombre de la calle. Cada parada tiene su página
+      con las líneas que pasan, sus horarios y las próximas llegadas.
+    </p>
+    <StopSearch client:load region={region.id} />
+  </main>
+</Base>
+
+<style>
+  main {
+    max-width: var(--content-max);
+    margin: 0 auto;
+    padding: var(--space-6) var(--gutter);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+
+  h1 {
+    font-size: var(--text-2xl);
+  }
+
+  .note {
+    color: var(--text-secondary);
+  }
+</style>

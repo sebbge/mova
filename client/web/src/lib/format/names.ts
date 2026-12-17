@@ -1,10 +1,21 @@
-// no %20 in shared links
-export function lineSlug(line: string): string {
-  return line.replace(/ /g, '_');
+const LIST = new Intl.ListFormat('es');
+
+export function list(items: Iterable<string>): string {
+  return LIST.format(items);
 }
 
-export function lineFromSlug(slug: string): string {
-  return slug.replace(/_/g, ' ');
+export function folded(text: string): string {
+  return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+}
+
+export function lineSlug(line: string): string {
+  return folded(line).replace(/[^a-z0-9]/g, '');
+}
+
+export function placeSlug(name: string): string {
+  return folded(name)
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
 }
 
 // cut at the known company prefix, else at the last space

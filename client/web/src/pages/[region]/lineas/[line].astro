@@ -1,0 +1,337 @@
+---
+import Base from '~/layouts/Base.astro';
+import {api, whenMissing} from '~/lib/api/client';
+import type {LineTimetable, RouteStop, Variant} from '~/lib/api/types';
+import {courseSides} from '~/lib/domain/courses';
+import {departureSentence, peakNote} from '~/lib/domain/timetable';
+import {regionById, type Region} from '~/lib/domain/regions';
+import LineBadge from '~/lib/line/LineBadge';
+import {crumbs} from '~/lib/ui/crumbs';
+import Crumbs from '~/lib/ui/Crumbs.astro';
+import Header from '~/lib/ui/Header.astro';
+import MapLink from '~/lib/ui/MapLink.astro';
+import {providerOf} from '~/lib/domain/providers';
+import {fullStopName, rawId} from '~/lib/format';
+import {href} from '~/lib/ui/href';
+import SourceCredit from '~/lib/ui/SourceCredit';
+import Timetable from '~/lib/stop/Timetable.astro';
+import {linePaths, regionLines, stopTimetables} from '../../_paths';
+
+export const getStaticPaths = linePaths;
+
+const {region, line} = Astro.props as {region: Region; line: string};
+
+const routes = (await api.routes()).filter((r) => r.route_short_name === line && r.area === region.id);
+const longName = routes[0]?.route_long_name ?? '';
+
+const here = new Set(routes.map((r) => r.route_id));
+const providers = [...new Set(routes.map((r) => providerOf(r.route_id)))];
+const courses = await Promise.all(providers.map((p) => api.lineCourses(p, line, null).catch(whenMissing([]))));
+const sides = courses
+  .flat()
+  .flatMap(courseSides)
+  .filter((s) => here.has(s.route_id));
+const variants = (
+  await Promise.all(
+    sides.map(async (side) => {
+      const ids = [side.variant, ...side.variants.filter((id) => id !== side.variant)];
+      const all = (await Promise.all(ids.map((id) => api.variant(id).catch(whenMissing(null))))).filter(
+        (v): v is Variant => v !== null
+      );
+      return all[0]?.variant_id === side.variant ? [{main: all[0], extra: extraStops(all)}] : [];
+    })
+  )
+).flat();
+const timetables = await Promise.all(
+  variants.map(({main}, i) =>
+    variants.findIndex((o) => o.main.headsign === main.headsign) === i ? departures(main) : undefined
+  )
+);
+
+const company = sides.find((s) => s.company)?.company;
+const siblings = company ? (await regionLines(region)).filter((l) => l.company === company && l.line !== line) : [];
+const trail = crumbs(
+  region,
+  {name: 'Líneas', href: href.lines(region.path)},
+  {name: `Línea ${line}`, href: href.line(region.path, line)}
+);
+
+function extraStops([main, ...rest]: Variant[]): RouteStop[] {
+  const seen = new Set(main.stops.map((s) => s.cluster));
+  const extra: RouteStop[] = [];
+  for (const stop of rest.flatMap((v) => v.stops)) {
+    if (seen.has(stop.cluster)) continue;
+    seen.add(stop.cluster);
+    extra.push(stop);
+  }
+  return extra;
+}
+
+async function departures(v: Variant): Promise<LineTimetable | undefined> {
+  const origin = v.stops[0];
+  if (!origin) return undefined;
+  const lines = (await stopTimetables(origin.area ?? region.id)).get(origin.stop_id) ?? [];
+  return lines.find((t) => t.provider === providerOf(v.variant_id) && t.line === line && t.destination === v.headsign);
+}
+
+const summary = variants
+  .map(({main}, i) => {
+    const timetable = timetables[i];
+    return (
+      timetable && departureSentence(line, timetable, fullStopName(main.stops[0].stop_name, main.stops[0].station))
+    );
+  })
+  .find(Boolean);
+
+function headsign(v: Variant, fallback: [string, string]): string {
+  return v.headsign ?? fallback[v.direction_id === 0 ? 0 : 1];
+}
+---
+
+<Base
+  title={`${line}${longName ? ` · ${longName}` : ''} | ${region.name}`}
+  description={`Recorrido, paradas y horarios de la línea ${line} de ${region.name}${longName ? `: ${longName}` : ''}.${summary ? ` ${summary}` : ''}`}
+  crumbs={trail}>
+  <Header back={href.lines(region.path)} />
+
+  <main>
+    <Crumbs crumbs={trail} />
+    <div class='head'>
+      <LineBadge line={line} />
+      <h1>{longName || `Línea ${line}`}</h1>
+    </div>
+
+    <MapLink href={href.map({linea: line})} title='Ver en el mapa' sub='Recorrido y buses en vivo' data-map-link />
+
+    {variants.length === 0 ? (
+      <p class='note'>No encontramos recorridos para la línea {line}.</p>
+    ) : (
+      <>
+        {variants.length > 1 && (
+          <nav aria-label='Recorrido'>
+            {variants.map(({main: v}) => (
+              <button type='button' data-variant-tab={v.variant_id} aria-pressed='false'>
+                {headsign(v, ['Ida', 'Vuelta'])}
+              </button>
+            ))}
+          </nav>
+        )}
+
+        {variants.map(({main: v, extra}, i) => (
+          <section data-variant={v.variant_id} data-map={href.map({linea: line, v: v.variant_id})}>
+            <h2>
+              Hacia {headsign(v, ['ida', 'vuelta'])}, con {v.stops.length} paradas
+            </h2>
+            {timetables[i] && (
+              <div class='departures'>
+                <h3>
+                  {timetables[i].origin ? 'Salidas desde' : 'Pasan por'}{' '}
+                  {fullStopName(v.stops[0].stop_name, v.stops[0].station)}
+                </h3>
+                <Timetable timetable={timetables[i]} />
+                {peakNote([timetables[i]]) && <p class='note'>{peakNote([timetables[i]])}</p>}
+              </div>
+            )}
+            <ol class='rows stops'>
+              {v.stops.map((stop) => (
+                <li>
+                  <a href={href.stop((regionById(stop.area) ?? region).path, stop.cluster)}>
+                    <span class='id'>{rawId(stop.stop_id)}</span>
+                    <span class='name'>{fullStopName(stop.stop_name, stop.station)}</span>
+                  </a>
+                </li>
+              ))}
+            </ol>
+            {extra.length > 0 && (
+              <>
+                <h3>Solo en algunos recorridos</h3>
+                <ul class='rows stops'>
+                  {extra.map((stop) => (
+                    <li>
+                      <a href={href.stop((regionById(stop.area) ?? region).path, stop.cluster)}>
+                        <span class='id'>{rawId(stop.stop_id)}</span>
+                        <span class='name'>{fullStopName(stop.stop_name, stop.station)}</span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </section>
+        ))}
+      </>
+    )}
+
+    {siblings.length > 0 && (
+      <section class='siblings'>
+        <h2>Otras líneas de {company}</h2>
+        <ul class='badges'>
+          {siblings.map((l) => (
+            <li>
+              <a href={href.line(region.path, l.line)} title={l.name}>
+                <LineBadge line={l.line} />
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
+    )}
+
+    <SourceCredit provider={variants[0] ? providerOf(variants[0].main.variant_id) : undefined} />
+  </main>
+</Base>
+
+<script>
+  const sections = [...document.querySelectorAll<HTMLElement>('[data-variant]')];
+  const tabs = [...document.querySelectorAll<HTMLElement>('[data-variant-tab]')];
+
+  function show(variant: string | undefined) {
+    for (const section of sections) section.hidden = section.dataset.variant !== variant;
+    for (const tab of tabs) tab.setAttribute('aria-pressed', String(tab.dataset.variantTab === variant));
+    const map = sections.find((s) => s.dataset.variant === variant)?.dataset.map;
+    if (map) document.querySelector('[data-map-link]')?.setAttribute('href', map);
+  }
+
+  const wanted = new URLSearchParams(location.search).get('v');
+  show(sections.some((s) => s.dataset.variant === wanted) ? (wanted ?? undefined) : sections[0]?.dataset.variant);
+  for (const tab of tabs) {
+    tab.addEventListener('click', () => {
+      show(tab.dataset.variantTab);
+      const url = new URL(location.href);
+      url.searchParams.set('v', tab.dataset.variantTab ?? '');
+      history.replaceState(null, '', url);
+    });
+  }
+</script>
+
+<style>
+  .departures {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--divider);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+  }
+
+  main {
+    max-width: var(--content-max);
+    margin: 0 auto;
+    padding: var(--space-6) var(--gutter);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-6);
+  }
+
+  .head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  h1 {
+    font-size: var(--text-2xl);
+  }
+
+  h2 {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    letter-spacing: var(--tracking-label);
+    margin-bottom: var(--space-3);
+  }
+
+  h3 {
+    margin: var(--space-4) 0 var(--space-3);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--text-secondary);
+  }
+
+  .note {
+    color: var(--text-secondary);
+  }
+
+  .badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .badges a {
+    display: inline-flex;
+    text-decoration: none;
+  }
+
+  nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  nav button {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--tap);
+    padding: var(--space-2) var(--space-3);
+    background: var(--surface);
+    border: 1px solid var(--divider);
+    border-radius: var(--radius);
+    color: inherit;
+    font: inherit;
+    font-size: var(--text-sm);
+    cursor: pointer;
+  }
+
+  @media (hover: hover) {
+    nav button:hover {
+      border-color: var(--brand);
+    }
+  }
+
+  nav button:active {
+    border-color: var(--brand);
+  }
+
+  nav button[aria-pressed='true'] {
+    background: var(--brand-deep);
+    border-color: var(--brand-deep);
+    color: var(--brand-contrast);
+    font-weight: 600;
+  }
+
+  .stops a {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+  }
+
+  @media (hover: hover) {
+    .stops a:hover {
+      text-decoration: none;
+      background: color-mix(in srgb, var(--brand) 8%, var(--surface));
+    }
+  }
+
+  .stops a:active {
+    text-decoration: none;
+    background: color-mix(in srgb, var(--brand) 8%, var(--surface));
+  }
+
+  .id {
+    min-width: 3.5rem;
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .name {
+    font-size: var(--text-base);
+  }
+</style>

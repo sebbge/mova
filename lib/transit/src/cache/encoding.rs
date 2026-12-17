@@ -47,20 +47,41 @@ impl Encoding {
   }
 }
 
+#[derive(Debug, Clone, Copy)]
+pub enum Effort {
+  Max,
+  Fast,
+}
+
+impl Effort {
+  fn brotli(self) -> i32 {
+    match self {
+      Self::Max => 11,
+      Self::Fast => 5,
+    }
+  }
+
+  fn gzip(self) -> flate2::Compression {
+    match self {
+      Self::Max => flate2::Compression::best(),
+      Self::Fast => flate2::Compression::default(),
+    }
+  }
+}
+
 impl Encoding {
-  /// Max brotli (~1.2 s), blocking
-  pub fn compress(self, body: &[u8]) -> std::io::Result<Vec<u8>> {
+  pub fn compress(self, body: &[u8], effort: Effort) -> std::io::Result<Vec<u8>> {
     use std::io::Write;
 
     match self {
       Encoding::Identity => Ok(body.to_vec()),
       Encoding::Gzip => {
-        let mut out = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
+        let mut out = flate2::write::GzEncoder::new(Vec::new(), effort.gzip());
         out.write_all(body)?;
         out.finish()
       }
       Encoding::Br => {
-        let params = brotli::enc::BrotliEncoderParams { quality: 11, ..Default::default() };
+        let params = brotli::enc::BrotliEncoderParams { quality: effort.brotli(), ..Default::default() };
         let mut out = Vec::new();
         brotli::BrotliCompress(&mut std::io::Cursor::new(body), &mut out, &params)?;
         Ok(out)
@@ -74,7 +95,7 @@ pub struct Packed {
 }
 
 impl Packed {
-  pub async fn new<T: serde::Serialize + Send + 'static>(value: T, what: &str) -> crate::Result<Self> {
+  pub async fn new<T: serde::Serialize + Send + 'static>(value: T, what: &str, effort: Effort) -> crate::Result<Self> {
     let panicked = |e: tokio::task::JoinError| crate::Error::External(format!("{what} packing panicked: {e}"));
 
     let json = tokio::task::spawn_blocking(move || serde_json::to_vec(&value))
@@ -85,7 +106,7 @@ impl Packed {
     let json = std::sync::Arc::new(json);
     let tasks = Encoding::ALL.map(|enc| {
       let json = json.clone();
-      tokio::task::spawn_blocking(move || enc.compress(&json).map(|body| (enc, body)))
+      tokio::task::spawn_blocking(move || enc.compress(&json, effort).map(|body| (enc, body)))
     });
     let mut bodies = Vec::with_capacity(tasks.len());
     for task in tasks {
@@ -106,11 +127,11 @@ impl Packed {
     format!("{:016x}", hasher.finish())
   }
 
-  fn body(&self, enc: Encoding) -> &[u8] {
+  pub fn body(&self, enc: Encoding) -> &[u8] {
     self.bodies.iter().find_map(|(e, b)| (*e == enc).then_some(b.as_slice())).unwrap_or_default()
   }
 
-  fn take(self, enc: Encoding) -> crate::Result<Vec<u8>> {
+  pub fn take(self, enc: Encoding) -> crate::Result<Vec<u8>> {
     self
       .bodies
       .into_iter()

@@ -1,4 +1,4 @@
-use super::{CourseSide, LineCourse};
+use super::{CourseSide, DayTimetable, LineCourse, Week};
 
 use std::cmp::Reverse;
 use std::collections::HashMap;
@@ -90,6 +90,7 @@ impl Side {
       destination: v.destination,
       trips: v.trips,
       serves: v.serves,
+      days: Vec::new(),
     };
     Some(Self { long_name: v.long_name, side })
   }
@@ -117,6 +118,18 @@ impl Side {
       (Some((a, b)), Some((c, d))) => key(a) != key(b) && key(a) == key(d) && key(b) == key(c),
       _ => false,
     }
+  }
+}
+
+impl CourseSide {
+  pub(super) fn timetable(&self, departures: &HashMap<String, Week>) -> Vec<DayTimetable> {
+    let mut week = Week::default();
+    for variant in self.variants.iter().filter_map(|v| departures.get(v)) {
+      for (day, more) in week.iter_mut().zip(variant) {
+        day.extend_from_slice(more);
+      }
+    }
+    DayTimetable::week(&mut week)
   }
 }
 

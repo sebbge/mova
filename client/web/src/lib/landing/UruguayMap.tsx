@@ -49,7 +49,7 @@ export default function UruguayMap(props: {coverage: CoverageSummary}) {
             <For each={props.coverage.departments}>
               {(d) => (
                 <a
-                  href={href.region(d.slug)}
+                  href={href.region(d.path)}
                   tabindex='-1'
                   aria-label={d.name}
                   class={`${styles.dept} ${styles[d.coverage]}`}
@@ -78,7 +78,7 @@ export default function UruguayMap(props: {coverage: CoverageSummary}) {
             <For each={local()}>
               {(d) => (
                 <li>
-                  <a href={href.region(d.slug)} classList={{[styles.active]: active() === d.id}} {...track(d.id)}>
+                  <a href={href.region(d.path)} classList={{[styles.active]: active() === d.id}} {...track(d.id)}>
                     <span class={`${styles.swatch} ${styles[d.coverage]}`} aria-hidden='true' />
                     <span class={styles.name}>{d.name}</span>
                     <span class={styles.meta}>{summary(d)}</span>

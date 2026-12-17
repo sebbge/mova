@@ -5,6 +5,7 @@ mod key;
 mod pass;
 mod repository;
 mod sources;
+mod timetable;
 use super::bus::{Bus, BusFreshness, Line};
 use crate::sdk::arrivals::{UpcomingArrival, UpcomingByLine};
 use crate::sdk::geo::Point;
@@ -15,6 +16,8 @@ pub(crate) use corridor::forget_shapes;
 pub use key::StopKey;
 pub(crate) use pass::StopPass;
 pub(crate) use sources::SourceStops;
+pub use timetable::StopTimetable;
+pub(crate) use timetable::Timetables;
 
 pub type StopLines = HashMap<ServiceKey, StopLine>;
 
@@ -77,7 +80,6 @@ pub struct Stop {
   pub bearing_rad: Option<f64>,
   /// Same point, leader first
   pub siblings: Vec<Sibling>,
-  pub lines: Vec<StopRoute>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -85,6 +87,7 @@ pub struct Sibling {
   pub id: StopKey,
   pub sources: Vec<String>,
   pub services: Vec<Service>,
+  pub lines: Vec<StopRoute>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -117,6 +120,8 @@ pub struct StopItem {
   pub terminal: bool,
   /// Terminal outline, `[lng, lat, lng, lat, …]`
   pub footprint: Option<Vec<f64>>,
+  #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+  pub lineless: bool,
 }
 
 #[skip_serializing_none]
@@ -130,6 +135,8 @@ pub struct StopHit {
   pub area: Option<String>,
   pub station: Option<String>,
   pub platform: Option<String>,
+  #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+  pub lineless: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -736,9 +743,13 @@ impl Stop {
       })
   }
 
+  fn lines(&self) -> &[StopRoute] {
+    self.siblings.iter().find(|s| s.id == self.stop_id).map_or(&[], |s| &s.lines)
+  }
+
   fn served(&self, state: &crate::Transit) -> Vec<(Scope, Vec<String>)> {
     let mut served: Vec<(Scope, Vec<String>)> = Vec::new();
-    for route in &self.lines {
+    for route in self.lines() {
       match served.iter_mut().find(|(s, _)| s.provider == route.provider) {
         Some((_, lines)) => lines.push(route.line.clone()),
         None => match state.resolve(&route.provider) {

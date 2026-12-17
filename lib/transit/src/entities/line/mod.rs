@@ -4,7 +4,9 @@ use serde::{Deserialize, Serialize};
 
 mod course;
 mod repository;
+mod timetable;
 mod variants;
+pub(crate) use timetable::{DayTimetable, Week};
 pub(crate) use variants::{Pattern, Variants};
 
 ///# GET <MOVA>/line/courses/{provider}/{line}?stop=
@@ -28,6 +30,8 @@ pub struct CourseSide {
   pub destination: Option<String>,
   pub trips: i64,
   pub serves: bool,
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub days: Vec<DayTimetable>,
 }
 
 ///# GET <MOVA>/routes/search?q={term}

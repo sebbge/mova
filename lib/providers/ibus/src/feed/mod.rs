@@ -25,7 +25,7 @@ struct Variant {
 impl Network {
   const CONCURRENCY: usize = 6;
   /// Bumped when the grouping changes
-  const RULES: u32 = 2;
+  const RULES: u32 = 3;
 
   pub async fn fetch(client: &reqwest::Client, base: &str, tag: &str) -> Result<Self> {
     let routes = api::routes(client, base, tag).await?;

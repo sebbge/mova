@@ -3,6 +3,7 @@ use crate::entities::stop::Stop;
 use crate::sdk::provider::Service;
 use crate::sdk::region::Region;
 
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::types::Json;
 use std::collections::{HashMap, HashSet};
@@ -13,6 +14,7 @@ pub(super) struct Census {
   stops: HashMap<String, (u32, Vec<Service>)>,
   issued: HashMap<String, u32>,
   with_lines: HashSet<String>,
+  synced: HashMap<String, DateTime<Utc>>,
 }
 
 impl Census {
@@ -38,6 +40,10 @@ impl Census {
 
   pub fn has_lines(&self, provider: &str) -> bool {
     self.with_lines.contains(provider)
+  }
+
+  pub fn synced(&self, provider: &str) -> Option<DateTime<Utc>> {
+    self.synced.get(provider).copied()
   }
 }
 
@@ -87,7 +93,10 @@ impl Census {
     let q = "SELECT DISTINCT provider FROM variants";
     let with_lines = sqlx::query_scalar(q).fetch_all(db).await?.into_iter().collect();
 
-    Ok(Self { lines, stops, issued, with_lines })
+    let q = "SELECT provider, synced_at FROM gtfs_metadata";
+    let synced = sqlx::query_as(q).fetch_all(db).await?.into_iter().collect();
+
+    Ok(Self { lines, stops, issued, with_lines, synced })
   }
 }
 

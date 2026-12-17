@@ -1,5 +1,6 @@
 import type {Bus} from './bus';
 import type {Service} from './catalog';
+import type {DayType} from './route';
 
 export interface StopRef {
   id: string;
@@ -57,13 +58,13 @@ export interface Stop {
   lng: number;
   bearing_rad?: number;
   siblings: Sibling[]; // leading first
-  lines: StopRoute[];
 }
 
 export interface Sibling {
   id: string;
   sources: string[];
   services: Service[];
+  lines: StopRoute[];
 }
 
 export interface StopRoute {
@@ -83,6 +84,7 @@ export interface StopItem {
   platform?: string;
   terminal?: boolean;
   footprint?: number[];
+  lineless?: boolean;
 }
 
 export interface StopHit {
@@ -93,4 +95,29 @@ export interface StopHit {
   area?: string;
   station?: string;
   platform?: string;
+  lineless?: boolean;
+}
+
+export type Band = [departures: number, gap: number | null]; // s
+
+export interface DayTimetable {
+  day: DayType;
+  first: number;
+  last: number;
+  count: number;
+  bands: Band[];
+  times?: number[]; // s
+}
+
+export interface LineTimetable {
+  provider: string;
+  line: string;
+  destination?: string;
+  origin?: boolean;
+  days: DayTimetable[];
+}
+
+export interface StopTimetable {
+  id: string;
+  lines: LineTimetable[];
 }

@@ -1,18 +1,35 @@
 ---
+import {PUBLIC_SITE_URL} from 'astro:env/client';
 import '~/app.css';
+import type {Crumb} from '~/lib/ui/crumbs';
 
 interface Props {
-  title: string;
+  title?: string;
   description?: string;
-  canonical?: string;
   noindex?: boolean;
+  jsonLd?: Record<string, unknown>[];
+  crumbs?: Crumb[];
 }
 
-const {title, description, canonical, noindex} = Astro.props;
+const {title, description, noindex, jsonLd = [], crumbs} = Astro.props;
+const path = Astro.url.pathname.replace(/\.html$/, '').replace(/^\/index$/, '/');
+const canonical = noindex ? undefined : `${PUBLIC_SITE_URL}${path}`;
+const trail = crumbs && {
+  '@type': 'BreadcrumbList',
+  itemListElement: crumbs.map((c, i) => ({
+    '@type': 'ListItem',
+    position: i + 1,
+    name: c.name,
+    item: `${PUBLIC_SITE_URL}${c.href}`,
+  })),
+};
+const nodes = trail ? [...jsonLd, trail] : jsonLd;
+const graph =
+  nodes.length > 0 && JSON.stringify({'@context': 'https://schema.org', '@graph': nodes}).replace(/</g, '\\u003c');
 ---
 
 <!doctype html>
-<html lang='es'>
+<html lang='es-UY'>
   <head>
     <meta charset='utf-8' />
     <meta name='viewport' content='width=device-width, initial-scale=1, viewport-fit=cover' />
@@ -29,11 +46,22 @@ const {title, description, canonical, noindex} = Astro.props;
       document.documentElement.dataset.theme =
         theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
     </script>
-    <title>{title}</title>
+    <title>{title ? `${title} | Bondi` : 'Bondi'}</title>
     {description && <meta name='description' content={description} />}
     {canonical && <link rel='canonical' href={canonical} />}
     {noindex && <meta name='robots' content='noindex' />}
-    <slot name='head' />
+    <meta property='og:type' content='website' />
+    <meta property='og:site_name' content='Bondi' />
+    <meta property='og:locale' content='es_UY' />
+    <meta property='og:title' content={title ?? 'Bondi'} />
+    {description && <meta property='og:description' content={description} />}
+    {canonical && <meta property='og:url' content={canonical} />}
+    <meta property='og:image' content={`${PUBLIC_SITE_URL}/og.png`} />
+    <meta property='og:image:width' content='1200' />
+    <meta property='og:image:height' content='630' />
+    <meta property='og:image:alt' content='bondi, transporte público de Uruguay' />
+    <meta name='twitter:card' content='summary_large_image' />
+    {graph && <script type='application/ld+json' set:html={graph} />}
   </head>
   <body>
     <slot />

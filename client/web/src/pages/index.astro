@@ -4,7 +4,7 @@ import Base from '~/layouts/Base.astro';
 import {api} from '~/lib/api/client';
 import map from '~/lib/assets/map.svg?raw';
 import {mainService, stopKicker} from '~/lib/domain/providers';
-import {REGIONS, regionById} from '~/lib/domain/regions';
+import {COUNTRY_SLUG, REGIONS, regionById} from '~/lib/domain/regions';
 import {fullStopName, rawId} from '~/lib/format';
 import {coverage} from '~/lib/landing/coverage';
 import {DEMO_STOPS, type DemoStop} from '~/lib/landing/demo';
@@ -36,12 +36,41 @@ const stops = demo.flatMap((result, i): DemoStop[] => {
     },
   ];
 });
+
+const terminals = (
+  await Promise.all(
+    REGIONS.map(async (region) =>
+      (await api.stops(region.id))
+        .filter((s) => s.terminal && !s.lineless && s.id.startsWith(`${COUNTRY_SLUG}-`))
+        .map((s) => ({name: s.name, region: region.name, href: href.stop(region.path, s.id)}))
+    )
+  )
+).flat();
+
+const site = `${PUBLIC_SITE_URL}/`;
+const description = 'Cuánto falta, cómo llegar y dónde viene tu bus, en todo el transporte público de Uruguay.';
+const jsonLd = [
+  {
+    '@type': 'Organization',
+    '@id': `${site}#organization`,
+    name: 'Bondi',
+    alternateName: new URL(site).host,
+    url: site,
+    logo: `${site}icon-512.png`,
+    description,
+  },
+  {
+    '@type': 'WebSite',
+    '@id': `${site}#website`,
+    name: 'Bondi',
+    url: site,
+    inLanguage: 'es-UY',
+    publisher: {'@id': `${site}#organization`},
+  },
+];
 ---
 
-<Base
-  title='Transporte público en Uruguay | Bondi'
-  description='Cuánto falta, cómo llegar y dónde viene tu bus, en todo el transporte público de Uruguay.'
-  canonical={`${PUBLIC_SITE_URL}/`}>
+<Base title='Transporte público en Uruguay' description={description} jsonLd={jsonLd}>
   <header class='bar'>
     <div class='inner'>
       <a class='home' href='/' aria-label='bondi, inicio'>
@@ -61,7 +90,7 @@ const stops = demo.flatMap((result, i): DemoStop[] => {
     <section class='hero' aria-labelledby='hero-title'>
       <div class='intro'>
         <h1 id='hero-title'>¿Qué bondi te lleva?</h1>
-        <p class='lede'>Horarios, recorridos y llegadas en vivo del transporte público de Uruguay.</p>
+        <p class='lede'>Horarios, paradas, recorridos y llegadas en vivo del transporte público de Uruguay.</p>
         <div class='search'>
           <LineSearch client:idle />
         </div>
@@ -74,6 +103,20 @@ const stops = demo.flatMap((result, i): DemoStop[] => {
         <UruguayMap client:visible coverage={coverage()} />
       </div>
     </div>
+
+    {terminals.length > 0 && (
+      <section class='column terminals' aria-labelledby='terminals-title'>
+        <h2 id='terminals-title'>Terminales de ómnibus</h2>
+        <ul>
+          {terminals.map((t) => (
+            <li>
+              <a href={t.href}>{t.name}</a>
+              <span>{t.region}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+    )}
   </main>
 
   <footer>
@@ -89,7 +132,7 @@ const stops = demo.flatMap((result, i): DemoStop[] => {
         <ul>
           {REGIONS.map((region) => (
             <li>
-              <a href={href.region(region.slug)}>{region.name}</a>
+              <a href={href.region(region.path)}>{region.name}</a>
             </li>
           ))}
         </ul>
@@ -236,6 +279,37 @@ const stops = demo.flatMap((result, i): DemoStop[] => {
     font-weight: 700;
     letter-spacing: -0.02em;
     text-wrap: balance;
+  }
+
+  .terminals {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    padding-top: var(--space-8);
+    padding-bottom: var(--space-8);
+
+    h2 {
+      font-size: var(--text-xl);
+    }
+
+    ul {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+      gap: var(--space-2) var(--space-6);
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    li {
+      display: flex;
+      flex-direction: column;
+    }
+
+    span {
+      color: var(--text-secondary);
+      font-size: var(--text-sm);
+    }
   }
 
   footer {

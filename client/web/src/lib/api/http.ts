@@ -10,6 +10,13 @@ export class ApiError extends Error {
   }
 }
 
+export function whenMissing<T>(fallback: T): (error: unknown) => T {
+  return (error) => {
+    if (error instanceof ApiError && error.status === 404) return fallback;
+    throw error;
+  };
+}
+
 export interface Options {
   signal?: AbortSignal;
 }
@@ -25,12 +32,14 @@ const RETRIES = typeof window === 'undefined' ? 3 : 0; // prerender only
 
 async function get(url: string, signal?: AbortSignal): Promise<Response> {
   for (let attempt = 0; ; attempt++) {
+    const last = attempt >= RETRIES;
     try {
-      return await fetch(url, {signal});
+      const res = await fetch(url, {signal});
+      if (res.status < 500 || last) return res;
     } catch (e) {
-      if (attempt >= RETRIES || signal?.aborted) throw e;
-      await new Promise((resolve) => setTimeout(resolve, 500 * 2 ** attempt));
+      if (last || signal?.aborted) throw e;
     }
+    await new Promise((resolve) => setTimeout(resolve, 500 * 2 ** attempt));
   }
 }
 

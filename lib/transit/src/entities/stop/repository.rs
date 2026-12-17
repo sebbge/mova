@@ -4,7 +4,7 @@ use super::{
   ApproachingBusRow, PastStopBusRow, ScheduleProfile, ScheduledLine, ServiceKey, Sibling, Stop, StopArrival,
   StopDetail, StopHit, StopItem, StopKey, StopLine, StopLines, StopRoute, StopSchedule,
 };
-use crate::cache::{Encoding, Packed};
+use crate::cache::{Effort, Encoding, Packed};
 use crate::scope::Scope;
 use crate::sdk::provider::Service;
 use crate::sdk::region::Region;
@@ -357,37 +357,8 @@ impl StopSchedule {
 }
 
 //- sql
-impl Stop {
-  /// Same shelter across providers (m)
-  pub(crate) const SAME_STOP_M: f64 = 31.0;
-  /// Max stop to terminal outline distance (m)
-  pub(crate) const TERMINAL_REACH_M: f64 = 50.0;
-  /// Search radius for the real stop of a zone schedule (m)
-  pub(crate) const ZONAL_REACH_M: f64 = 80.0;
-
-  pub async fn get(db: &crate::Db, key: &StopKey) -> crate::Result<Self> {
-    #[derive(sqlx::FromRow)]
-    struct StopRow {
-      sources: Vec<String>,
-      #[sqlx(json)]
-      services: Vec<Service>,
-      stop_name: String,
-      area: Option<String>,
-      lat: f64,
-      lng: f64,
-      bearing_rad: Option<f64>,
-    }
-
-    let (region, stop_id) = (key.region.id(), key.id.as_str());
-    let q = r#"
-    SELECT s.sources, to_jsonb(s.services) AS services, s.stop_name, s.area, s.bearing_rad,
-           round(ST_Y(s.geom::geometry)::numeric, 5)::float8 AS lat,
-           round(ST_X(s.geom::geometry)::numeric, 5)::float8 AS lng
-    FROM stops s WHERE s.region = $2 AND s.stop_id = $1
-    "#;
-    let row: Option<StopRow> = sqlx::query_as(q).bind(stop_id).bind(region).fetch_optional(db).await?;
-    let row = row.ok_or_else(|| crate::Error::NotFound(format!("stop {key} not found")))?;
-
+impl StopRoute {
+  async fn of_stop(db: &crate::Db, key: &StopKey) -> crate::Result<Vec<Self>> {
     #[derive(sqlx::FromRow)]
     struct RouteRow {
       provider: String,
@@ -433,27 +404,61 @@ impl Stop {
              provider,
              n DESC
     "#;
-    let rows: Vec<RouteRow> = sqlx::query_as(q).bind(stop_id).bind(region).fetch_all(db).await?;
+    let rows: Vec<RouteRow> = sqlx::query_as(q).bind(&key.id).bind(key.region.id()).fetch_all(db).await?;
 
-    let mut lines: Vec<StopRoute> = Vec::new();
+    let mut lines: Vec<Self> = Vec::new();
     for r in rows {
-      let dest = r.destination;
       match lines.last_mut() {
         Some(last) if last.line == r.line && last.provider == r.provider => {
-          if let Some(d) = dest
+          if let Some(d) = r.destination
             && !last.destinations.contains(&d)
           {
             last.destinations.push(d);
           }
         }
-        _ => lines.push(StopRoute {
+        _ => lines.push(Self {
           provider: r.provider,
           line: r.line,
           area: r.area,
-          destinations: dest.into_iter().collect(),
+          destinations: r.destination.into_iter().collect(),
         }),
       }
     }
+    Ok(lines)
+  }
+}
+
+//- sql
+impl Stop {
+  /// Same shelter across providers (m)
+  pub(crate) const SAME_STOP_M: f64 = 31.0;
+  /// Max stop to terminal outline distance (m)
+  pub(crate) const TERMINAL_REACH_M: f64 = 50.0;
+  /// Search radius for the real stop of a zone schedule (m)
+  pub(crate) const ZONAL_REACH_M: f64 = 80.0;
+
+  pub async fn get(db: &crate::Db, key: &StopKey) -> crate::Result<Self> {
+    #[derive(sqlx::FromRow)]
+    struct StopRow {
+      sources: Vec<String>,
+      #[sqlx(json)]
+      services: Vec<Service>,
+      stop_name: String,
+      area: Option<String>,
+      lat: f64,
+      lng: f64,
+      bearing_rad: Option<f64>,
+    }
+
+    let (region, stop_id) = (key.region.id(), key.id.as_str());
+    let q = r#"
+    SELECT s.sources, to_jsonb(s.services) AS services, s.stop_name, s.area, s.bearing_rad,
+           round(ST_Y(s.geom::geometry)::numeric, 5)::float8 AS lat,
+           round(ST_X(s.geom::geometry)::numeric, 5)::float8 AS lng
+    FROM stops s WHERE s.region = $2 AND s.stop_id = $1
+    "#;
+    let row: Option<StopRow> = sqlx::query_as(q).bind(stop_id).bind(region).fetch_optional(db).await?;
+    let row = row.ok_or_else(|| crate::Error::NotFound(format!("stop {key} not found")))?;
 
     // leading stop first
     let q = r#"
@@ -486,8 +491,11 @@ impl Stop {
       Some(s) => (s.stop_name.clone(), s.station.clone(), s.platform.clone()),
       None => (row.stop_name, None, None),
     };
-    let siblings: Vec<Sibling> =
-      group.into_iter().map(|s| Sibling { id: s.id, sources: s.sources, services: sorted(s.services) }).collect();
+    let mut siblings = Vec::with_capacity(group.len());
+    for s in group {
+      let lines = StopRoute::of_stop(db, &s.id).await?;
+      siblings.push(Sibling { id: s.id, sources: s.sources, services: sorted(s.services), lines });
+    }
 
     Ok(Self {
       stop_id: key.clone(),
@@ -502,12 +510,18 @@ impl Stop {
       lng: row.lng,
       bearing_rad: row.bearing_rad,
       siblings,
-      lines,
     })
   }
 
   pub(crate) const LISTED: &str = "(s.cluster IS NULL OR s.cluster = s.stop_id)
     AND (NOT s.zonal OR EXISTS (SELECT 1 FROM stop_times t WHERE t.region = s.region AND t.stop_id = s.stop_id))";
+
+  const LINELESS: &str = "NOT EXISTS (
+      SELECT 1 FROM stops c
+      WHERE c.region = s.region AND (c.stop_id = s.stop_id OR c.cluster = s.stop_id)
+        AND (EXISTS (SELECT 1 FROM variant_stops vs WHERE vs.region = c.region AND vs.stop_id = c.stop_id)
+          OR EXISTS (SELECT 1 FROM stop_lines sl WHERE sl.region = c.region AND sl.stop_id = c.stop_id))
+    )";
 
   /// 5 decimals (~1 m), by area not region
   pub async fn list(db: &crate::Db, area: &str) -> crate::Result<Vec<StopItem>> {
@@ -518,7 +532,7 @@ impl Stop {
            round(ST_Y(s.geom::geometry)::numeric, 5)::float8 AS lat,
            round(ST_X(s.geom::geometry)::numeric, 5)::float8 AS lng,
            COALESCE(g.sources, s.sources) AS sources, to_jsonb(COALESCE(g.services, s.services)) AS services,
-           s.station, s.platform, f.footprint
+           s.station, s.platform, f.footprint, {lineless} AS lineless
     FROM stops s
     LEFT JOIN LATERAL (
       SELECT array_agg(u.source ORDER BY u.rank) AS sources,
@@ -546,7 +560,8 @@ impl Stop {
     WHERE COALESCE(s.area, s.region) = $1 AND {listed}
     ORDER BY s.stop_id
     "#,
-      listed = Self::LISTED
+      listed = Self::LISTED,
+      lineless = Self::LINELESS
     );
     let mut stops: Vec<StopItem> = sqlx::query_as(sqlx::AssertSqlSafe(q)).bind(area).fetch_all(db).await?;
     for stop in &mut stops {
@@ -561,28 +576,46 @@ impl Stop {
     term: &str,
     near: Option<crate::sdk::geo::Point>,
   ) -> crate::Result<Vec<StopHit>> {
-    let q = r#"
+    let q = format!(
+      r#"
     WITH words AS (
       SELECT w FROM unnest(string_to_array(translate(lower($1), 'áéíóúüñ', 'aeiouun'), ' ')) AS w WHERE w <> ''
     )
     SELECT s.region, s.stop_id, s.stop_name AS name,
            round(ST_Y(s.geom::geometry)::numeric, 5)::float8 AS lat,
            round(ST_X(s.geom::geometry)::numeric, 5)::float8 AS lng,
-           COALESCE(s.area, s.region) AS area, s.station, s.platform
+           COALESCE(s.area, s.region) AS area, s.station, s.platform, {lineless} AS lineless
     FROM stops s
+    LEFT JOIN LATERAL (
+      SELECT true AS hit FROM stops n
+      WHERE n.region = s.region AND n.stop_id = btrim($1) AND COALESCE(n.cluster, n.stop_id) = s.stop_id
+      LIMIT 1
+    ) number ON true
     WHERE (s.cluster IS NULL OR s.cluster = s.stop_id)
       AND NOT s.zonal
-      AND EXISTS (SELECT 1 FROM words)
-      AND NOT EXISTS (
-        SELECT 1 FROM words
-        WHERE translate(lower(s.stop_name || ' ' || COALESCE(s.station, '')), 'áéíóúüñ', 'aeiouun') NOT LIKE '%' || w || '%'
-      )
-    ORDER BY CASE WHEN $2::float8 IS NULL THEN 0
+      AND (number.hit OR (
+        EXISTS (SELECT 1 FROM words)
+        AND NOT EXISTS (
+          SELECT 1 FROM words
+          WHERE translate(lower(s.stop_name || ' ' || COALESCE(s.station, '')), 'áéíóúüñ', 'aeiouun') NOT LIKE '%' || w || '%'
+        )
+      ))
+    ORDER BY number.hit IS NULL,
+             CASE WHEN $2::float8 IS NULL THEN 0
                   ELSE ST_Distance(s.geom, ST_SetSRID(ST_MakePoint($3::float8, $2::float8), 4326)::geography) END,
              s.stop_name
     LIMIT 12
-    "#;
-    Ok(sqlx::query_as(q).bind(term).bind(near.map(|p| p.lat)).bind(near.map(|p| p.lng)).fetch_all(&transit.db).await?)
+    "#,
+      lineless = Self::LINELESS
+    );
+    Ok(
+      sqlx::query_as(sqlx::AssertSqlSafe(q))
+        .bind(term)
+        .bind(near.map(|p| p.lat))
+        .bind(near.map(|p| p.lng))
+        .fetch_all(&transit.db)
+        .await?,
+    )
   }
 
   pub async fn rebuild_terminals(db: &crate::Db) -> crate::Result<u64> {
@@ -824,7 +857,7 @@ impl Stop {
   async fn pack_list(db: &crate::Db, cache: &crate::Cache, area: &str) -> crate::Result<Packed> {
     let stops = Self::list(db, area).await?;
     let count = stops.len();
-    let packed = Packed::new(stops, "stop list").await?;
+    let packed = Packed::new(stops, "stop list", Effort::Max).await?;
     cache.set_packed(&Self::list_key(area), &packed, cache.until_sync()).await;
 
     tracing::info!(

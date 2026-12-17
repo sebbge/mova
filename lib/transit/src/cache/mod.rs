@@ -2,7 +2,7 @@ mod bus_tracker;
 mod encoding;
 mod flight;
 pub use bus_tracker::{BusTracker, StopGhost, Tracked, TrailPoint};
-pub use encoding::{Encoding, Packed};
+pub use encoding::{Effort, Encoding, Packed};
 use flight::{Flight, Flights};
 
 use redis::AsyncCommands;
@@ -74,7 +74,9 @@ impl Cache {
 
   pub async fn set_bytes(&self, key: &str, val: &[u8], ttl: u64) {
     let mut conn = self.conn.clone();
-    let _: Result<(), _> = conn.set_ex(key, val, ttl).await;
+    if let Err(e) = conn.set_ex::<_, _, ()>(key, val, ttl).await {
+      tracing::warn!(key, bytes = val.len(), error = %e, "[cache] couldn't store");
+    }
   }
 
   pub fn tracker(&self) -> &BusTracker {

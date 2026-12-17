@@ -36,6 +36,7 @@ impl Server {
       .route("/catalog", get(handlers::catalog::catalog))
       .route("/stops", get(handlers::stop::list))
       .route("/stops/search", get(handlers::stop::search))
+      .route("/timetables", get(handlers::stop::timetables))
       .route("/stop/{region}/{id}", get(handlers::stop::stop))
       .route("/routes", get(handlers::routes::list))
       .route("/routes/search", get(handlers::routes::search))

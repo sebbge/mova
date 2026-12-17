@@ -10,6 +10,7 @@ mod tasks;
 use self::cache::Cache;
 pub use self::cache::Encoding;
 use self::entities::coverage::Footprint;
+use self::entities::stop::Timetables;
 pub use self::error::{Error, Result};
 use self::health::Health;
 pub use self::health::{Reason, Snapshot, Stage};
@@ -39,6 +40,7 @@ pub struct Network {
   gtfs_versions: GtfsVersions,
   health: Health,
   footprint: Footprint,
+  timetables: Timetables,
   rebuild_webhook: Option<String>,
   infer_stops: Vec<String>,
   synced: tokio::sync::watch::Sender<u64>,
@@ -69,7 +71,9 @@ impl Transit {
 
     let redis = redis::Client::open(redis_url)
       .map_err(|e| Error::Config(format!("invalid REDIS_URL: {e}")))?
-      .get_multiplexed_async_connection()
+      .get_multiplexed_async_connection_with_config(
+        &redis::AsyncConnectionConfig::new().set_response_timeout(Some(std::time::Duration::from_secs(5))),
+      )
       .await
       .map_err(|e| Error::Config(format!("redis: {e}")))?;
     let cache = Cache::new(redis, sync);
@@ -97,6 +101,7 @@ impl Transit {
       gtfs_versions,
       health: Health::default(),
       footprint: Footprint::default(),
+      timetables: Timetables::default(),
       rebuild_webhook,
       infer_stops,
       synced,

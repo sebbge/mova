@@ -518,7 +518,9 @@ export class MapSelection {
   }
 
   #stopLineProvider(line: string | null): string | undefined {
-    return line ? this.stops.stop?.lines.find((l) => l.line === line)?.provider : undefined;
+    const stop = this.stops.stop;
+    const own = stop?.siblings.find((s) => s.id === stop.stop_id);
+    return line ? own?.lines.find((l) => l.line === line)?.provider : undefined;
   }
 
   #backToBus() {

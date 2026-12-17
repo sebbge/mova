@@ -17,12 +17,13 @@ import type {
   StopHit,
   StopItem,
   StopSchedule,
+  StopTimetable,
   TravelMode,
   Variant,
 } from './types';
 import {gtfs, request, type Options} from './http';
 
-export {ApiError} from './http';
+export {ApiError, whenMissing} from './http';
 
 function near(at?: {lat: number; lng: number}, digits = 3): string | undefined {
   return at ? `${at.lat.toFixed(digits)},${at.lng.toFixed(digits)}` : undefined;
@@ -51,6 +52,7 @@ export const api = {
   stops: (area: string, o?: Options) => gtfs<StopItem[]>(`/stops?area=${encodeURIComponent(area)}`, o),
 
   stop: (stopRef: string, o?: Options) => gtfs<Stop>(`/stop/${refPath(stopRef)}`, o),
+  timetables: (area: string, o?: Options) => gtfs<StopTimetable[]>(`/timetables?area=${encodeURIComponent(area)}`, o),
 
   stopArrivals: (stopRef: string, o?: Options) => request<StopDetail>(`/stop/arrivals/${refPath(stopRef)}`, o),
 
