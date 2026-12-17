@@ -10,11 +10,12 @@ import {coverage} from '~/lib/landing/coverage';
 import {DEMO_STOPS, type DemoStop} from '~/lib/landing/demo';
 import LiveStop from '~/lib/landing/LiveStop';
 import UruguayMap from '~/lib/landing/UruguayMap';
-import Wordmark from '~/lib/landing/Wordmark.astro';
 import LineSearch from '~/lib/line/LineSearch';
+import Footer from '~/lib/ui/Footer.astro';
 import {href} from '~/lib/ui/href';
 import Icon from '~/lib/ui/icons/Icon';
 import ThemeToggle from '~/lib/ui/ThemeToggle';
+import Wordmark from '~/lib/ui/Wordmark.astro';
 
 // build time only
 const demo = await Promise.allSettled(DEMO_STOPS.map((d) => api.stop(d.id)));
@@ -119,34 +120,14 @@ const jsonLd = [
     )}
   </main>
 
-  <footer>
-    <div class='inner'>
-      <div class='about'>
-        <Wordmark />
-        <p>El transporte público de Uruguay, en vivo.</p>
-        <a class='map' href={href.map()}>
-          Mapa
-        </a>
-      </div>
-      <nav aria-label='Departamentos'>
-        <ul>
-          {REGIONS.map((region) => (
-            <li>
-              <a href={href.region(region.path)}>{region.name}</a>
-            </li>
-          ))}
-        </ul>
-      </nav>
-    </div>
-  </footer>
+  <Footer />
 </Base>
 
 <style>
   /* astro-island is display: contents, needs a wrapper */
   .bar .inner,
   .hero,
-  .column,
-  footer .inner {
+  .column {
     max-width: var(--landing-max);
     margin: 0 auto;
     padding-left: max(var(--gutter), env(safe-area-inset-left));
@@ -191,7 +172,7 @@ const jsonLd = [
     display: inline-flex;
     align-items: center;
     gap: var(--space-2);
-    height: var(--tap);
+    min-height: var(--tap);
     padding: 0 var(--space-4);
     border-radius: var(--radius-md);
     background: var(--brand-deep);
@@ -306,58 +287,13 @@ const jsonLd = [
       flex-direction: column;
     }
 
+    a:active {
+      color: var(--brand-ink);
+    }
+
     span {
       color: var(--text-secondary);
       font-size: var(--text-sm);
     }
-  }
-
-  footer {
-    border-top: 1px solid var(--divider);
-    background: var(--scaffold);
-  }
-
-  footer .inner {
-    display: grid;
-    gap: var(--space-8);
-    padding-top: calc(var(--space-8) * 1.5);
-    padding-bottom: max(calc(var(--space-8) * 1.5), env(safe-area-inset-bottom));
-  }
-
-  @media (min-width: 760px) {
-    footer .inner {
-      grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
-    }
-  }
-
-  .about {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--space-2);
-    color: var(--text-secondary);
-    font-size: var(--text-sm);
-  }
-
-  .about .map {
-    color: var(--brand-ink);
-    font-weight: 600;
-  }
-
-  footer nav ul {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
-    gap: var(--space-1) var(--space-4);
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  footer a {
-    display: inline-flex;
-    align-items: center;
-    min-height: var(--tap);
-    color: var(--text-secondary);
-    font-size: var(--text-sm);
   }
 </style>

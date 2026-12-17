@@ -33,9 +33,15 @@ export default function ArrivalRow(props: {
       <span class={styles.bar} style={{background: companyVar(props.line.company || label().company)}} />
       <span class={styles.line}>{label().line}</span>
       <span class={styles.info}>
-        <span class={styles.destination}>
-          <ScrollText>{props.line.destination ?? ''}</ScrollText>
-        </span>
+        <Show
+          when={props.href}
+          fallback={
+            <span class={styles.destination}>
+              <ScrollText>{props.line.destination ?? ''}</ScrollText>
+            </span>
+          }>
+          <span class={`${styles.destination} ${styles.wrap}`}>{props.line.destination}</span>
+        </Show>
         <Show when={label().company}>
           <span class={styles.company}>{label().company}</span>
         </Show>

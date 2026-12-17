@@ -1,10 +1,12 @@
 ---
 import Base from '~/layouts/Base.astro';
+import {providerName} from '~/lib/domain/providers';
 import type {Region} from '~/lib/domain/regions';
 import {folded} from '~/lib/format';
 import LineBadge from '~/lib/line/LineBadge';
 import {crumbs} from '~/lib/ui/crumbs';
 import Crumbs from '~/lib/ui/Crumbs.astro';
+import Footer from '~/lib/ui/Footer.astro';
 import Header from '~/lib/ui/Header.astro';
 import {href} from '~/lib/ui/href';
 import {lineIndexPaths, regionLines} from '../../_paths';
@@ -20,7 +22,7 @@ const trail = crumbs(region, {name: 'Líneas', href: href.lines(region.path)});
   title={`Líneas de ómnibus de ${region.name}`}
   description={`Las ${lines.length} líneas de ómnibus de ${region.name}, con su recorrido, sus paradas y la empresa que las opera.`}
   crumbs={trail}>
-  <Header back={href.region(region.path)} />
+  <Header back={{name: region.name, href: href.region(region.path)}} map={href.map({region: region.slug})} />
   <main>
     <Crumbs crumbs={trail} />
     <h1>Líneas de {region.name}</h1>
@@ -33,12 +35,12 @@ const trail = crumbs(region, {name: 'Líneas', href: href.lines(region.path)});
     />
     <ul class='rows lines'>
       {lines.map((l) => (
-        <li data-text={folded(`${l.line} ${l.name} ${l.company}`)}>
-          <a href={href.line(region.path, l.line)}>
-            <LineBadge line={l.line} />
+        <li data-text={folded(`${l.line} ${l.name} ${l.company ?? providerName(l.provider)}`)}>
+          <a href={l.href}>
+            <LineBadge line={l.line} company={l.company} />
             <span class='names'>
               {l.name || `Línea ${l.line}`}
-              <span class='sub'>{l.company}</span>
+              <span class='sub'>{l.company ?? providerName(l.provider)}</span>
             </span>
           </a>
         </li>
@@ -48,6 +50,7 @@ const trail = crumbs(region, {name: 'Líneas', href: href.lines(region.path)});
       Ninguna línea coincide.
     </p>
   </main>
+  <Footer />
 </Base>
 
 <script>
@@ -93,6 +96,7 @@ const trail = crumbs(region, {name: 'Líneas', href: href.lines(region.path)});
   .filter:focus {
     border-color: var(--brand);
     outline: none;
+    box-shadow: 0 0 0 3px var(--focus-ring);
   }
 
   .lines a {
@@ -107,6 +111,11 @@ const trail = crumbs(region, {name: 'Líneas', href: href.lines(region.path)});
       text-decoration: none;
       background: color-mix(in srgb, var(--brand) 8%, var(--surface));
     }
+  }
+
+  .lines a:active {
+    text-decoration: none;
+    background: color-mix(in srgb, var(--brand) 8%, var(--surface));
   }
 
   .names {

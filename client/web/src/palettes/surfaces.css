@@ -20,6 +20,7 @@
   --shadow-float: 0 4px 16px oklch(0 0 0 / 0.18);
   --shadow-sheet: 0 -4px 24px oklch(0 0 0 / 0.22);
   --shadow-pin: 0 1px 4px oklch(0 0 0 / 0.35);
+  --backdrop: oklch(0 0 0 / 0.4);
 
   color-scheme: light;
 }

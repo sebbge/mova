@@ -2,6 +2,7 @@
 import Base from '~/layouts/Base.astro';
 import {api} from '~/lib/api/client';
 import {SERVICE_INFO, SERVICES} from '~/lib/domain/providers';
+import chevronRight from '~/lib/assets/chevron-right.svg?raw';
 import {COUNTRY_SLUG, type Region} from '~/lib/domain/regions';
 import {fullStopName} from '~/lib/format';
 import {COVERAGE_LABEL, department} from '~/lib/landing/coverage';
@@ -11,9 +12,12 @@ import LineBadge from '~/lib/line/LineBadge';
 import LineSearch from '~/lib/line/LineSearch';
 import {crumbs} from '~/lib/ui/crumbs';
 import Crumbs from '~/lib/ui/Crumbs.astro';
+import Footer from '~/lib/ui/Footer.astro';
 import Header from '~/lib/ui/Header.astro';
 import {href} from '~/lib/ui/href';
-import {regionLines, regionPaths} from '../_paths';
+import Icon from '~/lib/ui/icons/Icon';
+import {companySlug} from '~/lib/ui/palette';
+import {regionLines, regionPaths, type LineEntry} from '../_paths';
 
 export const getStaticPaths = regionPaths;
 
@@ -28,15 +32,24 @@ const stats = [
 ].filter((s) => s.value > 0);
 
 const lines = await regionLines(region);
-const companies = new Set(lines.map((l) => l.company)).size;
+const companyKey = (company: string) => companySlug(company) ?? company.toUpperCase();
+const companies = new Set(lines.flatMap((l) => (l.company ? [companyKey(l.company)] : []))).size;
 const groups = SERVICES.flatMap((service) => {
   const own = lines.filter((l) => l.service === service);
-  const names = [...new Set(own.map((l) => l.company))].sort();
+  const byCompany = new Map<string, {name: string; lines: LineEntry[]}>();
+  for (const l of own) {
+    if (!l.company) continue;
+    const key = companyKey(l.company);
+    const group = byCompany.get(key) ?? {name: l.company, lines: []};
+    group.lines.push(l);
+    byCompany.set(key, group);
+  }
+  const known = [...byCompany.values()].sort((a, b) => a.name.localeCompare(b.name, 'es'));
+  const others = own.filter((l) => !l.company);
   const label = service === 'neutral' ? 'Líneas' : SERVICE_INFO[service].label;
-  return own.length
-    ? [{label, companies: names.map((c) => ({name: c, lines: own.filter((l) => l.company === c)}))}]
-    : [];
+  return own.length ? [{label, companies: others.length ? [...known, {name: 'Otras', lines: others}] : known}] : [];
 });
+const plural = (n: number) => `${count(n)} ${n === 1 ? 'línea' : 'líneas'}`;
 const national = (await api.stops(region.id)).filter((s) => !s.lineless && s.id.startsWith(`${COUNTRY_SLUG}-`));
 const trail = crumbs(region);
 ---
@@ -45,7 +58,7 @@ const trail = crumbs(region);
   title={`Transporte público en ${region.name}`}
   description={`Horarios, recorridos y llegadas en tiempo real de los ómnibus de ${region.name}.`}
   crumbs={trail}>
-  <Header back='/' />
+  <Header map={href.map({region: region.slug})} />
   <main>
     <Crumbs crumbs={trail} />
     <section class='intro' aria-labelledby='region-title'>
@@ -82,24 +95,33 @@ const trail = crumbs(region);
       <section aria-labelledby='lines-title'>
         <h2 id='lines-title'>Líneas</h2>
         <p class='note'>
-          {count(lines.length)} {lines.length === 1 ? 'línea' : 'líneas'} de {companies}{' '}
-          {companies === 1 ? 'empresa' : 'empresas'}. <a href={href.lines(region.path)}>Ver todas con su recorrido</a>
+          {plural(lines.length)}
+          {companies > 0 && ` de ${companies} ${companies === 1 ? 'empresa' : 'empresas'}`}.
         </p>
+        <a class='go' href={href.lines(region.path)}>
+          Todas las líneas, con su recorrido
+          <Icon svg={chevronRight} size={18} />
+        </a>
         {groups.map((g) => (
           <div class='group'>
             <h3>{g.label}</h3>
             {g.companies.map((c) => (
-              <div class='company'>
-                <h4>{c.name}</h4>
+              <div class='company' data-fold>
+                <h4>
+                  {c.name} <span class='count'>({plural(c.lines.length)})</span>
+                </h4>
                 <ul class='badges'>
                   {c.lines.map((l) => (
                     <li>
-                      <a href={href.line(region.path, l.line)} title={l.name}>
-                        <LineBadge line={l.line} />
+                      <a href={l.href} title={l.name}>
+                        <LineBadge line={l.line} company={l.company} />
                       </a>
                     </li>
                   ))}
                 </ul>
+                <button type='button' class='more' data-more hidden>
+                  Ver más
+                </button>
               </div>
             ))}
           </div>
@@ -109,10 +131,11 @@ const trail = crumbs(region);
 
     <section aria-labelledby='stops-title'>
       <h2 id='stops-title'>Paradas</h2>
-      <p class='note'>
-        Cada parada tiene su página con las líneas que pasan y las próximas llegadas.{' '}
-        <a href={href.stops(region.path)}>Buscar una parada</a>
-      </p>
+      <p class='note'>Cada parada tiene su página con las líneas que pasan y las próximas llegadas.</p>
+      <a class='go' href={href.stops(region.path)}>
+        Buscar una parada por número o calle
+        <Icon svg={chevronRight} size={18} />
+      </a>
       {national.length > 0 && (
         <>
           <h3>Paradas interdepartamentales</h3>
@@ -127,7 +150,37 @@ const trail = crumbs(region);
       )}
     </section>
   </main>
+  <Footer />
 </Base>
+
+<script>
+  const plural = (n: number) => `${n} ${n === 1 ? 'línea' : 'líneas'}`;
+
+  function fold(group: HTMLElement) {
+    const more = group.querySelector<HTMLButtonElement>('[data-more]');
+    const items = [...group.querySelectorAll<HTMLElement>('.badges > li')];
+    const rows = [...new Set(items.map((li) => li.offsetTop))];
+    const hidden = rows.length > 2 ? items.filter((li) => li.offsetTop >= rows[2]).length : 0;
+    group.toggleAttribute('data-folded', hidden > 0);
+    if (more) {
+      more.hidden = hidden === 0;
+      more.textContent = `Ver más (${plural(hidden)})`;
+    }
+  }
+
+  const groups = [...document.querySelectorAll<HTMLElement>('[data-fold]')];
+  const sizes = new ResizeObserver((entries) => entries.forEach((e) => fold(e.target as HTMLElement)));
+  for (const group of groups) {
+    sizes.observe(group);
+    const more = group.querySelector<HTMLButtonElement>('[data-more]');
+    more?.addEventListener('click', () => {
+      sizes.unobserve(group);
+      group.removeAttribute('data-fold');
+      group.removeAttribute('data-folded');
+      more.hidden = true;
+    });
+  }
+</script>
 
 <style>
   main {
@@ -230,6 +283,42 @@ const trail = crumbs(region);
   h4 {
     font-size: var(--text-sm);
     font-weight: 600;
+
+    .count {
+      color: var(--text-secondary);
+      font-weight: 400;
+    }
+  }
+
+  [data-fold] .badges {
+    max-height: calc(var(--tap) * 2.5);
+    overflow: hidden;
+  }
+
+  [data-folded] .badges {
+    mask-image: linear-gradient(to bottom, #000 calc(100% - var(--tap)), transparent);
+  }
+
+  .more {
+    align-self: flex-start;
+    min-height: var(--tap);
+    padding: 0 var(--space-4);
+    border: 1px solid var(--divider);
+    border-radius: var(--radius);
+    background: var(--surface);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    cursor: pointer;
+
+    @media (hover: hover) {
+      &:hover {
+        border-color: var(--brand);
+      }
+    }
+
+    &:active {
+      border-color: var(--brand);
+    }
   }
 
   .note {
@@ -250,7 +339,7 @@ const trail = crumbs(region);
   .badges {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-2);
+    gap: 0 var(--space-2);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -258,19 +347,49 @@ const trail = crumbs(region);
 
   .badges a {
     display: inline-flex;
+    align-items: center;
+    min-height: var(--tap);
     text-decoration: none;
+
+    &:active {
+      opacity: 0.7;
+    }
   }
 
-  .national a {
-    display: block;
+  .national a,
+  .go {
+    display: flex;
+    align-items: center;
+    min-height: var(--tap);
     padding: var(--space-3) var(--space-4);
+
+    @media (hover: hover) {
+      &:hover {
+        text-decoration: none;
+        background: color-mix(in srgb, var(--brand) 8%, var(--surface));
+      }
+    }
+
+    &:active {
+      text-decoration: none;
+      background: color-mix(in srgb, var(--brand) 8%, var(--surface));
+    }
+  }
+
+  .go {
+    justify-content: space-between;
+    gap: var(--space-3);
+    border: 1px solid var(--divider);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+    font-weight: 600;
   }
 
   .cta {
     display: flex;
     align-items: center;
     justify-content: center;
-    height: calc(var(--tap) + var(--space-1));
+    min-height: var(--tap);
     border-radius: var(--radius);
     background: var(--brand-deep);
     color: var(--service-header-on);

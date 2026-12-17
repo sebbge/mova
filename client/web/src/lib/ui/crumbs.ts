@@ -6,6 +6,8 @@ export interface Crumb {
   href: string;
 }
 
+const HOME: Crumb = {name: 'Bondi', href: '/'};
+
 export function crumbs(region: Region, ...rest: Crumb[]): Crumb[] {
-  return [{name: 'Bondi', href: '/'}, {name: region.name, href: href.region(region.path)}, ...rest];
+  return [HOME, {name: region.name, href: href.region(region.path)}, ...rest];
 }

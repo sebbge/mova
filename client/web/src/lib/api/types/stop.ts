@@ -104,9 +104,8 @@ export interface DayTimetable {
   day: DayType;
   first: number;
   last: number;
-  count: number;
   bands: Band[];
-  times?: number[]; // s
+  times: number[]; // s
 }
 
 export interface LineTimetable {

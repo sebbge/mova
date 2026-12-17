@@ -3,6 +3,7 @@
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.01em;
   line-height: 1.15;
+  white-space: nowrap;
 }
 
 .md {
@@ -21,7 +22,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: var(--badge);
+  background: oklch(from var(--badge) min(l, 0.5) c h);
   color: var(--service-header-on);
   border-radius: var(--radius-sm);
 

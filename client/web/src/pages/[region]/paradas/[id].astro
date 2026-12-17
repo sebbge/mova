@@ -5,41 +5,41 @@ import type {Sibling} from '~/lib/api/types';
 import {
   hasLines,
   isNumbered,
+  isNumberedRef,
   mainService,
   orderedSiblings,
-  providerOf,
   SERVICE_INFO,
   stopKicker,
 } from '~/lib/domain/providers';
-import {peakNote, spanSentences} from '~/lib/domain/timetable';
+import {fullyListed, packTimes, peakNote, spanSentences} from '~/lib/domain/timetable';
 import {fullStopName, rawId} from '~/lib/format';
 import LineBadge from '~/lib/line/LineBadge';
 import Arrivals from '~/lib/stop/Arrivals';
+import FullTimetable from '~/lib/stop/FullTimetable';
 import Timetable from '~/lib/stop/Timetable.astro';
 import {crumbs} from '~/lib/ui/crumbs';
 import Crumbs from '~/lib/ui/Crumbs.astro';
+import Footer from '~/lib/ui/Footer.astro';
 import Header from '~/lib/ui/Header.astro';
 import {href} from '~/lib/ui/href';
 import MapLink from '~/lib/ui/MapLink.astro';
 import SourceCredit from '~/lib/ui/SourceCredit';
-import {stopPaths, stopTimetables, type StopRef} from '../../_paths';
+import {lineCompanies, lineHomes, lineHref, stopPaths, stopTimetables, type StopRef} from '../../_paths';
 
 export const getStaticPaths = stopPaths;
 
 const {region, id, shelter} = Astro.props as StopRef;
-if (id !== shelter) return Astro.redirect(href.stop(region.path, shelter), 301);
+if (id !== shelter) return Astro.redirect(`${href.stop(region.path, shelter)}#${href.stopSegment(id)}`, 301);
 
 const stop = await api.stop(shelter);
-const lineArea = new Map<string, string | undefined>();
-for (const r of await api.routes()) {
-  const key = `${providerOf(r.route_id)}:${r.route_short_name}`;
-  if (!lineArea.has(key)) lineArea.set(key, r.area);
-}
+const homes = await lineHomes();
+const companies = await lineCompanies();
 const linesOf = (s: Sibling) =>
   s.lines.map((l) => ({
     line: l.line,
+    company: companies.get(`${l.provider}:${l.line}`),
     destinations: l.destinations.join(' · '),
-    href: hasLines(l.provider) ? href.lineOrMap(lineArea.get(`${l.provider}:${l.line}`), l.line) : undefined,
+    href: hasLines(l.provider) ? lineHref(homes, l.provider, l.line) : undefined,
   }));
 const timetables = await stopTimetables(region.id);
 const timetableOf = (s: Sibling) =>
@@ -55,14 +55,23 @@ const only = stop.services.length === 1 ? SERVICE_INFO[service].only : undefined
 const place = fullStopName(name, stop.station);
 const kicker = stopKicker(stop, number);
 const numbered = isNumbered(stop.sources[0]) && !stop.terminal;
+const others =
+  numbered && !stop.station
+    ? stop.siblings
+        .slice(1)
+        .filter((s) => isNumberedRef(s.id))
+        .map((s) => rawId(s.id))
+    : [];
+const also = others.length ? ` (${others.join(', ')})` : '';
 const label = stop.station ? place : numbered ? `${kicker} · ${name}` : name;
 const allLines = [...new Set(stop.siblings.flatMap((s) => s.lines.map((l) => l.line)))];
 const lineList = allLines.slice(0, 8).join(', ');
 
 const workday = spanSentences(timetableOf(stop.siblings.find((s) => s.id === stop.stop_id) ?? stop.siblings[0]))[0];
+const timed = stop.siblings.some((s) => timetableOf(s).length > 0);
 const description = allLines.length
-  ? `Horarios y llegadas en ${numbered ? `la parada ${number}, ${name}` : place}. Líneas ${lineList}.${workday ? ` ${workday}` : ''}`
-  : `${numbered ? `Parada ${number}, ${name}` : place}, en ${region.name}.`;
+  ? `${timed ? 'Horarios y llegadas' : 'Líneas y próximas llegadas'} en ${numbered ? `la parada ${number}${also}, ${name}` : place}. Líneas ${lineList}.${workday ? ` ${workday}` : ''}`
+  : `${numbered ? `Parada ${number}${also}, ${name}` : place}, en ${region.name}.`;
 
 const trail = crumbs(
   region,
@@ -73,33 +82,40 @@ const trail = crumbs(
 const busStop = {
   '@type': 'BusStop',
   name: place,
-  identifier: number,
+  identifier: others.length ? [number, ...others] : number,
   address: {'@type': 'PostalAddress', addressLocality: region.name, addressCountry: 'UY'},
   geo: {'@type': 'GeoCoordinates', latitude: stop.lat, longitude: stop.lng},
 };
 ---
 
 <Base title={`${label} | ${region.name}`} description={description} jsonLd={[busStop]} crumbs={trail}>
-  <Header back={href.region(region.path)} />
+  <Header
+    back={{name: `Paradas de ${region.name}`, href: href.stops(region.path)}}
+    map={href.map({parada: stop.stop_id})}
+  />
 
   <main>
     <Crumbs crumbs={trail} />
     <div class='head' data-service={service}>
-      <span class='kicker'>{kicker}</span>
+      <span class='kicker'>
+        {kicker}
+        {also && <span class='others'>{also}</span>}
+      </span>
       <h1>{name}</h1>
 
       {siblings.length > 1 ? (
-        <nav class='services' aria-label='Tipo de servicio'>
+        <div class='services' role='group' aria-label='Tipo de servicio'>
           {siblings.map((s) => (
             <button
               type='button'
               data-sibling-tab={s.id}
+              data-segment={href.stopSegment(s.id)}
               data-service={mainService(s.services)}
               aria-pressed={s.id === stop.stop_id ? 'true' : 'false'}>
               {SERVICE_INFO[mainService(s.services)].label}
             </button>
           ))}
-        </nav>
+        </div>
       ) : (
         only && <p class='only'>{only}</p>
       )}
@@ -124,12 +140,12 @@ const busStop = {
               <li>
                 {line.href ? (
                   <a href={line.href}>
-                    <LineBadge line={line.line} size='sm' />{' '}
+                    <LineBadge line={line.line} company={line.company} size='sm' />{' '}
                     {line.destinations && <span class='destinations'>{line.destinations}</span>}
                   </a>
                 ) : (
                   <div class='row'>
-                    <LineBadge line={line.line} size='sm' />{' '}
+                    <LineBadge line={line.line} company={line.company} size='sm' />{' '}
                     {line.destinations && <span class='destinations'>{line.destinations}</span>}
                   </div>
                 )}
@@ -142,6 +158,17 @@ const busStop = {
 
     {siblings.map(
       (s) =>
+        timetableOf(s).length === 0 &&
+        s.lines.length > 0 && (
+          <section data-sibling={s.id} hidden={s.id !== stop.stop_id}>
+            <h2>Horarios</h2>
+            <p class='note'>Todavía no tenemos los horarios de esta parada.</p>
+          </section>
+        )
+    )}
+
+    {siblings.map(
+      (s) =>
         timetableOf(s).length > 0 && (
           <section class='timetables' data-sibling={s.id} hidden={s.id !== stop.stop_id}>
             <h2>Horarios de un día típico</h2>
@@ -151,9 +178,21 @@ const busStop = {
             {timetableOf(s).map((t) => (
               <article>
                 <h3>
-                  <LineBadge line={t.line} size='sm' /> {t.destination && <span>hacia {t.destination}</span>}
+                  <LineBadge line={t.line} company={companies.get(`${t.provider}:${t.line}`)} size='sm' />{' '}
+                  {t.destination && <span>hacia {t.destination}</span>}
                 </h3>
                 <Timetable timetable={t} />
+                {!fullyListed(t) && (
+                  <FullTimetable
+                    client:visible
+                    line={t.line}
+                    provider={t.provider}
+                    company={companies.get(`${t.provider}:${t.line}`)}
+                    destination={t.destination}
+                    stop={name}
+                    times={packTimes(t)}
+                  />
+                )}
               </article>
             ))}
           </section>
@@ -162,20 +201,31 @@ const busStop = {
 
     <SourceCredit provider={stop.sources[0]} />
   </main>
+  <Footer />
 </Base>
 
 <script>
   const head = document.querySelector<HTMLElement>('.head');
   const tabs = [...document.querySelectorAll<HTMLButtonElement>('[data-sibling-tab]')];
+  const initial = tabs.find((t) => t.getAttribute('aria-pressed') === 'true');
+
+  function select(tab: HTMLButtonElement) {
+    const id = tab.dataset.siblingTab;
+    for (const el of document.querySelectorAll<HTMLElement>('[data-sibling]')) el.hidden = el.dataset.sibling !== id;
+    for (const other of tabs) other.setAttribute('aria-pressed', String(other === tab));
+    if (head) head.dataset.service = tab.dataset.service;
+  }
 
   for (const tab of tabs) {
     tab.addEventListener('click', () => {
-      const id = tab.dataset.siblingTab;
-      for (const el of document.querySelectorAll<HTMLElement>('[data-sibling]')) el.hidden = el.dataset.sibling !== id;
-      for (const other of tabs) other.setAttribute('aria-pressed', String(other === tab));
-      if (head) head.dataset.service = tab.dataset.service;
+      select(tab);
+      const hash = tab === initial ? '' : `#${tab.dataset.segment}`;
+      history.replaceState(history.state, '', `${location.pathname}${location.search}${hash}`);
     });
   }
+
+  const linked = tabs.find((t) => `#${t.dataset.segment}` === location.hash);
+  if (linked) select(linked);
 </script>
 
 <style>
@@ -219,19 +269,25 @@ const busStop = {
     font-variant-numeric: tabular-nums;
   }
 
+  .others {
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+  }
+
   .only {
     margin-top: var(--space-2);
   }
 
   .services {
     display: flex;
+    flex-wrap: wrap;
     gap: var(--space-2);
     margin-top: var(--space-2);
 
     button {
       display: inline-flex;
       align-items: center;
-      min-height: 2.25rem;
+      min-height: var(--tap);
       padding: var(--space-1) var(--space-3);
       border: 1px solid var(--divider);
       border-radius: var(--radius);
@@ -320,10 +376,11 @@ const busStop = {
   }
 
   .destinations {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
     font-size: var(--text-base);
     color: var(--text-secondary);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 </style>

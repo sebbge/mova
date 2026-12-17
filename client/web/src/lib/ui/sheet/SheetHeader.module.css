@@ -31,7 +31,7 @@
   display: flex;
   align-items: center;
   gap: var(--sheet-header-gap, var(--space-3));
-  padding: var(--space-5) var(--space-4) var(--space-4);
+  padding: var(--sheet-header-top, var(--space-5)) var(--sheet-header-end, var(--space-4)) var(--space-4) var(--space-4);
   background: var(--sheet-header-bg, transparent);
   color: var(--sheet-header-fg, var(--text-primary));
 }

@@ -2,26 +2,34 @@
 import Base from '~/layouts/Base.astro';
 import {api, whenMissing} from '~/lib/api/client';
 import type {LineTimetable, RouteStop, Variant} from '~/lib/api/types';
+import bus from '~/lib/assets/bus.svg?raw';
 import {courseSides} from '~/lib/domain/courses';
-import {departureSentence, peakNote} from '~/lib/domain/timetable';
+import {departureSentence, fullyListed, packTimes, peakNote} from '~/lib/domain/timetable';
 import {regionById, type Region} from '~/lib/domain/regions';
 import LineBadge from '~/lib/line/LineBadge';
 import {crumbs} from '~/lib/ui/crumbs';
 import Crumbs from '~/lib/ui/Crumbs.astro';
+import Footer from '~/lib/ui/Footer.astro';
 import Header from '~/lib/ui/Header.astro';
 import MapLink from '~/lib/ui/MapLink.astro';
-import {providerOf} from '~/lib/domain/providers';
+import {isNumberedRef, providerOf} from '~/lib/domain/providers';
 import {fullStopName, rawId} from '~/lib/format';
 import {href} from '~/lib/ui/href';
+import Icon from '~/lib/ui/icons/Icon';
 import SourceCredit from '~/lib/ui/SourceCredit';
+import FullTimetable from '~/lib/stop/FullTimetable';
 import Timetable from '~/lib/stop/Timetable.astro';
-import {linePaths, regionLines, stopTimetables} from '../../_paths';
+import {lineHomes, linePaths, regionLines, stopTimetables} from '../../_paths';
 
 export const getStaticPaths = linePaths;
 
-const {region, line} = Astro.props as {region: Region; line: string};
+const {region, line, to} = Astro.props as {region: Region; line: string; to?: string};
+if (to) return Astro.redirect(to, 301);
 
-const routes = (await api.routes()).filter((r) => r.route_short_name === line && r.area === region.id);
+const homes = await lineHomes();
+const routes = (await api.routes()).filter(
+  (r) => r.route_short_name === line && homes.get(`${providerOf(r.route_id)}:${line}`) === region.id
+);
 const longName = routes[0]?.route_long_name ?? '';
 
 const here = new Set(routes.map((r) => r.route_id));
@@ -74,6 +82,7 @@ async function departures(v: Variant): Promise<LineTimetable | undefined> {
   return lines.find((t) => t.provider === providerOf(v.variant_id) && t.line === line && t.destination === v.headsign);
 }
 
+const timed = timetables.some(Boolean);
 const summary = variants
   .map(({main}, i) => {
     const timetable = timetables[i];
@@ -90,31 +99,33 @@ function headsign(v: Variant, fallback: [string, string]): string {
 
 <Base
   title={`${line}${longName ? ` · ${longName}` : ''} | ${region.name}`}
-  description={`Recorrido, paradas y horarios de la línea ${line} de ${region.name}${longName ? `: ${longName}` : ''}.${summary ? ` ${summary}` : ''}`}
+  description={`Recorrido, paradas${timed ? ' y horarios' : ''} de la línea ${line} de ${region.name}${longName ? `: ${longName}` : ''}.${summary ? ` ${summary}` : ''}`}
   crumbs={trail}>
-  <Header back={href.lines(region.path)} />
+  <Header back={{name: `Líneas de ${region.name}`, href: href.lines(region.path)}} map={href.map({linea: line})} />
 
   <main>
     <Crumbs crumbs={trail} />
     <div class='head'>
-      <LineBadge line={line} />
+      <LineBadge line={line} company={company} />
       <h1>{longName || `Línea ${line}`}</h1>
     </div>
 
     <MapLink href={href.map({linea: line})} title='Ver en el mapa' sub='Recorrido y buses en vivo' data-map-link />
+
+    {variants.length > 0 && !timed && <p class='note'>Todavía no tenemos los horarios de esta línea.</p>}
 
     {variants.length === 0 ? (
       <p class='note'>No encontramos recorridos para la línea {line}.</p>
     ) : (
       <>
         {variants.length > 1 && (
-          <nav aria-label='Recorrido'>
+          <div class='variants' role='group' aria-label='Recorrido'>
             {variants.map(({main: v}) => (
               <button type='button' data-variant-tab={v.variant_id} aria-pressed='false'>
                 {headsign(v, ['Ida', 'Vuelta'])}
               </button>
             ))}
-          </nav>
+          </div>
         )}
 
         {variants.map(({main: v, extra}, i) => (
@@ -130,13 +141,27 @@ function headsign(v: Variant, fallback: [string, string]): string {
                 </h3>
                 <Timetable timetable={timetables[i]} />
                 {peakNote([timetables[i]]) && <p class='note'>{peakNote([timetables[i]])}</p>}
+                {!fullyListed(timetables[i]) && (
+                  <FullTimetable
+                    client:visible
+                    line={line}
+                    provider={timetables[i].provider}
+                    company={company}
+                    destination={timetables[i].destination}
+                    stop={v.stops[0].stop_name}
+                    station={v.stops[0].station}
+                    times={packTimes(timetables[i])}
+                  />
+                )}
               </div>
             )}
             <ol class='rows stops'>
               {v.stops.map((stop) => (
                 <li>
                   <a href={href.stop((regionById(stop.area) ?? region).path, stop.cluster)}>
-                    <span class='id'>{rawId(stop.stop_id)}</span>
+                    <span class='id'>
+                      {isNumberedRef(stop.stop_id) ? rawId(stop.stop_id) : <Icon svg={bus} size={16} />}
+                    </span>
                     <span class='name'>{fullStopName(stop.stop_name, stop.station)}</span>
                   </a>
                 </li>
@@ -149,7 +174,9 @@ function headsign(v: Variant, fallback: [string, string]): string {
                   {extra.map((stop) => (
                     <li>
                       <a href={href.stop((regionById(stop.area) ?? region).path, stop.cluster)}>
-                        <span class='id'>{rawId(stop.stop_id)}</span>
+                        <span class='id'>
+                          {isNumberedRef(stop.stop_id) ? rawId(stop.stop_id) : <Icon svg={bus} size={16} />}
+                        </span>
                         <span class='name'>{fullStopName(stop.stop_name, stop.station)}</span>
                       </a>
                     </li>
@@ -168,8 +195,8 @@ function headsign(v: Variant, fallback: [string, string]): string {
         <ul class='badges'>
           {siblings.map((l) => (
             <li>
-              <a href={href.line(region.path, l.line)} title={l.name}>
-                <LineBadge line={l.line} />
+              <a href={l.href} title={l.name}>
+                <LineBadge line={l.line} company={l.company} />
               </a>
             </li>
           ))}
@@ -179,6 +206,7 @@ function headsign(v: Variant, fallback: [string, string]): string {
 
     <SourceCredit provider={variants[0] ? providerOf(variants[0].main.variant_id) : undefined} />
   </main>
+  <Footer />
 </Base>
 
 <script>
@@ -231,6 +259,7 @@ function headsign(v: Variant, fallback: [string, string]): string {
   }
 
   h1 {
+    min-width: 0;
     font-size: var(--text-2xl);
   }
 
@@ -257,7 +286,7 @@ function headsign(v: Variant, fallback: [string, string]): string {
   .badges {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-2);
+    gap: 0 var(--space-2);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -265,16 +294,22 @@ function headsign(v: Variant, fallback: [string, string]): string {
 
   .badges a {
     display: inline-flex;
+    align-items: center;
+    min-height: var(--tap);
     text-decoration: none;
+
+    &:active {
+      opacity: 0.7;
+    }
   }
 
-  nav {
+  .variants {
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-2);
   }
 
-  nav button {
+  .variants button {
     display: inline-flex;
     align-items: center;
     min-height: var(--tap);
@@ -289,16 +324,16 @@ function headsign(v: Variant, fallback: [string, string]): string {
   }
 
   @media (hover: hover) {
-    nav button:hover {
+    .variants button:hover {
       border-color: var(--brand);
     }
   }
 
-  nav button:active {
+  .variants button:active {
     border-color: var(--brand);
   }
 
-  nav button[aria-pressed='true'] {
+  .variants button[aria-pressed='true'] {
     background: var(--brand-deep);
     border-color: var(--brand-deep);
     color: var(--brand-contrast);

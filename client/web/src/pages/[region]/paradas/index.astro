@@ -4,6 +4,7 @@ import type {Region} from '~/lib/domain/regions';
 import StopSearch from '~/lib/stop/StopSearch';
 import {crumbs} from '~/lib/ui/crumbs';
 import Crumbs from '~/lib/ui/Crumbs.astro';
+import Footer from '~/lib/ui/Footer.astro';
 import Header from '~/lib/ui/Header.astro';
 import {href} from '~/lib/ui/href';
 import {regionPaths} from '../../_paths';
@@ -18,7 +19,7 @@ const trail = crumbs(region, {name: 'Paradas', href: href.stops(region.path)});
   title={`Paradas de ómnibus de ${region.name}`}
   description={`Buscá una parada de ómnibus de ${region.name} por su número o por la calle: líneas que pasan, horarios y próximas llegadas.`}
   crumbs={trail}>
-  <Header back={href.region(region.path)} />
+  <Header back={{name: region.name, href: href.region(region.path)}} map={href.map({region: region.slug})} />
   <main>
     <Crumbs crumbs={trail} />
     <h1>Paradas de {region.name}</h1>
@@ -28,6 +29,7 @@ const trail = crumbs(region, {name: 'Paradas', href: href.stops(region.path)});
     </p>
     <StopSearch client:load region={region.id} />
   </main>
+  <Footer />
 </Base>
 
 <style>

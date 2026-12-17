@@ -65,6 +65,14 @@ export function isNumbered(provider: string | undefined): boolean {
   return !provider || (PROVIDERS.get(provider)?.numbered ?? true);
 }
 
+export function isNumberedRef(ref: string): boolean {
+  const slug = ref.slice(0, ref.indexOf('-'));
+  const authority =
+    slug === catalog.country.slug ? catalog.country.id : catalog.regions.find((r) => r.slug === slug)?.id;
+  const own = catalog.providers.filter((p) => p.authority === authority);
+  return own.length === 0 || own.some((p) => p.numbered);
+}
+
 export function stopNumber(provider: string | undefined, number: string): string | undefined {
   return isNumbered(provider) ? `Parada N° ${number}` : undefined;
 }

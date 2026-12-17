@@ -379,6 +379,10 @@ impl LineCourse {
         SELECT v.*, r.route_long_name, COALESCE(r.company, lc.company) AS company,
                (SELECT count(*) FROM trips t
                 WHERE t.region = v.region AND t.provider = v.provider AND t.variant_id = v.variant_id) AS trips,
+               (SELECT count(*) FROM trips t
+                JOIN calendar c ON c.region = t.region AND c.provider = t.provider AND c.service_id = t.service_id
+                WHERE t.region = v.region AND t.provider = v.provider AND t.variant_id = v.variant_id
+                  AND (c.monday OR c.tuesday OR c.wednesday OR c.thursday OR c.friday)) AS workdays,
                (SELECT count(*) FROM variant_stops s
                 WHERE s.region = v.region AND s.provider = v.provider AND s.variant_id = v.variant_id) AS stops,
                EXISTS (SELECT 1 FROM variant_stops s WHERE s.region = v.region AND s.provider = v.provider
@@ -390,11 +394,11 @@ impl LineCourse {
       )
       SELECT provider || '-' || route_id AS route_id, route_long_name, company, direction_id, shape_id, destination,
              origin,
-             sum(trips)::int8 AS trips, bool_or(serves) AS serves,
-             array_agg(provider || '-' || variant_id ORDER BY trips DESC, stops DESC, variant_id) AS variants
+             sum(workdays)::int8 AS trips, bool_or(serves) AS serves,
+             array_agg(provider || '-' || variant_id ORDER BY workdays DESC, trips DESC, stops DESC, variant_id) AS variants
       FROM counted
       GROUP BY provider, route_id, route_long_name, company, direction_id, shape_id, destination, origin
-      ORDER BY trips DESC, route_id, direction_id, shape_id, destination, origin
+      ORDER BY sum(workdays) DESC, sum(trips) DESC, route_id, direction_id, shape_id, destination, origin
     "#;
     let rows = sqlx::query_as::<_, VariantRow>(q)
       .bind(scope.region.id())

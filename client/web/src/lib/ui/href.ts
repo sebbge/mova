@@ -12,6 +12,7 @@ export const href = {
       .join('&'),
   region: (path: string) => `/${path}`,
   map: (params?: Record<string, string>) => `/app${params ? `?${href.query(new URLSearchParams(params))}` : ''}`,
+  trip: () => '/app?viaje',
   stops: (path: string) => `/${path}/paradas`,
   stop: (path: string, ref: string) => `/${path}/paradas/${stopSegment(ref)}`,
   stopSegment,

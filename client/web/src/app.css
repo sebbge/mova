@@ -58,7 +58,7 @@
 
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
-  --gutter: 16px;
+  --gutter: 1rem;
   --content-max: 720px;
   --landing-max: 1080px;
 }
@@ -72,6 +72,11 @@
 html {
   -webkit-text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
+  scroll-padding-top: 5rem;
+}
+
+body > :is(main, footer) {
+  --tap: 2.75rem;
 }
 
 body {
@@ -79,14 +84,15 @@ body {
   background: var(--scaffold);
   color: var(--text-primary);
   font-family: var(--font);
-  font-size: 16px;
+  font-size: 1rem;
   line-height: 1.5;
   overflow-wrap: break-word;
 }
 
 h1,
 h2,
-h3 {
+h3,
+h4 {
   margin: 0;
   line-height: 1.2;
   font-weight: 600;
@@ -115,6 +121,11 @@ a {
   a:hover {
     text-decoration: underline;
   }
+}
+
+p a {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
 }
 
 :focus-visible {
@@ -150,6 +161,10 @@ input {
 
   & > * {
     background: var(--surface);
+  }
+
+  & :focus-visible {
+    outline-offset: -2px;
   }
 }
 

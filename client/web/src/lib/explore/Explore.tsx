@@ -1,5 +1,6 @@
 import {createEffect, createSignal, Match, onCleanup, Switch, untrack} from 'solid-js';
 import BusSheet from '~/lib/bus/BusSheet';
+import {providerOf} from '~/lib/domain/providers';
 import {mapCameraFor, regionBySlug} from '~/lib/domain/regions';
 import LineSheet from '~/lib/line/LineSheet';
 import ScheduleSheet from '~/lib/line/ScheduleSheet';
@@ -139,7 +140,7 @@ export default function Explore() {
               {(line) => (
                 <ScheduleSheet
                   line={line()}
-                  variantRef={selection.variantRef}
+                  provider={selection.variantRef ? providerOf(selection.variantRef) : undefined}
                   company={selection.lineCompany}
                   stop={selection.lineStop}
                   headsign={selection.line.shape?.headsign}

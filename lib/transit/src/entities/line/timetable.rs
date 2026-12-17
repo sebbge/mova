@@ -9,9 +9,8 @@ pub struct DayTimetable {
   pub day: DayType,
   pub first: i32,
   pub last: i32,
-  pub count: i32,
   pub bands: [Band; Band::STARTS.len()],
-  pub times: Option<Vec<i32>>,
+  pub times: Vec<i32>,
 }
 
 /// (departures, median gap in s)
@@ -27,7 +26,6 @@ pub type Week = [Vec<Departure>; DayType::ALL.len()];
 impl DayTimetable {
   const STARTS: i32 = 3 * 3600;
   const LENGTH: i32 = 24 * 3600;
-  const LISTED: usize = 3;
 
   pub(crate) fn normalize(secs: i32) -> i32 {
     (secs - Self::STARTS).rem_euclid(Self::LENGTH) + Self::STARTS
@@ -71,7 +69,7 @@ impl DayTimetable {
       band.1 = gaps.get(gaps.len().saturating_sub(1) / 2).copied();
     }
 
-    Self { day, first, last, count: times.len() as i32, bands, times: (times.len() <= Self::LISTED).then_some(times) }
+    Self { day, first, last, bands, times }
   }
 }
 

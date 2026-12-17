@@ -1,12 +1,13 @@
 ---
 import Base from '~/layouts/Base.astro';
+import Footer from '~/lib/ui/Footer.astro';
 import Header from '~/lib/ui/Header.astro';
 import {href} from '~/lib/ui/href';
 import MapLink from '~/lib/ui/MapLink.astro';
 ---
 
 <Base title='No encontrado' noindex>
-  <Header back='/' />
+  <Header />
 
   <main>
     <h1>No encontramos esta página</h1>
@@ -19,6 +20,7 @@ import MapLink from '~/lib/ui/MapLink.astro';
       <MapLink href={href.map()} title='Ver el mapa' sub='Paradas cercanas y buses en vivo' />
     </nav>
   </main>
+  <Footer />
 </Base>
 
 <style>
@@ -44,6 +46,7 @@ import MapLink from '~/lib/ui/MapLink.astro';
 
   .home {
     display: inline-flex;
+    align-self: flex-start;
     align-items: center;
     min-height: var(--tap);
     font-weight: 600;

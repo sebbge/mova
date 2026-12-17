@@ -1,0 +1,89 @@
+.open {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--tap);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+
+  @media (hover: hover) {
+    &:hover {
+      border-color: var(--brand);
+    }
+  }
+
+  &:active {
+    border-color: var(--brand);
+  }
+}
+
+.dialog {
+  inset: auto 0 0;
+  width: 100%;
+  max-width: none;
+  height: 85dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  background: var(--sheet);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-sheet);
+  overflow: hidden;
+
+  &[open] {
+    display: flex;
+    flex-direction: column;
+  }
+
+  &::backdrop {
+    background: var(--backdrop);
+  }
+}
+
+.dialog .close {
+  background: var(--press);
+  color: var(--text-primary);
+
+  @media (hover: hover) {
+    &:hover {
+      background: var(--divider);
+    }
+  }
+
+  &:active {
+    background: var(--divider);
+  }
+}
+
+:global(html):has(.dialog[open]) {
+  overflow: hidden;
+}
+
+.body {
+  --sheet-header-end: calc(var(--space-4) + 2rem + var(--space-3));
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0 var(--gutter) env(safe-area-inset-bottom);
+}
+
+@media (min-width: 768px) {
+  .dialog {
+    inset: 0;
+    width: min(var(--content-max), 100% - 2 * var(--gutter));
+    height: min(85dvh, 44rem);
+    margin: auto;
+    border-radius: var(--radius-md);
+  }
+}

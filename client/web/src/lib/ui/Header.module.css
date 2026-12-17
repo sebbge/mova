@@ -4,6 +4,11 @@
   position: sticky;
   top: 0;
   z-index: 10;
+
+  & :focus-visible {
+    outline-color: var(--brand-contrast);
+    outline-offset: -2px;
+  }
 }
 
 .inner {
@@ -13,7 +18,7 @@
     max(var(--gutter), env(safe-area-inset-left));
   display: flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--space-2);
 }
 
 .back {
@@ -36,44 +41,76 @@
   }
 }
 
-/* pulled to the edge */
-.theme {
-  margin-right: calc(var(--space-3) * -1);
+.home {
+  --wordmark-ink: var(--brand-contrast);
+  --wordmark-tile: var(--brand-contrast);
+  --wordmark-mark: var(--brand-deep);
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  border-radius: var(--radius);
+
+  &:hover {
+    text-decoration: none;
+  }
 }
 
-/* darker, keeps white contrast */
-.search {
-  flex: 1;
-  min-width: 0;
-  display: flex;
+.theme {
+  margin-left: auto;
+}
+
+.map {
+  display: inline-flex;
+  flex-shrink: 0;
   align-items: center;
+  justify-content: center;
   gap: var(--space-2);
-  height: var(--tap);
-  padding: 0 var(--space-4);
+  min-width: var(--tap);
+  min-height: var(--tap);
+  padding: 0 var(--space-3);
   border-radius: var(--radius);
-  background: oklch(from var(--brand-deep) calc(l - 0.06) c h);
-  color: inherit;
-  font-size: var(--text-base);
+  background: var(--brand-contrast);
+  color: var(--brand-deep);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  transition: scale 160ms var(--ease-out);
 
   @media (hover: hover) {
     &:hover {
       text-decoration: none;
-      background: oklch(from var(--brand-deep) calc(l - 0.1) c h);
+      background: color-mix(in srgb, var(--brand-contrast) 88%, var(--brand-deep));
     }
   }
 
   &:active {
-    text-decoration: none;
-    background: oklch(from var(--brand-deep) calc(l - 0.1) c h);
+    scale: 0.97;
   }
 
-  span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  &:focus-visible {
+    outline-offset: 2px;
   }
 }
 
-.placeholder {
-  opacity: 0.85;
+.label {
+  display: none;
+}
+
+@media (max-width: 359px) {
+  .inner .theme {
+    display: none;
+  }
+
+  .map {
+    margin-left: auto;
+  }
+}
+
+@media (min-width: 640px) {
+  .map {
+    padding: 0 var(--space-4);
+  }
+
+  .label {
+    display: inline;
+  }
 }

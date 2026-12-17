@@ -1,7 +1,8 @@
 import {api} from '~/lib/api/client';
 import type {StopHit} from '~/lib/api/types';
+import {isNumberedRef} from '~/lib/domain/providers';
 import {regionById} from '~/lib/domain/regions';
-import {fullStopName} from '~/lib/format';
+import {fullStopName, rawId} from '~/lib/format';
 import {href} from '~/lib/ui/href';
 import SearchBox, {styles} from '~/lib/ui/SearchBox';
 
@@ -23,7 +24,9 @@ export default function StopSearch(props: {region: string}) {
             href={area && !stop.lineless ? href.stop(area.path, stop.id) : href.map({parada: stop.id})}>
             <span class={styles.names}>
               {fullStopName(stop.name, stop.station)}
-              <span class={styles.sub}>{area?.name}</span>
+              <span class={styles.sub}>
+                {[isNumberedRef(stop.id) && `Parada ${rawId(stop.id)}`, area?.name].filter(Boolean).join(' · ')}
+              </span>
             </span>
           </a>
         );

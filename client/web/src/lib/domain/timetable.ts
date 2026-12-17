@@ -1,4 +1,4 @@
-import type {DayTimetable, DayType, LineTimetable} from '~/lib/api/types';
+import type {DayTimetable, DayType, LineTimetable, RouteSchedule, ScheduleHour} from '~/lib/api/types';
 import {clockOf, list} from '~/lib/format';
 
 export const DAYS: {id: DayType; label: string; plural: string}[] = [
@@ -8,6 +8,7 @@ export const DAYS: {id: DayType; label: string; plural: string}[] = [
 ];
 
 const MIN_DEPARTURES = 4;
+const LISTED = 3;
 const NIGHT_GAP = 2 * 3600;
 const DAY = 24 * 3600;
 const NOON = 12 * 3600;
@@ -64,7 +65,7 @@ function closes(d: DayTimetable): number {
 }
 
 function times(d: DayTimetable): string | undefined {
-  return d.times && list(d.times.map(clockOf));
+  return d.times.length <= LISTED ? list(d.times.map(clockOf)) : undefined;
 }
 
 export function span(d: DayTimetable): string {
@@ -72,7 +73,34 @@ export function span(d: DayTimetable): string {
 }
 
 export function trips(t: LineTimetable, d: DayTimetable): string | undefined {
-  return times(d) ? undefined : `${t.origin ? 'salen' : 'pasan'} ${d.count}`;
+  return times(d) ? undefined : `${t.origin ? 'salen' : 'pasan'} ${d.times.length}`;
+}
+
+export function dayToday(): DayType {
+  const weekday = new Date().getDay();
+  return weekday === 0 ? 'domingo' : weekday === 6 ? 'sabado' : 'habil';
+}
+
+export function fullyListed(timetable: LineTimetable): boolean {
+  return timetable.days.every((d) => d.times.length <= LISTED);
+}
+
+// min, comma-separated, by DAYS
+export function packTimes(timetable: LineTimetable): string[] {
+  return DAYS.map(({id}) => (dayOf(timetable, id)?.times ?? []).map((secs) => Math.floor(secs / 60)).join(','));
+}
+
+export function scheduleOf(packed: string[], day: DayType): Omit<RouteSchedule, 'date'> {
+  const hours: ScheduleHour[] = [];
+  const times = packed[DAYS.findIndex((d) => d.id === day)];
+  for (const secs of times ? times.split(',').map((m) => Number(m) * 60) : []) {
+    const hour = Math.floor(secs / 3600) % 24;
+    const departure = {secs, minute: Math.floor(secs / 60) % 60};
+    const last = hours.at(-1);
+    if (last?.hour === hour) last.departures.push(departure);
+    else hours.push({hour, late: secs >= DAY, departures: [departure]});
+  }
+  return {day, hours};
 }
 
 export function dayOf(timetable: LineTimetable, day: DayType): DayTimetable | undefined {
@@ -127,7 +155,7 @@ function daySentence(lines: LineTimetable[], day: DayType): string | undefined {
   }
   const {first, last} = ends(daytime);
   const late = nocturnal.length ? `, y hay servicio nocturno${which(nocturnal)}` : '';
-  if (daytime.length === 1 && first.d.count === 1)
+  if (daytime.length === 1 && first.d.times.length === 1)
     return `pasa un solo ómnibus, a las ${clockOf(first.d.first)}${late}`;
   return `el primer ómnibus pasa a las ${clockOf(first.d.first)}${of(first.line)} y el último a las ${clockOf(last.d.last)}${of(last.line)}${late}`;
 }
@@ -143,8 +171,9 @@ export function departureSentence(line: string, timetable: LineTimetable, origin
     const d = dayOf(timetable, day.id);
     if (!d) continue;
     const verb = timetable.origin ? `sale de ${origin}` : `pasa por ${origin}`;
-    const when = d.times
-      ? `a las ${times(d)}`
+    const listed = times(d);
+    const when = listed
+      ? `a las ${listed}`
       : allNight(d)
         ? 'toda la noche'
         : `de ${clockOf(d.first)} a ${clockOf(d.last)}`;
