@@ -1,7 +1,9 @@
 mod bus_tracker;
 mod encoding;
+mod flight;
 pub use bus_tracker::{BusTracker, StopGhost, Tracked, TrailPoint};
 pub use encoding::{Encoding, Packed};
+use flight::{Flight, Flights};
 
 use redis::AsyncCommands;
 
@@ -10,13 +12,14 @@ pub(super) struct Cache {
   conn: Conn,
   sync: i64,
   bus_tracker: BusTracker,
+  flights: Flights,
 }
 impl Cache {
   /// Region prefix
   pub const SHARED: &str = "all";
 
   pub(super) fn new(conn: Conn, sync: i64) -> Self {
-    Self { conn, sync, bus_tracker: BusTracker::default() }
+    Self { conn, sync, bus_tracker: BusTracker::default(), flights: Flights::default() }
   }
 
   pub fn until_sync(&self) -> u64 {
@@ -76,6 +79,10 @@ impl Cache {
 
   pub fn tracker(&self) -> &BusTracker {
     &self.bus_tracker
+  }
+
+  pub async fn flight(&self, name: &str) -> Flight<'_> {
+    self.flights.join(name).await
   }
 
   //# after a feed sync

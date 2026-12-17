@@ -27,16 +27,27 @@ pub struct StopGhost {
   pub arrival: StopArrival,
   pub line: String,
   pub destination: Option<String>,
+  seen: Instant,
+}
+
+impl StopGhost {
+  pub fn new(arrival: StopArrival, line: String, destination: Option<String>) -> Self {
+    Self { arrival, line, destination, seen: Instant::now() }
+  }
+  pub fn missing(&self) -> Option<(BusFreshness, Duration)> {
+    let missing = self.seen.elapsed();
+    BusFreshness::from_missing_s(missing.as_secs() as i64).map(|f| (f, missing))
+  }
 }
 
 pub struct Tracked {
-  pub bus: Option<Bus>,
+  pub bus: Bus,
   pub stale_count: u8,
   last_seen_epoch: i64,
 }
 
 impl Tracked {
-  fn seen(bus: Option<Bus>, stale_count: u8) -> Self {
+  fn seen(bus: Bus, stale_count: u8) -> Self {
     Self { bus, stale_count, last_seen_epoch: chrono::Utc::now().timestamp() }
   }
 }
@@ -75,7 +86,7 @@ impl BusTracker {
   }
 
   pub async fn get(&self, provider: &str, bus_id: &str) -> Option<Bus> {
-    self.buses.read().await.get(&Self::key(provider, bus_id)).and_then(|t| t.bus.clone())
+    self.buses.read().await.get(&Self::key(provider, bus_id)).map(|t| t.bus.clone())
   }
 
   /// Raw ids
@@ -106,15 +117,13 @@ impl BusTracker {
     let key = Self::key(provider, &obs.id);
     let mut map = self.buses.write().await;
     if let Some(prev) = map.get_mut(&key)
-      && let Some(bus) = prev.bus.as_ref()
-      && matches!((bus.seen.timestamp, obs.timestamp), (Some(have), Some(got)) if got < have)
+      && matches!((prev.bus.seen.timestamp, obs.timestamp), (Some(have), Some(got)) if got < have)
     {
-      let bus = bus.clone();
-      *prev = Tracked::seen(Some(bus.clone()), prev.stale_count);
-      return bus;
+      *prev = Tracked::seen(prev.bus.clone(), prev.stale_count);
+      return prev.bus.clone();
     }
     let (bus, stale_count) = Bus::from_observation(obs, map.get(&key));
-    map.insert(key.clone(), Tracked::seen(Some(bus.clone()), stale_count));
+    map.insert(key.clone(), Tracked::seen(bus.clone(), stale_count));
     drop(map);
     if stamped {
       self.extend_trail(key, &bus).await;
@@ -154,28 +163,14 @@ impl BusTracker {
       .collect()
   }
 
-  pub async fn mark_seen(&self, provider: &str, bus_id: &str) {
-    let mut map = self.buses.write().await;
-    let now = chrono::Utc::now().timestamp();
-    map
-      .entry(Self::key(provider, bus_id))
-      .and_modify(|e| {
-        e.last_seen_epoch = now;
-      })
-      .or_insert_with(|| Tracked::seen(None, 0));
-  }
-
-  pub async fn missing(&self, provider: &str, bus_id: &str) -> Option<(BusFreshness, i64)> {
+  pub async fn missing(&self, provider: &str, bus_id: &str) -> Option<BusFreshness> {
     let key = Self::key(provider, bus_id);
     let mut map = self.buses.write().await;
-    let entry = map.get_mut(&key)?;
-    match BusFreshness::from_missing_s(chrono::Utc::now().timestamp() - entry.last_seen_epoch) {
-      Some(f) => Some((f, entry.last_seen_epoch)),
-      None => {
-        map.remove(&key);
-        None
-      }
+    let freshness = BusFreshness::from_missing_s(chrono::Utc::now().timestamp() - map.get(&key)?.last_seen_epoch);
+    if freshness.is_none() {
+      map.remove(&key);
     }
+    freshness
   }
 
   pub async fn remove(&self, provider: &str, bus_id: &str) {
@@ -188,18 +183,25 @@ impl BusTracker {
   }
 
   pub async fn set_bearing(&self, provider: &str, bus_id: &str, bearing: f64) {
-    if let Some(bus) = self.buses.write().await.get_mut(&Self::key(provider, bus_id)).and_then(|t| t.bus.as_mut()) {
-      bus.bearing_deg = Some(bearing);
+    if let Some(tracked) = self.buses.write().await.get_mut(&Self::key(provider, bus_id)) {
+      tracked.bus.bearing_deg = Some(bearing);
     }
   }
 
-  /// Keyed by `bus_key`
   pub async fn stop_ghosts(&self, region: &str, stop_id: &str) -> HashMap<String, StopGhost> {
     self.stops.read().await.get(&Self::stop_key(region, stop_id)).cloned().unwrap_or_default()
   }
 
-  pub async fn set_stop_ghost(&self, region: &str, stop_id: &str, bus: &str, ghost: StopGhost) {
-    self.stops.write().await.entry(Self::stop_key(region, stop_id)).or_default().insert(bus.to_string(), ghost);
+  pub async fn set_stop_ghosts(&self, region: &str, stop_id: &str, ghosts: Vec<(String, StopGhost)>) {
+    if ghosts.is_empty() {
+      return;
+    }
+    let mut stops = self.stops.write().await;
+    stops.retain(|_, inner| {
+      inner.retain(|_, ghost| ghost.missing().is_some());
+      !inner.is_empty()
+    });
+    stops.entry(Self::stop_key(region, stop_id)).or_default().extend(ghosts);
   }
 
   pub async fn remove_stop_ghost(&self, region: &str, stop_id: &str, bus: &str) {

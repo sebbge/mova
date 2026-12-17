@@ -74,16 +74,24 @@ pub struct Packed {
 }
 
 impl Packed {
-  pub async fn new<T: serde::Serialize>(value: &T, what: &str) -> crate::Result<Self> {
-    let json =
-      serde_json::to_vec(value).map_err(|e| crate::Error::External(format!("couldn't serialize {what}: {e}")))?;
+  pub async fn new<T: serde::Serialize + Send + 'static>(value: T, what: &str) -> crate::Result<Self> {
+    let panicked = |e: tokio::task::JoinError| crate::Error::External(format!("{what} packing panicked: {e}"));
 
-    let bodies = tokio::task::spawn_blocking(move || {
-      Encoding::ALL.iter().map(|&enc| enc.compress(&json).map(|b| (enc, b))).collect::<Result<Vec<_>, _>>()
-    })
-    .await
-    .map_err(|e| crate::Error::External(format!("{what} compression panicked: {e}")))?
-    .map_err(|e| crate::Error::External(format!("couldn't compress {what}: {e}")))?;
+    let json = tokio::task::spawn_blocking(move || serde_json::to_vec(&value))
+      .await
+      .map_err(panicked)?
+      .map_err(|e| crate::Error::External(format!("couldn't serialize {what}: {e}")))?;
+
+    let json = std::sync::Arc::new(json);
+    let tasks = Encoding::ALL.map(|enc| {
+      let json = json.clone();
+      tokio::task::spawn_blocking(move || enc.compress(&json).map(|body| (enc, body)))
+    });
+    let mut bodies = Vec::with_capacity(tasks.len());
+    for task in tasks {
+      let body = task.await.map_err(panicked)?;
+      bodies.push(body.map_err(|e| crate::Error::External(format!("couldn't compress {what}: {e}")))?);
+    }
     Ok(Self { bodies })
   }
 
@@ -117,11 +125,16 @@ impl super::Cache {
     format!("{key}{}", enc.suffix())
   }
 
-  pub async fn get_packed<F>(&self, key: &str, enc: Encoding, warm: F) -> crate::Result<Vec<u8>>
+  pub async fn get_packed<F>(&self, key: &str, enc: Encoding, flight: &str, warm: F) -> crate::Result<Vec<u8>>
   where
     F: Future<Output = crate::Result<Packed>>,
   {
-    if let Some(bytes) = self.get_bytes(&Self::packed_key(key, enc)).await {
+    let key = Self::packed_key(key, enc);
+    if let Some(bytes) = self.get_bytes(&key).await {
+      return Ok(bytes);
+    }
+    let _flight = self.flight(flight).await;
+    if let Some(bytes) = self.get_bytes(&key).await {
       return Ok(bytes);
     }
     warm.await?.take(enc)

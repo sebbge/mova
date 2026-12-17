@@ -118,7 +118,7 @@ impl Bus {
   }
 
   pub fn from_observation(mut obs: BusEntry, prev: Option<&Tracked>) -> (Self, u8) {
-    let last = prev.and_then(|t| t.bus.as_ref().map(|bus| (bus, t.stale_count)));
+    let last = prev.map(|t| (&t.bus, t.stale_count));
     let repeated = last.filter(|(bus, _)| bus.seen.timestamp.is_some() && bus.seen.timestamp == obs.timestamp);
 
     let (bearing_deg, still, stale_count) = if let Some((bus, stale_count)) = repeated {
@@ -358,7 +358,7 @@ impl Line {
   async fn ghosts(tracker: &crate::cache::BusTracker, provider: &str, seen_ids: &HashSet<String>) -> Vec<Bus> {
     let mut ghosts = Vec::new();
     for id in tracker.missing_ids(provider, seen_ids).await {
-      let Some((freshness, _)) = tracker.missing(provider, &id).await else {
+      let Some(freshness) = tracker.missing(provider, &id).await else {
         continue;
       };
       let Some(mut bus) = tracker.get(provider, &id).await else {

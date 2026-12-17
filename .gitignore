@@ -1,5 +1,6 @@
 .artifact
 node_modules
+.vscode
 .project
 dist
 build
@@ -9,4 +10,3 @@ __pycache__
 
 # map tiles
 *.pmtiles
-gtfs_example.zip

@@ -4,31 +4,36 @@ mod model;
 mod times;
 use model::LocalGtfs;
 
+use futures_util::future::join_all;
+
 #[derive(Debug, PartialEq)]
 enum SyncStatus {
   UpToDate,
-  Synced(String),
+  Outdated { new: String, previous: Option<String> },
 }
 
-async fn check_and_sync(
+async fn check(state: &crate::Transit, provider: &str, feed: &dyn crate::sdk::feed::Feed) -> crate::Result<SyncStatus> {
+  let new = feed.version().await?;
+  let previous = LocalGtfs::version(&state.tasks_db, provider).await?;
+
+  if previous.as_deref() == Some(new.as_str()) {
+    return Ok(SyncStatus::UpToDate);
+  }
+  Ok(SyncStatus::Outdated { new, previous })
+}
+
+async fn sync(
   state: &crate::Transit,
   handle: &crate::sdk::provider::Provider,
   feed: &dyn crate::sdk::feed::Feed,
-) -> crate::Result<SyncStatus> {
+  version: &str,
+) -> crate::Result<()> {
   use gtfs_structures::Gtfs;
   use std::io::Cursor;
 
   let provider = handle.id;
 
-  let new_version = feed.version().await?;
-  let current_version = LocalGtfs::version(&state.tasks_db, provider).await?;
-
-  if current_version.as_deref() == Some(new_version.as_str()) {
-    return Ok(SyncStatus::UpToDate);
-  }
-
   // download
-  tracing::info!(provider, new = new_version, previous = ?current_version, "[gtfs] syncing");
   let mut extras = feed.download().await?;
   let zip_bytes = std::mem::take(&mut extras.gtfs);
   let gtfs = tokio::task::spawn_blocking(move || Gtfs::from_reader(Cursor::new(zip_bytes)))
@@ -37,16 +42,14 @@ async fn check_and_sync(
     .map_err(|e| crate::Error::External(format!("GTFS parse failed: {e}")))?;
 
   // this provider only
-  LocalGtfs::replace_transaction(&state.tasks_db, &gtfs, &new_version, handle, &state.priority(), feed, &extras)
-    .await?;
+  LocalGtfs::replace_transaction(&state.tasks_db, &gtfs, version, handle, &state.priority(), feed, &extras).await?;
 
   // stop bearings, outside the transaction
   match crate::entities::stop::Stop::rebuild_bearings(&state.tasks_db, handle.authority, provider).await {
     Ok(n) => tracing::info!(rows = n, "[gtfs] stop bearings computed"),
     Err(e) => tracing::warn!(error = ?e, "[gtfs] stop bearing computation failed (non-fatal)"),
   }
-
-  Ok(SyncStatus::Synced(new_version))
+  Ok(())
 }
 
 pub fn spawn_scheduler(state: crate::Transit) {
@@ -63,23 +66,38 @@ pub fn spawn_scheduler(state: crate::Transit) {
   });
 }
 
-/// Feeds sync independently
 async fn run_once(state: &crate::Transit) {
   state.health.begin_sync();
+
+  let handles = state.handles();
+  let feeds: Vec<_> = handles.iter().filter_map(|handle| Some((handle, handle.feed.as_deref()?))).collect();
+  let checks = join_all(feeds.iter().map(|(handle, feed)| check(state, handle.id, *feed))).await;
+
   let mut synced = false;
-
-  for handle in state.handles() {
-    let Some(feed) = handle.feed.as_deref() else { continue };
+  for ((handle, feed), status) in feeds.into_iter().zip(checks) {
     let provider = handle.id.to_string();
+    let version = match status {
+      Ok(SyncStatus::UpToDate) => {
+        tracing::info!(provider, "[gtfs] up to date");
+        continue;
+      }
+      Ok(SyncStatus::Outdated { new, previous }) => {
+        tracing::info!(provider, new, previous = ?previous, "[gtfs] syncing");
+        new
+      }
+      Err(e) => {
+        tracing::error!(provider, "[gtfs] sync failed: {e:?}");
+        continue;
+      }
+    };
 
-    match check_and_sync(state, &handle, feed).await {
-      Ok(SyncStatus::Synced(version)) => {
+    match sync(state, handle, feed, &version).await {
+      Ok(()) => {
         state.cache.flush_region(handle.authority).await;
         state.gtfs_versions.write().await.insert(provider.clone(), version);
         synced = true;
         tracing::info!(provider, "[gtfs] check complete");
       }
-      Ok(SyncStatus::UpToDate) => tracing::info!(provider, "[gtfs] up to date"),
       Err(e) => tracing::error!(provider, "[gtfs] sync failed: {e:?}"),
     }
   }
@@ -90,11 +108,14 @@ async fn run_once(state: &crate::Transit) {
     state.synced.send_modify(|n| *n += 1);
   }
 
-  assign_terminals(state).await;
-  assign_services(state).await;
-  warm_stop_lists(state).await;
-  warm_catalog(state).await;
-  warm_coverage(state).await;
+  tokio::join!(
+    async {
+      assign_terminals(state).await;
+      assign_services(state).await;
+      tokio::join!(warm_stop_lists(state), warm_catalog(state));
+    },
+    warm_coverage(state),
+  );
 
   if synced {
     state.web_rebuild().await;
@@ -169,9 +190,10 @@ async fn warm_stop_lists(state: &crate::Transit) {
     }
   };
 
-  for area in areas {
-    if let Err(e) = Stop::warm_list(&state.tasks_db, &state.cache, &area).await {
+  join_all(areas.iter().map(|area| async move {
+    if let Err(e) = Stop::warm_list(&state.tasks_db, &state.cache, area).await {
       tracing::warn!(area = %area, error = ?e, "[stops] couldn't pre-warm list");
     }
-  }
+  }))
+  .await;
 }

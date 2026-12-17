@@ -811,18 +811,25 @@ impl Stop {
   }
 
   pub async fn load_list(transit: &crate::Transit, area: &str, enc: Encoding) -> crate::Result<Vec<u8>> {
-    transit.cache.get_packed(&Self::list_key(area), enc, Self::warm_list(&transit.db, &transit.cache, area)).await
+    let key = Self::list_key(area);
+    transit.cache.get_packed(&key, enc, &key, Self::pack_list(&transit.db, &transit.cache, area)).await
+  }
+
+  pub(crate) async fn warm_list(db: &crate::Db, cache: &crate::Cache, area: &str) -> crate::Result<Packed> {
+    let _flight = cache.flight(&Self::list_key(area)).await;
+    Self::pack_list(db, cache, area).await
   }
 
   /// All encodings, stored and returned
-  pub(crate) async fn warm_list(db: &crate::Db, cache: &crate::Cache, area: &str) -> crate::Result<Packed> {
+  async fn pack_list(db: &crate::Db, cache: &crate::Cache, area: &str) -> crate::Result<Packed> {
     let stops = Self::list(db, area).await?;
-    let packed = Packed::new(&stops, "stop list").await?;
+    let count = stops.len();
+    let packed = Packed::new(stops, "stop list").await?;
     cache.set_packed(&Self::list_key(area), &packed, cache.until_sync()).await;
 
     tracing::info!(
       area,
-      stops = stops.len(),
+      stops = count,
       raw = packed.size(Encoding::Identity),
       gzip = packed.size(Encoding::Gzip),
       brotli = packed.size(Encoding::Br),

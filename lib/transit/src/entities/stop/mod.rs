@@ -492,6 +492,7 @@ impl StopLine {
       .filter_map(|a| a.bus.as_ref().map(|b| BusTracker::key(provider, &b.seen.id)))
       .collect();
 
+    let mut fresh = Vec::new();
     for line_data in lines.values() {
       for arrival in &line_data.arrivals {
         if !arrival.live {
@@ -500,17 +501,12 @@ impl StopLine {
         let Some(bus) = arrival.bus.as_ref() else {
           continue;
         };
-        tracker.mark_seen(provider, &bus.seen.id).await;
-        let key = BusTracker::key(provider, &bus.seen.id);
-        let ghost = StopGhost {
-          arrival: arrival.clone(),
-          line: line_data.line.clone(),
-          destination: line_data.destination.clone(),
-        };
-        tracker.set_stop_ghost(region, stop_id, &key, ghost.clone()).await;
-        ghost_map.insert(key, ghost);
+        let ghost = StopGhost::new(arrival.clone(), line_data.line.clone(), line_data.destination.clone());
+        fresh.push((BusTracker::key(provider, &bus.seen.id), ghost));
       }
     }
+    ghost_map.extend(fresh.iter().cloned());
+    tracker.set_stop_ghosts(region, stop_id, fresh).await;
 
     let ghost_ids: Vec<String> = ghost_map
       .keys()
@@ -530,15 +526,15 @@ impl StopLine {
         continue;
       };
 
-      let Some((freshness, last_seen_epoch)) = tracker.missing(prov, raw).await else {
+      let Some(entry) = ghost_map.get(&id) else { continue };
+
+      let Some((freshness, missing)) = entry.missing() else {
         tracker.remove_stop_ghost(region, stop_id, &id).await;
         continue;
       };
 
-      let Some(entry) = ghost_map.get(&id) else { continue };
-
       // from the last sighting at corridor pace, minus elapsed
-      let elapsed_s = (chrono::Utc::now().timestamp() - last_seen_epoch).max(0) as f64;
+      let elapsed_s = missing.as_secs_f64();
       let reprojected = match entry.arrival.bus.as_ref() {
         Some(bus) => match bus.seen.shape_id.as_deref() {
           Some(shape) => corridor::eta_secs(state, scope, shape, &bus.seen.location, at).await,

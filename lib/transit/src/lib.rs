@@ -60,7 +60,7 @@ impl Transit {
       let options = (*postgres.connect_options())
         .clone()
         .log_slow_statements(tracing::log::LevelFilter::Warn, std::time::Duration::from_secs(30));
-      sqlx::postgres::PgPoolOptions::new().max_connections(2).connect_lazy_with(options)
+      sqlx::postgres::PgPoolOptions::new().max_connections(4).connect_lazy_with(options)
     };
 
     let versions: Vec<(String, String)> =

@@ -52,27 +52,39 @@ impl Coverage {
   }
 
   pub async fn load(transit: &crate::Transit, enc: Encoding) -> crate::Result<Vec<u8>> {
-    transit.cache.get_packed(&Self::key(), enc, Self::warm(&transit.db, &transit.cache)).await
+    let key = Self::key();
+    transit.cache.get_packed(&key, enc, &key, Self::pack(&transit.db, &transit.cache)).await
   }
 
   pub async fn token(transit: &crate::Transit) -> crate::Result<String> {
-    if let Some(token) = transit.cache.get(&Self::token_key()).await {
+    let cache = &transit.cache;
+    if let Some(token) = cache.get(&Self::token_key()).await {
       return Ok(token);
     }
-    Ok(Self::warm(&transit.db, &transit.cache).await?.token())
+    let _flight = cache.flight(&Self::key()).await;
+    if let Some(token) = cache.get(&Self::token_key()).await {
+      return Ok(token);
+    }
+    Ok(Self::pack(&transit.db, cache).await?.token())
+  }
+
+  pub(crate) async fn warm(db: &crate::Db, cache: &Cache) -> crate::Result<Packed> {
+    let _flight = cache.flight(&Self::key()).await;
+    Self::pack(db, cache).await
   }
 
   /// All encodings, stored and returned
-  pub(crate) async fn warm(db: &crate::Db, cache: &Cache) -> crate::Result<Packed> {
+  async fn pack(db: &crate::Db, cache: &Cache) -> crate::Result<Packed> {
     let coverage = Self::get(db).await?;
-    let packed = Packed::new(&coverage, "coverage").await?;
+    let providers = coverage.features.len();
+    let packed = Packed::new(coverage, "coverage").await?;
 
     let ttl = cache.until_sync();
     cache.set_packed(&Self::key(), &packed, ttl).await;
     cache.set(&Self::token_key(), &packed.token(), ttl).await;
 
     tracing::info!(
-      providers = coverage.features.len(),
+      providers,
       raw = packed.size(Encoding::Identity),
       gzip = packed.size(Encoding::Gzip),
       brotli = packed.size(Encoding::Br),
