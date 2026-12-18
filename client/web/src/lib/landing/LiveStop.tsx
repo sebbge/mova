@@ -1,6 +1,7 @@
 import {createSignal, For, Show} from 'solid-js';
 import Arrivals from '~/lib/stop/Arrivals';
 import parts from '~/lib/ui/sheet/parts.module.css';
+import StopIcon from '~/lib/ui/icons/StopIcon';
 import SheetHeader from '~/lib/ui/sheet/SheetHeader';
 import type {DemoStop} from './demo';
 import styles from './LiveStop.module.css';
@@ -32,7 +33,16 @@ export default function LiveStop(props: {stops: DemoStop[]}) {
 
           <Phone top={`var(--service-${s().service}-header)`}>
             <div class={parts.band} style={{'--sheet-header-bg': `var(--service-${s().service}-header)`}}>
-              <SheetHeader kicker={s().kicker} title={s().name} subtitle={s().place} />
+              <SheetHeader
+                kicker={s().kicker}
+                title={s().name}
+                subtitle={s().place}
+                lead={
+                  <span class={parts.tile}>
+                    <StopIcon size={24} />
+                  </span>
+                }
+              />
             </div>
             <div class={styles.arrivals}>
               <Show when={s().id} keyed>

@@ -47,7 +47,7 @@ export default function StopSheet(props: {
           kicker={stopKicker(props.stop ?? {sources: []}, rawId(props.stop?.siblings?.[0]?.id ?? ref()))}
           title={title()}
           lead={
-            <span class={styles.tile}>
+            <span class={parts.tile}>
               <StopIcon size={24} />
             </span>
           }

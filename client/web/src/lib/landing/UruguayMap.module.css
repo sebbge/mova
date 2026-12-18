@@ -116,6 +116,7 @@
   height: 0.625rem;
   border-radius: var(--radius-full);
   background: var(--coverage-inter);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-primary) 25%, transparent);
 
   &.urban {
     background: var(--coverage-urban);
@@ -153,7 +154,7 @@
   a.active,
   a:active {
     text-decoration: none;
-    background: color-mix(in srgb, var(--brand) 8%, var(--surface));
+    background: var(--brand-wash);
   }
 }
 

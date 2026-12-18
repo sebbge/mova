@@ -4,8 +4,7 @@ import type {Map as MapLibreMap, StyleSpecification} from 'maplibre-gl';
 
 const ASSETS = 'https://protomaps.github.io/basemaps-assets';
 
-export const ATTRIBUTION =
-  '<a href="https://protomaps.com">Protomaps</a> &copy; <a href="https://openstreetmap.org">OpenStreetMap</a>';
+export const ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
 
 // range requests
 export function basemapStyle(dark: boolean): StyleSpecification {

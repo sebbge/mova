@@ -1,9 +1,9 @@
 ---
 import Base from '~/layouts/Base.astro';
-import {providerName} from '~/lib/domain/providers';
+import {linesLabel, SERVICES} from '~/lib/domain/providers';
 import type {Region} from '~/lib/domain/regions';
-import {folded} from '~/lib/format';
 import LineBadge from '~/lib/line/LineBadge';
+import {searchText} from '~/lib/line/lineIndex';
 import {crumbs} from '~/lib/ui/crumbs';
 import Crumbs from '~/lib/ui/Crumbs.astro';
 import Filter from '~/lib/ui/Filter.astro';
@@ -16,6 +16,10 @@ export const getStaticPaths = lineIndexPaths;
 
 const {region} = Astro.props as {region: Region};
 const lines = await regionLines(region);
+const groups = SERVICES.map((service) => ({
+  label: linesLabel(service),
+  lines: lines.filter((l) => l.service === service),
+})).filter((g) => g.lines.length > 0);
 const trail = crumbs(region, {name: 'Líneas', href: href.lines(region.path)});
 ---
 
@@ -27,20 +31,27 @@ const trail = crumbs(region, {name: 'Líneas', href: href.lines(region.path)});
   <main>
     <Crumbs crumbs={trail} />
     <h1>Líneas de {region.name}</h1>
-    <Filter placeholder='Filtrá por número, destino o empresa' aria-label='Filtrar líneas' data-filter />
-    <ul class='rows lines'>
-      {lines.map((l) => (
-        <li data-text={folded(`${l.line} ${l.name} ${l.company ?? providerName(l.provider)}`)}>
-          <a href={l.href}>
-            <LineBadge line={l.line} company={l.company} />
-            <span class='names'>
-              {l.name || `Línea ${l.line}`}
-              <span class='sub'>{l.company ?? providerName(l.provider)}</span>
-            </span>
-          </a>
-        </li>
-      ))}
-    </ul>
+    <div class='find'>
+      <Filter placeholder='Filtrá por número, destino o empresa' aria-label='Filtrar líneas' data-filter />
+    </div>
+    {groups.map((g) => (
+      <section data-group>
+        {groups.length > 1 && <h2>{g.label}</h2>}
+        <ul class='rows lines'>
+          {g.lines.map((l) => (
+            <li data-text={searchText(l)}>
+              <a href={l.href}>
+                <LineBadge line={l.line} company={l.company} />
+                <span class='names'>
+                  {l.name || `Línea ${l.line}`}
+                  {l.company && <span class='sub'>{l.company}</span>}
+                </span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
+    ))}
     <p class='note' data-empty hidden>
       Ninguna línea coincide.
     </p>
@@ -49,19 +60,23 @@ const trail = crumbs(region, {name: 'Líneas', href: href.lines(region.path)});
 </Base>
 
 <script>
-  import {folded} from '~/lib/format';
+  import {searchWords} from '~/lib/format';
+  import {matches} from '~/lib/line/lineIndex';
 
   const input = document.querySelector<HTMLInputElement>('[data-filter]');
-  const rows = [...document.querySelectorAll<HTMLElement>('[data-text]')];
+  const groups = [...document.querySelectorAll<HTMLElement>('[data-group]')];
   const empty = document.querySelector<HTMLElement>('[data-empty]');
   input?.addEventListener('input', () => {
-    const words = folded(input.value).split(/\s+/).filter(Boolean);
-    let shown = 0;
-    for (const row of rows) {
-      row.hidden = !words.every((w) => row.dataset.text?.includes(w));
-      if (!row.hidden) shown++;
+    const words = searchWords(input.value);
+    for (const group of groups) {
+      let shown = 0;
+      for (const row of group.querySelectorAll<HTMLElement>('[data-text]')) {
+        row.hidden = !matches(row.dataset.text ?? '', words);
+        if (!row.hidden) shown++;
+      }
+      group.hidden = shown === 0;
     }
-    if (empty) empty.hidden = shown > 0;
+    if (empty) empty.hidden = groups.some((g) => !g.hidden);
   });
 </script>
 
@@ -75,13 +90,28 @@ const trail = crumbs(region, {name: 'Líneas', href: href.lines(region.path)});
     gap: var(--space-4);
   }
 
-  h1 {
-    font-size: var(--text-2xl);
+  .find {
+    position: sticky;
+    top: var(--header-height);
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    margin: calc(var(--space-2) * -1) 0;
+    padding: var(--space-2) 0;
+    background: var(--scaffold);
+  }
+
+  section:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
   }
 
   .lines a {
-    display: flex;
+    display: grid;
+    grid-template-columns: 4.25rem minmax(0, 1fr);
     align-items: center;
+    justify-items: start;
     gap: var(--space-3);
     padding: var(--space-3) var(--space-4);
   }
@@ -89,13 +119,13 @@ const trail = crumbs(region, {name: 'Líneas', href: href.lines(region.path)});
   @media (hover: hover) {
     .lines a:hover {
       text-decoration: none;
-      background: color-mix(in srgb, var(--brand) 8%, var(--surface));
+      background: var(--brand-wash);
     }
   }
 
   .lines a:active {
     text-decoration: none;
-    background: color-mix(in srgb, var(--brand) 8%, var(--surface));
+    background: var(--brand-wash);
   }
 
   .names {

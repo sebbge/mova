@@ -22,7 +22,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: oklch(from var(--badge) min(l, 0.5) c h);
+  background: oklch(from var(--badge) max(min(l, 0.54), l * clamp(0, (l - 0.62) * 1000, 1)) c h);
   color: var(--service-header-on);
   border-radius: var(--radius-sm);
 

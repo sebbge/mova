@@ -15,16 +15,6 @@
   }
 }
 
-.tile {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 2.5rem;
-  height: 2.5rem;
-  border-radius: var(--radius-md);
-  background: var(--service-header-button);
-}
-
 .only {
   display: flex;
   align-items: center;

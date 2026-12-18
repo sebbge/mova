@@ -96,6 +96,7 @@ export interface StopHit {
   area?: string;
   station?: string;
   platform?: string;
+  services?: Service[];
   lineless?: boolean;
 }
 

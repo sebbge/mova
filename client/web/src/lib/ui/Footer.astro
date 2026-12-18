@@ -14,7 +14,8 @@ import Wordmark from './Wordmark.astro';
         <a href={href.trip()}>Cómo llegar</a>
       </div>
     </div>
-    <nav aria-label='Departamentos'>
+    <nav aria-labelledby='footer-regions'>
+      <h2 id='footer-regions'>Departamentos</h2>
       <ul>
         {REGIONS.map((region) => (
           <li>
@@ -65,6 +66,15 @@ import Wordmark from './Wordmark.astro';
       color: var(--brand-ink);
       font-weight: 600;
     }
+  }
+
+  h2 {
+    margin-bottom: var(--space-2);
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: var(--tracking-label);
   }
 
   nav ul {

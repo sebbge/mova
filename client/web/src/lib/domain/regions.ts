@@ -58,6 +58,14 @@ export function regionById(id: string | undefined): Region | undefined {
   return id ? BY_ID.get(id) : undefined;
 }
 
+export function regionCenter({bounds: [[w, s], [e, n]]}: Region): {lat: number; lng: number} {
+  return {lat: (s + n) / 2, lng: (w + e) / 2};
+}
+
+export function regionByPath(path: string | undefined): Region | undefined {
+  return REGIONS.find((r) => r.path === path);
+}
+
 export function regionBySlug(slug: string | null): Region | undefined {
   return REGIONS.find((r) => r.slug === slug);
 }

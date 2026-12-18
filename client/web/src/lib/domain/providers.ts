@@ -1,5 +1,6 @@
 import catalog from 'virtual:catalog';
 import type {Attribution, CatalogProvider, Service, Sibling} from '~/lib/api/types';
+import {list} from '~/lib/format';
 
 export type {Service};
 
@@ -20,12 +21,13 @@ export interface ServiceInfo {
   letter: string;
   label: string;
   only?: string; // single-service stop
+  stopKind?: string;
 }
 
 export const SERVICE_INFO: Record<Service, ServiceInfo> = {
-  urban: {letter: 'U', label: 'Urbanos', only: 'Solo urbano'},
-  suburban: {letter: 'S', label: 'Suburbanos', only: 'Solo suburbano'},
-  inter: {letter: 'I', label: 'Interdepartamentales', only: 'Solo interdepartamental'},
+  urban: {letter: 'U', label: 'Urbanos', only: 'Solo urbano', stopKind: 'urbana'},
+  suburban: {letter: 'S', label: 'Suburbanos', only: 'Solo suburbano', stopKind: 'suburbana'},
+  inter: {letter: 'I', label: 'Interdepartamentales', only: 'Solo interdepartamental', stopKind: 'interdepartamental'},
   neutral: {letter: 'P', label: 'Paradas'},
 };
 
@@ -81,8 +83,17 @@ export function attributionOf(provider: string): Attribution | undefined {
   return PROVIDERS.get(provider)?.attribution ?? undefined;
 }
 
+export function linesLabel(service: Service): string {
+  return service === 'neutral' ? 'Líneas' : SERVICE_INFO[service].label;
+}
+
 export function mainService(services: readonly Service[]): Service {
   return services[0] ?? 'neutral';
+}
+
+export function stopKinds(services: readonly Service[]): string | undefined {
+  const text = list(services.flatMap((s) => SERVICE_INFO[s].stopKind ?? []));
+  return text ? text[0].toUpperCase() + text.slice(1) : undefined;
 }
 
 // urban first

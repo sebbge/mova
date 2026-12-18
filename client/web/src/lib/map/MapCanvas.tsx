@@ -172,7 +172,11 @@ export default function MapCanvas(props: {
       props.onReady?.();
     };
 
+    const credit = document.createElement('p');
+    credit.className = `maplibregl-ctrl ${styles.credit}`;
+    credit.innerHTML = ATTRIBUTION;
     // top, the sheet covers the bottom
+    instance.addControl({onAdd: () => credit, onRemove: () => credit.remove()}, 'top-right');
     instance.addControl(new MapButtons(), 'top-right');
 
     // z14 to z17
@@ -474,8 +478,6 @@ export default function MapCanvas(props: {
           </>
         )}
       </Show>
-      {/* eslint-disable-next-line solid/no-innerhtml */}
-      <p class={styles.credit} innerHTML={ATTRIBUTION} />
     </>
   );
 }

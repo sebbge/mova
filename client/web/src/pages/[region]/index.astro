@@ -1,23 +1,25 @@
 ---
 import Base from '~/layouts/Base.astro';
 import {api} from '~/lib/api/client';
-import {SERVICE_INFO, SERVICES} from '~/lib/domain/providers';
+import {linesLabel, SERVICES} from '~/lib/domain/providers';
 import chevronRight from '~/lib/assets/chevron-right.svg?raw';
 import {COUNTRY_SLUG, type Region} from '~/lib/domain/regions';
 import {count, fullStopName, quantity} from '~/lib/format';
 import {COVERAGE_LABEL, department} from '~/lib/landing/coverage';
 import DepartmentShape from '~/lib/landing/DepartmentShape';
 import LiveBuses from '~/lib/landing/LiveBuses';
+import Search from '~/lib/landing/Search';
 import LineBadges from '~/lib/line/LineBadges.astro';
-import LineSearch from '~/lib/line/LineSearch';
+import type {LineEntry} from '~/lib/line/lineIndex';
 import {crumbs} from '~/lib/ui/crumbs';
 import Crumbs from '~/lib/ui/Crumbs.astro';
 import Footer from '~/lib/ui/Footer.astro';
 import Header from '~/lib/ui/Header.astro';
 import {href} from '~/lib/ui/href';
 import Icon from '~/lib/ui/icons/Icon';
+import MapLink from '~/lib/ui/MapLink.astro';
 import {companySlug} from '~/lib/ui/palette';
-import {regionLines, regionPaths, type LineEntry} from '../_paths';
+import {regionLines, regionPaths} from '../_paths';
 
 export const getStaticPaths = regionPaths;
 
@@ -45,8 +47,8 @@ const groups = SERVICES.flatMap((service) => {
   }
   const known = [...byCompany.values()].sort((a, b) => a.name.localeCompare(b.name, 'es'));
   const others = own.filter((l) => !l.company);
-  const label = service === 'neutral' ? 'Líneas' : SERVICE_INFO[service].label;
-  return own.length ? [{label, companies: others.length ? [...known, {name: 'Otras', lines: others}] : known}] : [];
+  const companies = others.length ? [...known, {name: 'Otras', lines: others}] : known;
+  return own.length ? [{label: linesLabel(service), companies}] : [];
 });
 const national = (await api.stops(region.id)).filter((s) => !s.lineless && s.id.startsWith(`${COUNTRY_SLUG}-`));
 const trail = crumbs(region);
@@ -83,11 +85,9 @@ const trail = crumbs(region);
       </div>
     </section>
 
-    <LineSearch client:idle />
+    <Search client:idle region={region.id} />
 
-    <a class='cta' href={href.map({region: region.slug})}>
-      Ver mapa
-    </a>
+    <MapLink href={href.map({region: region.slug})}>Ver {region.name} en el mapa</MapLink>
 
     {lines.length > 0 && (
       <section aria-labelledby='lines-title'>
@@ -163,14 +163,6 @@ const trail = crumbs(region);
     gap: var(--space-2);
   }
 
-  h1 {
-    font-size: var(--text-3xl);
-    font-weight: 700;
-    letter-spacing: -0.02em;
-    line-height: 1.1;
-    text-wrap: balance;
-  }
-
   .kind {
     display: flex;
     align-items: center;
@@ -185,6 +177,7 @@ const trail = crumbs(region);
     height: 0.75rem;
     border-radius: var(--radius-full);
     background: var(--fill);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-primary) 25%, transparent);
   }
 
   .stats {
@@ -273,13 +266,13 @@ const trail = crumbs(region);
     @media (hover: hover) {
       &:hover {
         text-decoration: none;
-        background: color-mix(in srgb, var(--brand) 8%, var(--surface));
+        background: var(--brand-wash);
       }
     }
 
     &:active {
       text-decoration: none;
-      background: color-mix(in srgb, var(--brand) 8%, var(--surface));
+      background: var(--brand-wash);
     }
   }
 
@@ -290,29 +283,5 @@ const trail = crumbs(region);
     border-radius: var(--radius-md);
     background: var(--surface);
     font-weight: 600;
-  }
-
-  .cta {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-height: var(--tap);
-    border-radius: var(--radius);
-    background: var(--brand-deep);
-    color: var(--service-header-on);
-    font-weight: 600;
-    transition: scale 160ms var(--ease-out);
-
-    @media (hover: hover) {
-      &:hover {
-        text-decoration: none;
-        background: oklch(from var(--brand-deep) calc(l - 0.05) c h);
-      }
-    }
-
-    &:active {
-      scale: 0.97;
-      text-decoration: none;
-    }
   }
 </style>

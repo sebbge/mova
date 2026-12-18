@@ -555,6 +555,9 @@ impl Stop {
           OR EXISTS (SELECT 1 FROM stop_lines sl WHERE sl.region = c.region AND sl.stop_id = c.stop_id))
     )";
 
+  const SERVICES: &str = "COALESCE((SELECT array_agg(DISTINCT k) FROM stops c, unnest(c.services) AS k
+      WHERE c.region = s.region AND c.cluster = s.cluster), s.services)";
+
   /// 5 decimals (~1 m), by area not region
   pub async fn list(db: &crate::Db, area: &str) -> crate::Result<Vec<StopItem>> {
     // area is nullable
@@ -563,13 +566,11 @@ impl Stop {
     SELECT s.region, s.stop_id, s.stop_name AS name,
            round(ST_Y(s.geom::geometry)::numeric, 5)::float8 AS lat,
            round(ST_X(s.geom::geometry)::numeric, 5)::float8 AS lng,
-           COALESCE(g.sources, s.sources) AS sources, to_jsonb(COALESCE(g.services, s.services)) AS services,
+           COALESCE(g.sources, s.sources) AS sources, to_jsonb({services}) AS services,
            s.station, s.platform, f.footprint, {lineless} AS lineless
     FROM stops s
     LEFT JOIN LATERAL (
-      SELECT array_agg(u.source ORDER BY u.rank) AS sources,
-             (SELECT array_agg(DISTINCT k) FROM stops c, unnest(c.services) AS k
-              WHERE c.region = s.region AND c.cluster = s.cluster) AS services
+      SELECT array_agg(u.source ORDER BY u.rank) AS sources
       FROM (
         SELECT o.source, min((c.stop_id <> s.stop_id)::int * 100 + o.i) AS rank
         FROM stops c, unnest(c.sources) WITH ORDINALITY AS o(source, i)
@@ -593,7 +594,8 @@ impl Stop {
     ORDER BY s.stop_id
     "#,
       listed = Self::LISTED,
-      lineless = Self::LINELESS
+      lineless = Self::LINELESS,
+      services = Self::SERVICES
     );
     let mut stops: Vec<StopItem> = sqlx::query_as(sqlx::AssertSqlSafe(q)).bind(area).fetch_all(db).await?;
     for stop in &mut stops {
@@ -610,14 +612,21 @@ impl Stop {
   ) -> crate::Result<Vec<StopHit>> {
     let q = format!(
       r#"
-    WITH words AS (
-      SELECT w FROM unnest(string_to_array(translate(lower($1), 'áéíóúüñ', 'aeiouun'), ' ')) AS w WHERE w <> ''
+    WITH term AS (
+      SELECT translate(lower(btrim($1)), 'áéíóúüñ', 'aeiouun') AS t
+    ), words AS (
+      SELECT w FROM term, unnest(string_to_array(term.t, ' ')) AS w WHERE w <> ''
     )
     SELECT s.region, s.stop_id, s.stop_name AS name,
            round(ST_Y(s.geom::geometry)::numeric, 5)::float8 AS lat,
            round(ST_X(s.geom::geometry)::numeric, 5)::float8 AS lng,
-           COALESCE(s.area, s.region) AS area, s.station, s.platform, {lineless} AS lineless
+           COALESCE(s.area, s.region) AS area, s.station, s.platform, to_jsonb({services}) AS services,
+           {lineless} AS lineless
     FROM stops s
+    CROSS JOIN term
+    CROSS JOIN LATERAL (
+      SELECT translate(lower(s.stop_name || ' ' || COALESCE(s.station, '')), 'áéíóúüñ', 'aeiouun') AS name
+    ) f
     LEFT JOIN LATERAL (
       SELECT true AS hit FROM stops n
       WHERE n.region = s.region AND n.stop_id = btrim($1) AND COALESCE(n.cluster, n.stop_id) = s.stop_id
@@ -627,27 +636,28 @@ impl Stop {
       AND NOT s.zonal
       AND (number.hit OR (
         EXISTS (SELECT 1 FROM words)
-        AND NOT EXISTS (
-          SELECT 1 FROM words
-          WHERE translate(lower(s.stop_name || ' ' || COALESCE(s.station, '')), 'áéíóúüñ', 'aeiouun') NOT LIKE '%' || w || '%'
-        )
+        AND NOT EXISTS (SELECT 1 FROM words WHERE f.name NOT LIKE '%' || w || '%')
       ))
     ORDER BY number.hit IS NULL,
+             f.name NOT LIKE '%' || term.t || '%',
              CASE WHEN $2::float8 IS NULL THEN 0
                   ELSE ST_Distance(s.geom, ST_SetSRID(ST_MakePoint($3::float8, $2::float8), 4326)::geography) END,
              s.stop_name
     LIMIT 12
     "#,
-      lineless = Self::LINELESS
+      lineless = Self::LINELESS,
+      services = Self::SERVICES
     );
-    Ok(
-      sqlx::query_as(sqlx::AssertSqlSafe(q))
-        .bind(term)
-        .bind(near.map(|p| p.lat))
-        .bind(near.map(|p| p.lng))
-        .fetch_all(&transit.db)
-        .await?,
-    )
+    let mut hits: Vec<StopHit> = sqlx::query_as(sqlx::AssertSqlSafe(q))
+      .bind(term)
+      .bind(near.map(|p| p.lat))
+      .bind(near.map(|p| p.lng))
+      .fetch_all(&transit.db)
+      .await?;
+    for hit in &mut hits {
+      hit.services.sort();
+    }
+    Ok(hits)
   }
 
   pub async fn rebuild_terminals(db: &crate::Db) -> crate::Result<u64> {

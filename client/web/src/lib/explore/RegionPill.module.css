@@ -151,7 +151,7 @@
 }
 
 .section {
-  margin: var(--space-3) 0 var(--space-1);
+  margin: var(--space-4) 0 var(--space-1);
   color: var(--text-secondary);
   font-size: var(--text-xs);
   font-weight: 500;

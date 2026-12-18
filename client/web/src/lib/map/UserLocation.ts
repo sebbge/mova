@@ -1,4 +1,5 @@
 import {Marker, type IControl, type Map as MapLibreMap} from 'maplibre-gl';
+import {createEffect, createRoot} from 'solid-js';
 import {here, type Fix} from '~/lib/domain/here';
 import {metersPerPixel, sheetOffset} from './viewport';
 
@@ -60,6 +61,7 @@ export class LocateButton implements IControl {
   readonly #box = element('');
   readonly #button = document.createElement('button');
   #map: MapLibreMap | null = null;
+  #dispose: (() => void) | null = null;
 
   onAdd(map: MapLibreMap): HTMLElement {
     this.#map = map;
@@ -74,10 +76,15 @@ export class LocateButton implements IControl {
     button.replaceChildren(icon);
     button.addEventListener('click', this.#go);
     this.#box.replaceChildren(button);
+    this.#dispose = createRoot((dispose) => {
+      createEffect(() => button.toggleAttribute('data-off', !here.fix));
+      return dispose;
+    });
     return this.#box;
   }
 
   onRemove(): void {
+    this.#dispose?.();
     this.#button.removeEventListener('click', this.#go);
     this.#box.remove();
     this.#map = null;

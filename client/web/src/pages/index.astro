@@ -2,18 +2,17 @@
 import {PUBLIC_SITE_URL} from 'astro:env/client';
 import Base from '~/layouts/Base.astro';
 import {api} from '~/lib/api/client';
-import map from '~/lib/assets/map.svg?raw';
 import {mainService, stopKicker} from '~/lib/domain/providers';
-import {COUNTRY_SLUG, REGIONS, regionById} from '~/lib/domain/regions';
+import {regionById} from '~/lib/domain/regions';
 import {fullStopName, rawId} from '~/lib/format';
 import {coverage} from '~/lib/landing/coverage';
 import {DEMO_STOPS, type DemoStop} from '~/lib/landing/demo';
 import LiveStop from '~/lib/landing/LiveStop';
+import Search from '~/lib/landing/Search';
 import UruguayMap from '~/lib/landing/UruguayMap';
-import LineSearch from '~/lib/line/LineSearch';
 import Footer from '~/lib/ui/Footer.astro';
+import MapLink from '~/lib/ui/MapLink.astro';
 import {href} from '~/lib/ui/href';
-import Icon from '~/lib/ui/icons/Icon';
 import ThemeToggle from '~/lib/ui/ThemeToggle';
 import Wordmark from '~/lib/ui/Wordmark.astro';
 
@@ -37,16 +36,6 @@ const stops = demo.flatMap((result, i): DemoStop[] => {
     },
   ];
 });
-
-const terminals = (
-  await Promise.all(
-    REGIONS.map(async (region) =>
-      (await api.stops(region.id))
-        .filter((s) => s.terminal && !s.lineless && s.id.startsWith(`${COUNTRY_SLUG}-`))
-        .map((s) => ({name: s.name, region: region.name, href: href.stop(region.path, s.id)}))
-    )
-  )
-).flat();
 
 const site = `${PUBLIC_SITE_URL}/`;
 const description = 'Cuánto falta, cómo llegar y dónde viene tu bus, en todo el transporte público de Uruguay.';
@@ -79,10 +68,7 @@ const jsonLd = [
       </a>
       <div class='actions'>
         <ThemeToggle client:load class='theme' />
-        <a class='get' href={href.map()}>
-          <Icon svg={map} size={18} />
-          Ver mapa
-        </a>
+        <MapLink href={href.map()}>Ver mapa</MapLink>
       </div>
     </div>
   </header>
@@ -93,7 +79,7 @@ const jsonLd = [
         <h1 id='hero-title'>¿Qué bondi te lleva?</h1>
         <p class='lede'>Horarios, paradas, recorridos y llegadas en vivo del transporte público de Uruguay.</p>
         <div class='search'>
-          <LineSearch client:idle />
+          <Search client:idle />
         </div>
       </div>
       <LiveStop client:visible stops={stops} />
@@ -104,20 +90,6 @@ const jsonLd = [
         <UruguayMap client:visible coverage={coverage()} />
       </div>
     </div>
-
-    {terminals.length > 0 && (
-      <section class='column terminals' aria-labelledby='terminals-title'>
-        <h2 id='terminals-title'>Terminales de ómnibus</h2>
-        <ul>
-          {terminals.map((t) => (
-            <li>
-              <a href={t.href}>{t.name}</a>
-              <span>{t.region}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
-    )}
   </main>
 
   <Footer />
@@ -168,37 +140,14 @@ const jsonLd = [
     background: var(--press);
   }
 
-  .get {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
-    min-height: var(--tap);
-    padding: 0 var(--space-4);
-    border-radius: var(--radius-md);
-    background: var(--brand-deep);
-    color: var(--service-header-on);
-    font-size: var(--text-sm);
-    font-weight: 600;
-    transition: scale 160ms var(--ease-out);
-  }
-
   @media (hover: hover) {
-    .home:hover,
-    .get:hover {
+    .home:hover {
       text-decoration: none;
     }
 
     .actions :global(.theme):hover {
       background: var(--press);
     }
-
-    .get:hover {
-      background: oklch(from var(--brand-deep) calc(l - 0.05) c h);
-    }
-  }
-
-  .get:active {
-    scale: 0.97;
   }
 
   .hero {
@@ -260,40 +209,5 @@ const jsonLd = [
     font-weight: 700;
     letter-spacing: -0.02em;
     text-wrap: balance;
-  }
-
-  .terminals {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-4);
-    padding-top: var(--space-8);
-    padding-bottom: var(--space-8);
-
-    h2 {
-      font-size: var(--text-xl);
-    }
-
-    ul {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
-      gap: var(--space-2) var(--space-6);
-      margin: 0;
-      padding: 0;
-      list-style: none;
-    }
-
-    li {
-      display: flex;
-      flex-direction: column;
-    }
-
-    a:active {
-      color: var(--brand-ink);
-    }
-
-    span {
-      color: var(--text-secondary);
-      font-size: var(--text-sm);
-    }
   }
 </style>

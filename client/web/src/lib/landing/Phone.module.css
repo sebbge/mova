@@ -13,6 +13,7 @@
 /* full-bleed bands, as in the sheet */
 .screen {
   --gutter: var(--space-4);
+  --sheet-header-top: 0;
   display: flex;
   flex-direction: column;
   height: 100%;

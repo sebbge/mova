@@ -137,6 +137,8 @@ pub struct StopHit {
   pub area: Option<String>,
   pub station: Option<String>,
   pub platform: Option<String>,
+  #[sqlx(json)]
+  pub services: Vec<Service>,
   #[serde(default, skip_serializing_if = "std::ops::Not::not")]
   pub lineless: bool,
 }

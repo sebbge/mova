@@ -1,7 +1,8 @@
 ---
 import Base from '~/layouts/Base.astro';
 import {api} from '~/lib/api/client';
-import type {Sibling} from '~/lib/api/types';
+import type {LineTimetable, Sibling} from '~/lib/api/types';
+import chevronDown from '~/lib/assets/chevron-down.svg?raw';
 import {
   hasLines,
   isNumbered,
@@ -11,20 +12,25 @@ import {
   SERVICE_INFO,
   stopKicker,
 } from '~/lib/domain/providers';
-import {fullyListed, packTimes, peakNote, spanSentences} from '~/lib/domain/timetable';
+import {dayOf, fullyListed, packTimes, peakNote, spanSentences} from '~/lib/domain/timetable';
 import {folded, fullStopName, quantity, rawId} from '~/lib/format';
 import LineBadge from '~/lib/line/LineBadge';
+import LineList from '~/lib/line/LineList.astro';
 import Arrivals from '~/lib/stop/Arrivals';
 import FullTimetable from '~/lib/stop/FullTimetable';
 import Timetable from '~/lib/stop/Timetable.astro';
 import {crumbs} from '~/lib/ui/crumbs';
 import Crumbs from '~/lib/ui/Crumbs.astro';
-import Filter from '~/lib/ui/Filter.astro';
 import Footer from '~/lib/ui/Footer.astro';
 import Header from '~/lib/ui/Header.astro';
 import {href} from '~/lib/ui/href';
 import MapLink from '~/lib/ui/MapLink.astro';
 import MoreButton from '~/lib/ui/MoreButton.astro';
+import {serviceVar} from '~/lib/ui/palette';
+import panel from '~/lib/ui/Panel.module.css';
+import Icon from '~/lib/ui/icons/Icon';
+import ServiceIcon from '~/lib/ui/icons/ServiceIcon';
+import StopIcon from '~/lib/ui/icons/StopIcon';
 import SourceCredit from '~/lib/ui/SourceCredit';
 import {lineCompanies, lineHomes, lineHref, stopPaths, stopTimetables, type StopRef} from '../../_paths';
 
@@ -40,7 +46,7 @@ const linesOf = (s: Sibling) =>
   s.lines.map((l) => ({
     line: l.line,
     company: companies.get(`${l.provider}:${l.line}`),
-    destinations: l.destinations.join(' · '),
+    names: l.destinations,
     href: hasLines(l.provider) ? lineHref(homes, l.provider, l.line, shelter) : undefined,
   }));
 const timetables = await stopTimetables(region.id);
@@ -49,6 +55,11 @@ const timetableOf = (s: Sibling) =>
     (a, b) =>
       a.line.localeCompare(b.line, 'es', {numeric: true}) || (a.destination ?? '').localeCompare(b.destination ?? '')
   );
+const workdayTrips = (t: LineTimetable) => dayOf(t, 'habil')?.times.length ?? 0;
+const cardsOf = (s: Sibling) => {
+  const cards = Map.groupBy(timetableOf(s), (t) => `${t.provider}:${t.line}`);
+  return [...cards.values()].map((all) => all.toSorted((a, b) => workdayTrips(b) - workdayTrips(a)));
+};
 const name = stop.stop_name;
 const number = rawId(stop.siblings[0]?.id ?? stop.stop_id);
 const siblings = orderedSiblings(stop.siblings);
@@ -81,8 +92,7 @@ const trail = crumbs(
   {name: numbered ? `Parada ${number}` : place, href: href.stop(region.path, shelter)}
 );
 
-const FILTERED = 12;
-const LIMITS = {arrivals: 8, lines: 10, timetables: 6};
+const LIMITS = {arrivals: 8, timetables: 6};
 const services = (s: Sibling) => s.lines.reduce((n, l) => n + Math.max(1, l.destinations.length), 0);
 const timetablesId = (s: Sibling) => `horarios-${href.stopSegment(s.id)}`;
 
@@ -103,92 +113,87 @@ const busStop = {
 
   <main>
     <Crumbs crumbs={trail} />
-    <div class='head' data-service={service}>
-      <span class='kicker'>
-        {kicker}
-        {also && <span class='others'>{also}</span>}
-      </span>
-      <h1>{name}</h1>
+    <div class='head' style={`--service: ${serviceVar(service)}`}>
+      <div class='heading'>
+        <span class='tile'>
+          <StopIcon size={24} />
+        </span>
+        <div class='names'>
+          <span class='kicker'>
+            {kicker}
+            {also && <span class='others'>{also}</span>}
+          </span>
+          <h1>{name}</h1>
+        </div>
+      </div>
+      <div class='actions'>
+        <MapLink href={href.map({parada: stop.stop_id})}>
+          Ver {stop.terminal ? 'terminal' : 'parada'} en el mapa
+        </MapLink>
+      </div>
+    </div>
 
+    <div class='live'>
       {siblings.length > 1 ? (
         <div class='services' role='group' aria-label='Tipo de servicio'>
-          {siblings.map((s) => (
-            <button
-              type='button'
-              data-sibling-tab={s.id}
-              data-segment={href.stopSegment(s.id)}
-              data-service={mainService(s.services)}
-              aria-pressed={s.id === stop.stop_id ? 'true' : 'false'}>
-              {SERVICE_INFO[mainService(s.services)].label}
-            </button>
-          ))}
+          {siblings.map((s) => {
+            const info = SERVICE_INFO[mainService(s.services)];
+            return (
+              <button
+                type='button'
+                class='pill'
+                style={`--service: ${serviceVar(mainService(s.services))}`}
+                data-sibling-tab={s.id}
+                data-segment={href.stopSegment(s.id)}
+                aria-pressed={s.id === stop.stop_id ? 'true' : 'false'}>
+                <ServiceIcon letter={info.letter} size={20} />
+                {info.label}
+              </button>
+            );
+          })}
         </div>
       ) : (
-        only && <p class='only'>{only}</p>
+        only && (
+          <p class='services'>
+            <span class='pill' style={`--service: ${serviceVar(service)}`}>
+              <ServiceIcon letter={SERVICE_INFO[service].letter} size={20} />
+              {only}
+            </span>
+          </p>
+        )
       )}
+
+      {siblings.map((s) => (
+        <div class={panel.panel} data-sibling={s.id} hidden={s.id !== stop.stop_id}>
+          <Arrivals
+            client:visible
+            stopId={s.id}
+            split={mainService(s.services) === 'inter'}
+            wrap
+            limit={LIMITS.arrivals}
+            skeleton={Math.max(1, Math.min(services(s), LIMITS.arrivals))}
+            timetables={timetableOf(s).length > 0 ? `#${timetablesId(s)}` : undefined}
+          />
+        </div>
+      ))}
     </div>
 
     {siblings.map((s) => (
-      <div class='arrivals' data-sibling={s.id} hidden={s.id !== stop.stop_id}>
-        <Arrivals
-          client:visible
-          stopId={s.id}
-          split={mainService(s.services) === 'inter'}
-          limit={LIMITS.arrivals}
-          skeleton={Math.max(1, Math.min(services(s), LIMITS.arrivals))}
-          timetables={timetableOf(s).length > 0 ? `#${timetablesId(s)}` : undefined}
-        />
-      </div>
-    ))}
-
-    <MapLink href={href.map({parada: stop.stop_id})}>Ver en el mapa</MapLink>
-
-    {siblings.map((s) => (
-      <section data-sibling={s.id} hidden={s.id !== stop.stop_id}>
-        <h2>Líneas que paran acá</h2>
-        {s.lines.length > FILTERED && (
-          <Filter
-            placeholder='Filtrá por línea o destino'
-            aria-label='Filtrar líneas y horarios'
-            data-filter={s.id}
-            hidden
-          />
-        )}
-        {s.lines.length === 0 ? (
-          <p class='note'>Ninguna línea registrada en esta parada.</p>
-        ) : (
-          <ul class='rows lines' data-group={s.id} data-limit={LIMITS.lines}>
-            {linesOf(s).map((line) => (
-              <li data-text={folded(`${line.line} ${line.destinations}`)}>
-                {line.href ? (
-                  <a href={line.href}>
-                    <LineBadge line={line.line} company={line.company} size='sm' />{' '}
-                    {line.destinations && <span class='destinations'>{line.destinations}</span>}
-                  </a>
-                ) : (
-                  <div class='row'>
-                    <LineBadge line={line.line} company={line.company} size='sm' />{' '}
-                    {line.destinations && <span class='destinations'>{line.destinations}</span>}
-                  </div>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-        {s.lines.length > LIMITS.lines && (
-          <MoreButton>Ver todas ({quantity(s.lines.length, 'línea', 'líneas')})</MoreButton>
-        )}
-        <p class='note' data-none hidden>
-          Ninguna línea coincide.
-        </p>
-      </section>
+      <LineList
+        title='Líneas que paran acá'
+        lines={linesOf(s)}
+        label='Filtrar líneas y horarios'
+        empty='Ninguna línea registrada en esta parada.'
+        data-sibling={s.id}
+        hidden={s.id !== stop.stop_id}
+      />
     ))}
 
     {siblings.map(
       (s) =>
         timetableOf(s).length === 0 &&
         s.lines.length > 0 && (
-          <section data-sibling={s.id} hidden={s.id !== stop.stop_id}>
+          <section class='timetables' data-sibling={s.id} hidden={s.id !== stop.stop_id}>
             <h2>Horarios</h2>
             <p class='note'>Todavía no tenemos los horarios de esta parada.</p>
           </section>
@@ -204,29 +209,57 @@ const busStop = {
               <p class='note'>{sentence}</p>
             ))}
             <div class='cards' data-group={s.id} data-limit={LIMITS.timetables}>
-              {timetableOf(s).map((t) => (
-                <article data-text={folded(`${t.line} ${t.destination ?? ''}`)}>
-                  <h3>
-                    <LineBadge line={t.line} company={companies.get(`${t.provider}:${t.line}`)} size='sm' />{' '}
-                    {t.destination && <span>hacia {t.destination}</span>}
-                  </h3>
-                  <Timetable timetable={t} />
-                  {!fullyListed(t) && (
-                    <FullTimetable
-                      client:visible
-                      line={t.line}
-                      provider={t.provider}
-                      company={companies.get(`${t.provider}:${t.line}`)}
-                      destination={t.destination}
-                      stop={name}
-                      times={packTimes(t)}
-                    />
-                  )}
+              {cardsOf(s).map((all) => (
+                <article data-text={folded(all.map((t) => `${t.line} ${t.destination ?? ''}`).join(' '))}>
+                  {all.map((t, i) => (
+                    <div class='destination' data-text={folded(`${t.line} ${t.destination ?? ''}`)} hidden={i > 0}>
+                      <div class='top'>
+                        <div class='choose'>
+                          <h3>
+                            <LineBadge line={t.line} company={companies.get(`${t.provider}:${t.line}`)} size='sm' />{' '}
+                            {all.length > 1 ? (
+                              <span>
+                                hacia{' '}
+                                <span class='current'>
+                                  {t.destination ?? `línea ${t.line}`}
+                                  <Icon svg={chevronDown} size={16} />
+                                </span>
+                              </span>
+                            ) : (
+                              t.destination && <span>hacia {t.destination}</span>
+                            )}
+                          </h3>
+                          {all.length > 1 && (
+                            <select data-pick aria-label={`Destino de la línea ${t.line}`}>
+                              {all.map((other, j) => (
+                                <option value={j} selected={j === i}>
+                                  {other.destination ?? `línea ${other.line}`}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                        </div>
+                        {all.length > 1 && <span class='count'>{all.length} destinos</span>}
+                      </div>
+                      <Timetable timetable={t} />
+                      {!fullyListed(t) && (
+                        <FullTimetable
+                          client:visible
+                          line={t.line}
+                          provider={t.provider}
+                          company={companies.get(`${t.provider}:${t.line}`)}
+                          destination={t.destination}
+                          stop={name}
+                          times={packTimes(t)}
+                        />
+                      )}
+                    </div>
+                  ))}
                 </article>
               ))}
             </div>
-            {timetableOf(s).length > LIMITS.timetables && (
-              <MoreButton>Ver todas ({quantity(timetableOf(s).length, 'planilla', 'planillas')})</MoreButton>
+            {cardsOf(s).length > LIMITS.timetables && (
+              <MoreButton>Ver todas ({quantity(cardsOf(s).length, 'línea', 'líneas')})</MoreButton>
             )}
           </section>
         )
@@ -238,7 +271,8 @@ const busStop = {
 </Base>
 
 <script>
-  import {folded} from '~/lib/format';
+  import {searchWords} from '~/lib/format';
+  import {Fold} from '~/lib/ui/fold';
 
   const head = document.querySelector<HTMLElement>('.head');
   const tabs = [...document.querySelectorAll<HTMLButtonElement>('[data-sibling-tab]')];
@@ -248,7 +282,7 @@ const busStop = {
     const id = tab.dataset.siblingTab;
     for (const el of document.querySelectorAll<HTMLElement>('[data-sibling]')) el.hidden = el.dataset.sibling !== id;
     for (const other of tabs) other.setAttribute('aria-pressed', String(other === tab));
-    if (head) head.dataset.service = tab.dataset.service;
+    head?.style.setProperty('--service', tab.style.getPropertyValue('--service'));
   }
 
   for (const tab of tabs) {
@@ -262,45 +296,35 @@ const busStop = {
   const linked = tabs.find((t) => `#${t.dataset.segment}` === location.hash);
   if (linked) select(linked);
 
-  const groups = [...document.querySelectorAll<HTMLElement>('[data-group]')].map((list) => ({
-    list,
-    items: [...list.querySelectorAll<HTMLElement>(':scope > [data-text]')],
-    limit: Number(list.dataset.limit),
-    more: list.parentElement?.querySelector<HTMLButtonElement>(':scope > [data-more]'),
-    open: false,
-  }));
+  const folds = [...document.querySelectorAll<HTMLElement>('[data-group]')].map((list) => new Fold(list));
+  for (const f of folds) f.apply();
 
-  function fold(sibling: string | undefined, words: string[] = []) {
-    let matches = 0;
-    for (const group of groups) {
-      if (sibling && group.list.dataset.group !== sibling) continue;
-      let shown = 0;
-      for (const item of group.items) {
-        const match = words.every((w) => item.dataset.text?.includes(w));
-        if (match) shown++;
-        item.hidden = !match || (!words.length && !group.open && shown > group.limit);
-      }
-      matches += shown;
-      const folded = !words.length && !group.open && shown > group.limit;
-      group.list.toggleAttribute('data-folded', folded);
-      if (group.more) group.more.hidden = !folded;
-    }
-    return matches;
+  function pick(card: HTMLElement, index: number) {
+    const panels = [...card.querySelectorAll<HTMLElement>(':scope > [data-text]')];
+    panels.forEach((p, i) => (p.hidden = i !== index));
+    for (const select of card.querySelectorAll<HTMLSelectElement>('[data-pick]')) select.value = String(index);
   }
 
-  fold(undefined);
-  for (const group of groups) {
-    group.more?.addEventListener('click', () => {
-      group.open = true;
-      fold(group.list.dataset.group);
+  for (const select of document.querySelectorAll<HTMLSelectElement>('[data-pick]')) {
+    select.addEventListener('change', () => {
+      const card = select.closest('article');
+      if (!card) return;
+      pick(card, Number(select.value));
+      card.querySelector<HTMLSelectElement>(':scope > :not([hidden]) [data-pick]')?.focus();
     });
   }
-  for (const input of document.querySelectorAll<HTMLInputElement>('[data-filter]')) {
-    input.hidden = false;
-    const none = input.parentElement?.querySelector<HTMLElement>('[data-none]');
-    input.addEventListener('input', () => {
-      const shown = fold(input.dataset.filter, folded(input.value).split(/\s+/).filter(Boolean));
-      if (none) none.hidden = shown > 0;
+
+  for (const lines of document.querySelectorAll<HTMLElement>('[data-lines][data-sibling]')) {
+    const group = lines.dataset.sibling;
+    lines.addEventListener('input', (e) => {
+      const words = searchWords((e.target as HTMLInputElement).value);
+      for (const f of folds) if (f.list.dataset.group === group) f.apply(words);
+      if (!words.length) return;
+      for (const card of document.querySelectorAll<HTMLElement>(`[data-group='${group}'] > article`)) {
+        const panels = [...card.querySelectorAll<HTMLElement>(':scope > [data-text]')];
+        const hit = panels.findIndex((p) => words.every((w) => p.dataset.text?.includes(w)));
+        if (hit >= 0) pick(card, hit);
+      }
     });
   }
 </script>
@@ -316,34 +340,45 @@ const busStop = {
   }
 
   .head {
-    --service: var(--brand-light);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+
+  .heading {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  .tile {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: var(--radius-md);
+    background: oklch(from var(--service) min(l, var(--service-fill-lightness-max)) c h);
+  }
+
+  .names {
     display: flex;
     flex-direction: column;
     gap: var(--space-1);
-
-    &[data-service='suburban'] {
-      --service: var(--service-suburban);
-    }
-
-    &[data-service='inter'] {
-      --service: var(--service-inter);
-    }
-
-    &[data-service='neutral'] {
-      --service: var(--service-neutral);
-    }
+    min-width: 0;
   }
 
   .kicker,
-  .only {
-    color: oklch(from var(--service) clamp(var(--service-ink-lightness-min), l, var(--service-ink-lightness-max)) c h);
-    font-size: var(--text-sm);
-    text-transform: uppercase;
-    letter-spacing: var(--tracking-label);
+  .pill {
+    --ink: oklch(from var(--service) clamp(var(--service-ink-lightness-min), l, var(--service-ink-lightness-max)) c h);
   }
 
   .kicker {
+    color: var(--ink);
+    font-size: var(--text-sm);
     font-variant-numeric: tabular-nums;
+    text-transform: uppercase;
+    letter-spacing: var(--tracking-label);
   }
 
   .others {
@@ -351,55 +386,64 @@ const busStop = {
     font-size: var(--text-xs);
   }
 
-  .only {
-    margin-top: var(--space-2);
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .live {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
   }
 
   .services {
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-2);
-    margin-top: var(--space-2);
+  }
 
-    button {
-      display: inline-flex;
-      align-items: center;
-      min-height: var(--tap);
-      padding: var(--space-1) var(--space-3);
-      border: 1px solid var(--divider);
-      border-radius: var(--radius);
+  .pill {
+    --fill: oklch(from var(--service) min(l, var(--service-fill-lightness-max)) c h);
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 2.25rem;
+    padding: 0 var(--space-4) 0 var(--space-2);
+    border: 1px solid var(--fill);
+    border-radius: var(--radius-full);
+    background: var(--fill);
+    color: var(--service-header-on);
+    font: inherit;
+    font-size: var(--text-sm);
+    font-weight: 600;
+    letter-spacing: var(--tracking-label);
+    text-transform: uppercase;
+  }
+
+  button.pill {
+    cursor: pointer;
+    transition: scale 160ms var(--ease-out);
+
+    &[aria-pressed='false'] {
+      border-color: var(--ink);
       background: none;
-      font: inherit;
-      font-size: var(--text-sm);
-      color: var(--text-secondary);
-      cursor: pointer;
+      color: var(--ink);
 
       @media (hover: hover) {
         &:hover {
-          border-color: var(--service);
+          background: color-mix(in srgb, var(--ink) 10%, transparent);
         }
       }
+    }
 
-      &:active {
-        border-color: var(--service);
-      }
-
-      &[aria-pressed='true'] {
-        background: var(--service);
-        border-color: var(--service);
-        color: var(--service-header-on);
-      }
+    &:active {
+      scale: 0.97;
     }
   }
 
-  .arrivals {
-    overflow: hidden;
-    border: 1px solid var(--divider);
-    border-radius: var(--radius-md);
-    background: var(--surface);
-  }
-
-  section:not([hidden]) {
+  .timetables:not([hidden]) {
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
@@ -410,10 +454,6 @@ const busStop = {
     font-size: var(--text-base);
   }
 
-  .lines[data-folded] {
-    mask-image: linear-gradient(to bottom, #000 calc(100% - 3rem), transparent);
-  }
-
   .cards {
     display: flex;
     flex-direction: column;
@@ -422,13 +462,24 @@ const busStop = {
 
   .timetables {
     article:not([hidden]) {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-2);
       padding: var(--space-3) var(--space-4);
       border: 1px solid var(--divider);
       border-radius: var(--radius-md);
       background: var(--surface);
+    }
+
+    .destination:not([hidden]) {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-2);
+    }
+
+    .top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-2);
     }
 
     h3 {
@@ -440,34 +491,36 @@ const busStop = {
     }
   }
 
-  .lines {
-    a,
-    .row {
-      display: flex;
-      align-items: center;
-      gap: var(--space-3);
-      padding: var(--space-3) var(--space-4);
+  .choose {
+    position: relative;
+    min-width: 0;
 
-      @media (hover: hover) {
-        &:hover {
-          text-decoration: none;
-          background: color-mix(in srgb, var(--brand) 8%, var(--surface));
-        }
-      }
+    select {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      opacity: 0;
+      cursor: pointer;
+    }
 
-      &:active {
-        text-decoration: none;
-        background: color-mix(in srgb, var(--brand) 8%, var(--surface));
-      }
+    &:has(select:focus-visible) .current {
+      outline: 2px solid var(--brand);
+      outline-offset: 2px;
     }
   }
 
-  .destinations {
-    display: -webkit-box;
-    overflow: hidden;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 3;
-    font-size: var(--text-base);
+  .current {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    padding: var(--space-1) var(--space-1) var(--space-1) var(--space-2);
+    border: 1px solid var(--control-border);
+    border-radius: max(calc(var(--radius-md) - var(--space-3)), 4px);
+  }
+
+  .count {
+    margin-left: auto;
     color: var(--text-secondary);
+    font-size: var(--text-xs);
   }
 </style>

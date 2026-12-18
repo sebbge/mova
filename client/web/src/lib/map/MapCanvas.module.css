@@ -10,7 +10,7 @@
   }
 
   :global(.maplibregl-ctrl-top-right .maplibregl-ctrl) {
-    margin: var(--space-3) var(--space-3) 0 0;
+    margin: var(--space-2) var(--space-3) 0 0;
   }
 
   :global(.maplibregl-ctrl-group button) {
@@ -20,6 +20,11 @@
 
   :global(.maplibregl-ctrl-icon) {
     background-size: 34px;
+    transition: opacity 150ms var(--ease-out);
+  }
+
+  :global(.maplibregl-ctrl-geolocate[data-off] .maplibregl-ctrl-icon) {
+    opacity: 0.5;
   }
 
   :global(.maplibregl-ctrl-group > div + div:not(:empty)) {
@@ -53,17 +58,9 @@
 }
 
 .credit {
-  position: absolute;
-  left: 50%;
-  bottom: 0;
-  translate: -50% 0;
-  white-space: nowrap;
-  margin: 0;
-  padding: 0 var(--space-1);
   color: var(--text-secondary);
   font-size: 0.6875rem;
   line-height: var(--map-credit);
-  font-variant-numeric: tabular-nums;
   text-shadow: 0 0 2px var(--surface);
 
   a {

@@ -1,9 +1,10 @@
 import {api, whenMissing} from '~/lib/api/client';
-import type {BusRoute, LineTimetable, Service} from '~/lib/api/types';
+import type {BusRoute, LineTimetable} from '~/lib/api/types';
 import {courseSides} from '~/lib/domain/courses';
-import {providerOf} from '~/lib/domain/providers';
+import {providerOf, type Service} from '~/lib/domain/providers';
 import {REGIONS, type Region} from '~/lib/domain/regions';
 import {lineSlug} from '~/lib/format';
+import {lineOrder, type LineEntry} from '~/lib/line/lineIndex';
 import {href} from '~/lib/ui/href';
 
 export interface StopRef {
@@ -136,36 +137,47 @@ export async function linePaths() {
   ]);
 }
 
-export interface LineEntry {
-  line: string;
-  href: string;
-  name: string;
-  service: Service;
-  provider: string;
-  company?: string;
+async function lineEntry([first, ...rest]: BusRoute[]): Promise<LineEntry> {
+  const line = first.route_short_name;
+  const provider = providerOf(first.route_id);
+  const routes = [first, ...rest];
+  const providers = [...new Set(routes.map((r) => providerOf(r.route_id)))];
+  const courses = (
+    await Promise.all(providers.map((p) => api.lineCourses(p, line, null).catch(whenMissing([]))))
+  ).flat();
+  const sides = courses.flatMap(courseSides);
+  const names = [...routes.map((r) => r.route_long_name), ...sides.flatMap((s) => [s.origin, s.destination])];
+  const homes = await lineHomes();
+  return {
+    line,
+    href: lineHref(homes, provider, line),
+    name: first.route_long_name ?? '',
+    names: [...new Set(names.filter((n): n is string => Boolean(n)))],
+    service: first.service,
+    company: (await lineCompanies()).get(`${provider}:${line}`),
+    area: homes.get(`${provider}:${line}`),
+    courses: courses.length,
+  };
 }
 
-const lineOrder = new Intl.Collator('es', {numeric: true}).compare;
+async function linesBy(routes: BusRoute[], key: (r: BusRoute) => string): Promise<LineEntry[]> {
+  const lines = await Promise.all([...Map.groupBy(routes, key).values()].map(lineEntry));
+  return lines.sort((a, b) => lineOrder(a.line, b.line));
+}
 
 export async function regionLines(region: Region): Promise<LineEntry[]> {
-  const byLine = new Map<string, BusRoute[]>();
-  for (const r of await api.routes()) {
-    if (r.area === region.id) byLine.set(r.route_short_name, [...(byLine.get(r.route_short_name) ?? []), r]);
-  }
-  const companies = await lineCompanies();
+  return linesBy(
+    (await api.routes()).filter((r) => r.area === region.id),
+    (r) => r.route_short_name
+  );
+}
+
+export async function allLines(): Promise<LineEntry[]> {
   const homes = await lineHomes();
-  const lines = [...byLine].map(([line, routes]) => {
-    const provider = providerOf(routes[0].route_id);
-    return {
-      line,
-      href: lineHref(homes, provider, line),
-      name: routes[0].route_long_name ?? '',
-      service: routes[0].service,
-      provider,
-      company: companies.get(`${provider}:${line}`),
-    };
+  return linesBy(await api.routes(), (r) => {
+    const provider = providerOf(r.route_id);
+    return `${homes.get(`${provider}:${r.route_short_name}`) ?? provider}:${r.route_short_name}`;
   });
-  return lines.sort((a, b) => lineOrder(a.line, b.line));
 }
 
 let companies: Promise<Map<string, string>> | undefined;

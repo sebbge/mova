@@ -53,8 +53,9 @@
   --tracking-label: 0.05em;
 
   --tap: 36px;
+  --header-height: calc(var(--tap) + 2 * var(--space-2));
   --map-tap: 48px;
-  --map-credit: 1rem;
+  --map-credit: 0.875rem;
 
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
@@ -79,6 +80,17 @@ body > :is(main, footer) {
   --tap: 2.75rem;
 }
 
+body:has(> footer) {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+
+  > main {
+    flex: 1 0 auto;
+    width: 100%;
+  }
+}
+
 body {
   margin: 0;
   background: var(--scaffold);
@@ -99,7 +111,15 @@ h4 {
 }
 
 h1 {
-  font-size: var(--text-3xl);
+  font-size: var(--text-2xl);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  text-wrap: balance;
+
+  @media (min-width: 640px) {
+    font-size: var(--text-3xl);
+  }
 }
 h2 {
   font-size: var(--text-xl);

@@ -1,5 +1,6 @@
 ---
 import Base from '~/layouts/Base.astro';
+import NotFound from '~/lib/landing/NotFound';
 import Footer from '~/lib/ui/Footer.astro';
 import Header from '~/lib/ui/Header.astro';
 import {href} from '~/lib/ui/href';
@@ -13,9 +14,11 @@ import MapLink from '~/lib/ui/MapLink.astro';
     <h1>No encontramos esta página</h1>
     <p>Puede que la parada o la línea haya cambiado de número, o que el enlace esté mal escrito.</p>
 
+    <NotFound client:only='solid-js' />
+
     <nav aria-label='Seguir desde acá'>
-      <a class='home' href='/'>
-        Buscar una línea
+      <a class='link' href='/'>
+        Ir al inicio
       </a>
       <MapLink href={href.map()}>Ver el mapa</MapLink>
     </nav>
@@ -33,7 +36,7 @@ import MapLink from '~/lib/ui/MapLink.astro';
     gap: var(--space-4);
   }
 
-  p {
+  main :global(p) {
     color: var(--text-secondary);
   }
 
@@ -44,7 +47,7 @@ import MapLink from '~/lib/ui/MapLink.astro';
     margin-top: var(--space-4);
   }
 
-  .home {
+  .link {
     display: inline-flex;
     align-self: flex-start;
     align-items: center;

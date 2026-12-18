@@ -12,7 +12,7 @@ const atLeast = (n: number, step: number) => count(Math.floor(n / step) * step);
 function summary(d: Department): string {
   if (d.liveOnly) return 'Buses en vivo';
   const stops = quantity(d.stops, 'parada', 'paradas');
-  return d.lines > 0 ? `${quantity(d.lines, 'línea', 'líneas')}. ${stops}` : stops;
+  return d.lines > 0 ? `${quantity(d.lines, 'línea', 'líneas')}, ${stops}` : stops;
 }
 
 // hover lights both
@@ -48,16 +48,18 @@ export default function UruguayMap(props: {coverage: CoverageSummary}) {
           <svg viewBox={DEPARTMENTS_VIEWBOX} aria-hidden='true'>
             <For each={props.coverage.departments}>
               {(d) => (
-                <a
-                  href={href.region(d.path)}
-                  tabindex='-1'
-                  aria-label={d.name}
-                  class={`${styles.dept} ${styles[d.coverage]}`}
-                  classList={{[styles.active]: active() === d.id}}
-                  onPointerEnter={() => setActive(d.id)}
-                  onPointerLeave={() => setActive(null)}>
-                  <path d={DEPARTMENT_PATHS[d.id]} />
-                </a>
+                <g>
+                  <a
+                    href={href.region(d.path)}
+                    tabindex='-1'
+                    aria-label={d.name}
+                    class={`${styles.dept} ${styles[d.coverage]}`}
+                    classList={{[styles.active]: active() === d.id}}
+                    onPointerEnter={() => setActive(d.id)}
+                    onPointerLeave={() => setActive(null)}>
+                    <path d={DEPARTMENT_PATHS[d.id]} />
+                  </a>
+                </g>
               )}
             </For>
           </svg>
