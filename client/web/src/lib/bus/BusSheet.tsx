@@ -3,6 +3,7 @@ import {createEffect, createSignal, on, onCleanup, Show} from 'solid-js';
 import type {Bus, BusFreshness, RouteStop} from '~/lib/api/types';
 import chevronRight from '~/lib/assets/chevron-right.svg?raw';
 import route from '~/lib/assets/route.svg?raw';
+import {DIRECTIONS} from '~/lib/domain/courses';
 import {stopNumber} from '~/lib/domain/providers';
 import {ago, busLineParts, delayLabel, distance, fullStopName, rawId} from '~/lib/format';
 import LineLead from '~/lib/line/LineLead';
@@ -34,7 +35,7 @@ export default function BusSheet(props: {
   const company = () => companySheetVar(props.bus.company);
   const previewing = () => props.previewStop != null && props.previewStop === props.bus.next_stop?.id;
 
-  const sense = () => (props.direction === 0 ? 'Ida' : props.direction === 1 ? 'Vuelta' : undefined);
+  const sense = () => (props.direction === undefined ? undefined : DIRECTIONS[props.direction]);
   const subtitle = () => {
     const origin = props.bus.origin;
     if (!origin) return sense() ?? '';

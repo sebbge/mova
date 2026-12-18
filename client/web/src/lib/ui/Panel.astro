@@ -1,0 +1,16 @@
+---
+import type {HTMLAttributes} from 'astro/types';
+import styles from './Panel.module.css';
+
+type Props = Omit<HTMLAttributes<'section'>, 'class' | 'title'> & {title: string};
+
+const {title, ...attrs} = Astro.props;
+---
+
+<section class={styles.panel} {...attrs}>
+  <div class={styles.strip}>
+    <h2 class={styles.title}>{title}</h2>
+    <slot name='strip' />
+  </div>
+  <slot />
+</section>

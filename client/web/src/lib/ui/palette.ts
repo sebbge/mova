@@ -1,5 +1,5 @@
 import catalog from 'virtual:catalog';
-import type {BusFreshness} from '~/lib/api/types';
+import type {BusFreshness, Service} from '~/lib/api/types';
 
 const FRESHNESS: Record<BusFreshness, string> = {
   live: 'var(--freshness-live)',
@@ -36,6 +36,10 @@ export function companySheetVar(company: string | undefined): string {
 export function companyListVar(company: string | undefined): string {
   const slug = companySlug(company);
   return slug ? `var(--company-${slug}-list)` : 'var(--service-urban-list)';
+}
+
+export function serviceVar(service: Service): string {
+  return `var(--service-${service})`;
 }
 
 // schedule in text color

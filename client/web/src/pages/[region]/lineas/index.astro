@@ -6,6 +6,7 @@ import {folded} from '~/lib/format';
 import LineBadge from '~/lib/line/LineBadge';
 import {crumbs} from '~/lib/ui/crumbs';
 import Crumbs from '~/lib/ui/Crumbs.astro';
+import Filter from '~/lib/ui/Filter.astro';
 import Footer from '~/lib/ui/Footer.astro';
 import Header from '~/lib/ui/Header.astro';
 import {href} from '~/lib/ui/href';
@@ -26,13 +27,7 @@ const trail = crumbs(region, {name: 'Líneas', href: href.lines(region.path)});
   <main>
     <Crumbs crumbs={trail} />
     <h1>Líneas de {region.name}</h1>
-    <input
-      type='search'
-      class='filter'
-      placeholder='Filtrá por número, destino o empresa'
-      aria-label='Filtrar líneas'
-      data-filter
-    />
+    <Filter placeholder='Filtrá por número, destino o empresa' aria-label='Filtrar líneas' data-filter />
     <ul class='rows lines'>
       {lines.map((l) => (
         <li data-text={folded(`${l.line} ${l.name} ${l.company ?? providerName(l.provider)}`)}>
@@ -82,21 +77,6 @@ const trail = crumbs(region, {name: 'Líneas', href: href.lines(region.path)});
 
   h1 {
     font-size: var(--text-2xl);
-  }
-
-  .filter {
-    padding: var(--space-3) var(--space-4);
-    border: 1px solid var(--divider);
-    border-radius: var(--radius-lg);
-    background: var(--surface);
-    color: var(--text-primary);
-    font-size: var(--text-base);
-  }
-
-  .filter:focus {
-    border-color: var(--brand);
-    outline: none;
-    box-shadow: 0 0 0 3px var(--focus-ring);
   }
 
   .lines a {

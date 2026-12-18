@@ -1,6 +1,6 @@
 import type {Bus} from './bus';
 import type {Service} from './catalog';
-import type {DayType} from './route';
+import type {DayTimetable} from './route';
 
 export interface StopRef {
   id: string;
@@ -32,6 +32,7 @@ export interface ScheduledLine {
   interpolated?: boolean;
   line: string;
   destination: string | null;
+  company?: string;
   departures: number[]; // s since today's midnight
 }
 
@@ -96,16 +97,6 @@ export interface StopHit {
   station?: string;
   platform?: string;
   lineless?: boolean;
-}
-
-export type Band = [departures: number, gap: number | null]; // s
-
-export interface DayTimetable {
-  day: DayType;
-  first: number;
-  last: number;
-  bands: Band[];
-  times: number[]; // s
 }
 
 export interface LineTimetable {

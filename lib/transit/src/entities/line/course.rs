@@ -13,6 +13,7 @@ pub(super) struct VariantRow {
   pub destination: Option<String>,
   pub origin: Option<String>,
   pub trips: i64,
+  pub stops: i64,
   pub serves: bool,
   /// Most trips first
   pub variants: Vec<String>,
@@ -27,6 +28,7 @@ struct Path {
   destination: Option<String>,
   origin: Option<String>,
   trips: i64,
+  stops: i64,
   serves: bool,
   variants: Vec<String>,
 }
@@ -35,6 +37,7 @@ impl Path {
   fn merge(mut rows: Vec<VariantRow>) -> Option<Self> {
     rows.sort_by_key(|r| Reverse(r.trips));
     let trips = rows.iter().map(|r| r.trips).sum();
+    let stops = rows.iter().map(|r| r.stops).max().unwrap_or_default();
     let serves = rows.iter().any(|r| r.serves);
     let origin = rows.iter().find(|r| r.origin.is_some()).and_then(|r| r.origin.clone());
     let variants = rows.iter().flat_map(|r| r.variants.iter().cloned()).collect();
@@ -48,6 +51,7 @@ impl Path {
       destination: main.destination,
       origin,
       trips,
+      stops,
       serves,
       variants,
     })
@@ -75,6 +79,7 @@ impl Path {
 
 struct Side {
   long_name: Option<String>,
+  stops: i64,
   side: CourseSide,
 }
 
@@ -92,7 +97,7 @@ impl Side {
       serves: v.serves,
       days: Vec::new(),
     };
-    Some(Self { long_name: v.long_name, side })
+    Some(Self { long_name: v.long_name, stops: v.stops, side })
   }
 
   fn ends(&self, key: fn(&str) -> String) -> (String, String) {
@@ -160,6 +165,7 @@ impl LineCourse {
         Some(s) => {
           s.side.variants.extend(v.variants);
           s.side.trips += v.trips;
+          s.stops = s.stops.max(v.stops);
           s.side.serves |= v.serves;
         }
         None => sides.extend(Side::new(v)),
@@ -168,7 +174,7 @@ impl LineCourse {
     sides.sort_by_key(|s| Reverse(s.side.trips));
 
     let mut pool: Vec<Option<Side>> = sides.into_iter().map(Some).collect();
-    let mut courses = Vec::new();
+    let mut courses: Vec<(i64, Self)> = Vec::new();
     for i in 0..pool.len() {
       let Some(side) = pool[i].take() else { continue };
       let open = || {
@@ -180,10 +186,11 @@ impl LineCourse {
       };
       let partner = open().find(|(_, s)| side.swapped(s)).or_else(|| open().find(|(_, s)| side.reversed(s)));
       let partner = partner.map(|(j, _)| j).and_then(|j| pool[j].take());
-      courses.push(Self::of(side.side, partner.map(|s| s.side)));
+      let stops = partner.as_ref().map_or(side.stops, |p| p.stops.max(side.stops));
+      courses.push((stops, Self::of(side.side, partner.map(|s| s.side))));
     }
-    courses.sort_by_key(|c| Reverse(c.trips()));
-    courses
+    courses.sort_by_key(|(stops, c)| (Reverse(c.trips()), Reverse(*stops)));
+    courses.into_iter().map(|(_, c)| c).collect()
   }
 
   fn of(a: CourseSide, b: Option<CourseSide>) -> Self {
@@ -225,6 +232,7 @@ mod tests {
       destination: Some(to.into()),
       origin: from.map(Into::into),
       trips,
+      stops: 0,
       serves: false,
       variants: vec![shape.into()],
     }
@@ -275,5 +283,17 @@ mod tests {
     assert_eq!(ends(&courses), [(Some("5091"), Some("5092")), (Some("5095"), Some("5096"))]);
     let origin = courses[1].outbound.as_ref().and_then(|s| s.origin.as_deref());
     assert_eq!(origin, Some("Est.atlantida"));
+  }
+
+  #[test]
+  fn ties_go_to_longer_course() {
+    let (short, long) = ("Paso Molino - Paso de la Arena", "Ciudadela - Delta del Tigre");
+    let courses = LineCourse::assemble(vec![
+      row("a", short, 0, "a0", "Paso de la Arena", Some("Paso Molino"), 15),
+      row("a", short, 1, "a1", "Paso Molino", Some("Paso de la Arena"), 18),
+      VariantRow { stops: 90, ..row("b", long, 0, "b0", "Delta del Tigre", Some("Ciudadela"), 16) },
+      row("b", long, 1, "b1", "Ciudadela", Some("Delta del Tigre"), 17),
+    ]);
+    assert_eq!(ends(&courses), [(Some("b0"), Some("b1")), (Some("a0"), Some("a1"))]);
   }
 }

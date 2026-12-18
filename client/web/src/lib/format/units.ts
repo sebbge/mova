@@ -1,5 +1,13 @@
 import type {Fare} from '~/lib/api/types';
 
+export function count(n: number): string {
+  return n.toLocaleString('es-UY');
+}
+
+export function quantity(n: number, one: string, many: string): string {
+  return `${count(n)} ${n === 1 ? one : many}`;
+}
+
 export function distance(meters: number): string {
   return meters < 1000 ? `${Math.round(meters)} m` : `${(meters / 1000).toFixed(1)} km`;
 }

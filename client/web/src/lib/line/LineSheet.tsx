@@ -1,7 +1,7 @@
 import {createSignal, For, Show} from 'solid-js';
 import type {Bus, CourseSide, LineCourse, Variant, StopLine} from '~/lib/api/types';
 import chevronDown from '~/lib/assets/chevron-down.svg?raw';
-import {courseName, sideOf} from '~/lib/domain/courses';
+import {courseName, DIRECTIONS, sideOf} from '~/lib/domain/courses';
 import {providerOf} from '~/lib/domain/providers';
 import {isSelected, type StopSelection} from '~/lib/domain/selection';
 import {fullStopName, splitCompanyLine} from '~/lib/format';
@@ -15,11 +15,6 @@ import LineLead from './LineLead';
 import styles from './LineSheet.module.css';
 import RouteSkeleton from './RouteSkeleton';
 import StopTrack from './StopTrack';
-
-const DIRECTIONS = [
-  {id: '0', label: 'Ida'},
-  {id: '1', label: 'Vuelta'},
-];
 
 export default function LineSheet(props: {
   line: string;
@@ -47,7 +42,7 @@ export default function LineSheet(props: {
   // bus sheet's color
   const route = () => companySheetVar(props.company || split().company);
   // both always, a missing one is information
-  const directions = () => DIRECTIONS.map((d) => ({...d, disabled: !sideOf(props.course, Number(d.id))}));
+  const directions = () => DIRECTIONS.map((label, d) => ({id: String(d), label, disabled: !sideOf(props.course, d)}));
   const here = () => {
     const selected = props.selected;
     return props.shape && selected ? props.shape.stops.findIndex((s) => isSelected(selected, s.stop_id)) : -1;

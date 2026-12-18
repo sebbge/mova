@@ -33,11 +33,30 @@
   border-radius: var(--radius-sm);
 }
 
+/* as tall as ArrivalRow */
+.info,
+.etas {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 2.25rem;
+}
+
+.etas {
+  align-items: flex-end;
+}
+
 .destination {
   height: 1rem;
 }
 
 .eta {
   width: 3.25rem;
-  height: 1rem;
+  height: 0.875rem;
+}
+
+.next {
+  width: 4.5rem;
+  height: 0.75rem;
 }

@@ -4,11 +4,11 @@ import {api} from '~/lib/api/client';
 import {SERVICE_INFO, SERVICES} from '~/lib/domain/providers';
 import chevronRight from '~/lib/assets/chevron-right.svg?raw';
 import {COUNTRY_SLUG, type Region} from '~/lib/domain/regions';
-import {fullStopName} from '~/lib/format';
+import {count, fullStopName, quantity} from '~/lib/format';
 import {COVERAGE_LABEL, department} from '~/lib/landing/coverage';
 import DepartmentShape from '~/lib/landing/DepartmentShape';
 import LiveBuses from '~/lib/landing/LiveBuses';
-import LineBadge from '~/lib/line/LineBadge';
+import LineBadges from '~/lib/line/LineBadges.astro';
 import LineSearch from '~/lib/line/LineSearch';
 import {crumbs} from '~/lib/ui/crumbs';
 import Crumbs from '~/lib/ui/Crumbs.astro';
@@ -25,7 +25,6 @@ const {region} = Astro.props as {region: Region};
 
 const d = department(region.id);
 
-const count = (n: number) => n.toLocaleString('es-UY');
 const stats = [
   {value: d.lines, label: d.lines === 1 ? 'línea' : 'líneas'},
   {value: d.stops, label: d.stops === 1 ? 'parada' : 'paradas'},
@@ -49,7 +48,6 @@ const groups = SERVICES.flatMap((service) => {
   const label = service === 'neutral' ? 'Líneas' : SERVICE_INFO[service].label;
   return own.length ? [{label, companies: others.length ? [...known, {name: 'Otras', lines: others}] : known}] : [];
 });
-const plural = (n: number) => `${count(n)} ${n === 1 ? 'línea' : 'líneas'}`;
 const national = (await api.stops(region.id)).filter((s) => !s.lineless && s.id.startsWith(`${COUNTRY_SLUG}-`));
 const trail = crumbs(region);
 ---
@@ -95,7 +93,7 @@ const trail = crumbs(region);
       <section aria-labelledby='lines-title'>
         <h2 id='lines-title'>Líneas</h2>
         <p class='note'>
-          {plural(lines.length)}
+          {quantity(lines.length, 'línea', 'líneas')}
           {companies > 0 && ` de ${companies} ${companies === 1 ? 'empresa' : 'empresas'}`}.
         </p>
         <a class='go' href={href.lines(region.path)}>
@@ -106,22 +104,11 @@ const trail = crumbs(region);
           <div class='group'>
             <h3>{g.label}</h3>
             {g.companies.map((c) => (
-              <div class='company' data-fold>
+              <div class='company'>
                 <h4>
-                  {c.name} <span class='count'>({plural(c.lines.length)})</span>
+                  {c.name} <span class='count'>({quantity(c.lines.length, 'línea', 'líneas')})</span>
                 </h4>
-                <ul class='badges'>
-                  {c.lines.map((l) => (
-                    <li>
-                      <a href={l.href} title={l.name}>
-                        <LineBadge line={l.line} company={l.company} />
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-                <button type='button' class='more' data-more hidden>
-                  Ver más
-                </button>
+                <LineBadges lines={c.lines} />
               </div>
             ))}
           </div>
@@ -152,35 +139,6 @@ const trail = crumbs(region);
   </main>
   <Footer />
 </Base>
-
-<script>
-  const plural = (n: number) => `${n} ${n === 1 ? 'línea' : 'líneas'}`;
-
-  function fold(group: HTMLElement) {
-    const more = group.querySelector<HTMLButtonElement>('[data-more]');
-    const items = [...group.querySelectorAll<HTMLElement>('.badges > li')];
-    const rows = [...new Set(items.map((li) => li.offsetTop))];
-    const hidden = rows.length > 2 ? items.filter((li) => li.offsetTop >= rows[2]).length : 0;
-    group.toggleAttribute('data-folded', hidden > 0);
-    if (more) {
-      more.hidden = hidden === 0;
-      more.textContent = `Ver más (${plural(hidden)})`;
-    }
-  }
-
-  const groups = [...document.querySelectorAll<HTMLElement>('[data-fold]')];
-  const sizes = new ResizeObserver((entries) => entries.forEach((e) => fold(e.target as HTMLElement)));
-  for (const group of groups) {
-    sizes.observe(group);
-    const more = group.querySelector<HTMLButtonElement>('[data-more]');
-    more?.addEventListener('click', () => {
-      sizes.unobserve(group);
-      group.removeAttribute('data-fold');
-      group.removeAttribute('data-folded');
-      more.hidden = true;
-    });
-  }
-</script>
 
 <style>
   main {
@@ -290,37 +248,6 @@ const trail = crumbs(region);
     }
   }
 
-  [data-fold] .badges {
-    max-height: calc(var(--tap) * 2.5);
-    overflow: hidden;
-  }
-
-  [data-folded] .badges {
-    mask-image: linear-gradient(to bottom, #000 calc(100% - var(--tap)), transparent);
-  }
-
-  .more {
-    align-self: flex-start;
-    min-height: var(--tap);
-    padding: 0 var(--space-4);
-    border: 1px solid var(--divider);
-    border-radius: var(--radius);
-    background: var(--surface);
-    font-size: var(--text-sm);
-    font-weight: 600;
-    cursor: pointer;
-
-    @media (hover: hover) {
-      &:hover {
-        border-color: var(--brand);
-      }
-    }
-
-    &:active {
-      border-color: var(--brand);
-    }
-  }
-
   .note {
     color: var(--text-secondary);
   }
@@ -334,26 +261,6 @@ const trail = crumbs(region);
 
   .group {
     gap: var(--space-4);
-  }
-
-  .badges {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0 var(--space-2);
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  .badges a {
-    display: inline-flex;
-    align-items: center;
-    min-height: var(--tap);
-    text-decoration: none;
-
-    &:active {
-      opacity: 0.7;
-    }
   }
 
   .national a,

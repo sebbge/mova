@@ -108,8 +108,8 @@ export async function lineAreas(): Promise<LineArea[]> {
   return [...lines.values()];
 }
 
-export function lineHref(homes: Map<string, string>, provider: string, line: string): string {
-  return href.lineOrMap(homes.get(`${provider}:${line}`), line);
+export function lineHref(homes: Map<string, string>, provider: string, line: string, stop?: string): string {
+  return href.lineOrMap(homes.get(`${provider}:${line}`), line, stop);
 }
 
 export async function linePaths() {
@@ -192,6 +192,17 @@ export function stopTimetables(area: string): Promise<Map<string, LineTimetable[
   if (!found) {
     found = api.timetables(area).then((stops) => new Map(stops.map((s) => [s.id, s.lines])));
     timetables.set(area, found);
+  }
+  return found;
+}
+
+const services = new Map<string, Promise<Map<string, Service[]>>>();
+
+export function stopServices(area: string): Promise<Map<string, Service[]>> {
+  let found = services.get(area);
+  if (!found) {
+    found = api.stops(area).then((stops) => new Map(stops.map((s) => [s.id, s.services])));
+    services.set(area, found);
   }
   return found;
 }

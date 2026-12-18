@@ -254,6 +254,8 @@ impl StopLine {
 
 //- sql
 impl StopSchedule {
+  const TOMORROW: usize = 3;
+
   pub async fn get(db: &crate::Db, key: &StopKey) -> crate::Result<Self> {
     use chrono::Local;
 
@@ -261,12 +263,13 @@ impl StopSchedule {
     struct Row {
       line: String,
       destination: Option<String>,
+      company: Option<String>,
       secs: i64,
+      tomorrow: bool,
       zonal: bool,
       interpolated: bool,
     }
 
-    // yesterday past 24 h
     let q = r#"
     WITH here AS MATERIALIZED (
       SELECT st.*, v.route_id, t.service_id, v.destination FROM stop_times st
@@ -275,82 +278,111 @@ impl StopSchedule {
       WHERE st.region = $2 AND st.stop_id = $1
         AND EXISTS (SELECT 1 FROM stop_times nx WHERE nx.region = st.region AND nx.provider = st.provider
                     AND nx.trip_id = st.trip_id AND nx.stop_sequence > st.stop_sequence)
+    ),
+    departures AS (
+      -- today's, past 24:00 too
+      SELECT st.region, st.provider, r.route_short_name AS line, st.destination,
+             EXTRACT(EPOCH FROM st.departure_time)::bigint AS secs, false AS tomorrow, st.zonal, st.interpolated
+      FROM here st
+      JOIN routes   r ON r.region = st.region AND r.provider = st.provider AND r.route_id = st.route_id
+      JOIN calendar c ON c.region = st.region AND c.provider = st.provider AND c.service_id = st.service_id
+      WHERE true
+        AND c.start_date <= $3::date
+        AND c.end_date   >= $3::date
+        AND CASE EXTRACT(DOW FROM $3::date)::int
+              WHEN 1 THEN c.monday    WHEN 2 THEN c.tuesday
+              WHEN 3 THEN c.wednesday WHEN 4 THEN c.thursday
+              WHEN 5 THEN c.friday    WHEN 6 THEN c.saturday
+              WHEN 0 THEN c.sunday
+            END = true
+
+      UNION ALL
+
+      -- yesterday's past 24:00
+      SELECT st.region, st.provider, r.route_short_name AS line, st.destination,
+             EXTRACT(EPOCH FROM st.departure_time - INTERVAL '1 day')::bigint AS secs, false AS tomorrow,
+             st.zonal, st.interpolated
+      FROM here st
+      JOIN routes   r ON r.region = st.region AND r.provider = st.provider AND r.route_id = st.route_id
+      JOIN calendar c ON c.region = st.region AND c.provider = st.provider AND c.service_id = st.service_id
+      WHERE st.departure_time > INTERVAL '1 day'
+        AND c.start_date <= $3::date - 1
+        AND c.end_date   >= $3::date - 1
+        AND CASE EXTRACT(DOW FROM $3::date - 1)::int
+              WHEN 1 THEN c.monday    WHEN 2 THEN c.tuesday
+              WHEN 3 THEN c.wednesday WHEN 4 THEN c.thursday
+              WHEN 5 THEN c.friday    WHEN 6 THEN c.saturday
+              WHEN 0 THEN c.sunday
+            END = true
+
+      UNION ALL
+
+      SELECT st.region, st.provider, r.route_short_name AS line, st.destination,
+             EXTRACT(EPOCH FROM st.departure_time + INTERVAL '1 day')::bigint AS secs, true AS tomorrow,
+             st.zonal, st.interpolated
+      FROM here st
+      JOIN routes   r ON r.region = st.region AND r.provider = st.provider AND r.route_id = st.route_id
+      JOIN calendar c ON c.region = st.region AND c.provider = st.provider AND c.service_id = st.service_id
+      WHERE st.departure_time <= INTERVAL '1 day'
+        AND c.start_date <= $3::date + 1
+        AND c.end_date   >= $3::date + 1
+        AND CASE EXTRACT(DOW FROM $3::date + 1)::int
+              WHEN 1 THEN c.monday    WHEN 2 THEN c.tuesday
+              WHEN 3 THEN c.wednesday WHEN 4 THEN c.thursday
+              WHEN 5 THEN c.friday    WHEN 6 THEN c.saturday
+              WHEN 0 THEN c.sunday
+            END = true
     )
-    SELECT r.route_short_name AS line,
-           st.destination       AS destination,
-           EXTRACT(EPOCH FROM st.departure_time)::bigint AS secs, st.zonal, st.interpolated
-    FROM here st
-    JOIN routes   r ON r.region = st.region AND r.provider = st.provider AND r.route_id = st.route_id
-    JOIN calendar c ON c.region = st.region AND c.provider = st.provider AND c.service_id = st.service_id
-    WHERE st.departure_time <= INTERVAL '1 day'
-      AND c.start_date <= $3::date
-      AND c.end_date   >= $3::date
-      AND CASE EXTRACT(DOW FROM $3::date)::int
-            WHEN 1 THEN c.monday    WHEN 2 THEN c.tuesday
-            WHEN 3 THEN c.wednesday WHEN 4 THEN c.thursday
-            WHEN 5 THEN c.friday    WHEN 6 THEN c.saturday
-            WHEN 0 THEN c.sunday
-          END = true
-
-    UNION ALL
-
-    SELECT r.route_short_name AS line,
-           st.destination       AS destination,
-           EXTRACT(EPOCH FROM st.departure_time - INTERVAL '1 day')::bigint AS secs, st.zonal, st.interpolated
-    FROM here st
-    JOIN routes   r ON r.region = st.region AND r.provider = st.provider AND r.route_id = st.route_id
-    JOIN calendar c ON c.region = st.region AND c.provider = st.provider AND c.service_id = st.service_id
-    WHERE st.departure_time > INTERVAL '1 day'
-      AND c.start_date <= $3::date - 1
-      AND c.end_date   >= $3::date - 1
-      AND CASE EXTRACT(DOW FROM $3::date - 1)::int
-            WHEN 1 THEN c.monday    WHEN 2 THEN c.tuesday
-            WHEN 3 THEN c.wednesday WHEN 4 THEN c.thursday
-            WHEN 5 THEN c.friday    WHEN 6 THEN c.saturday
-            WHEN 0 THEN c.sunday
-          END = true
+    SELECT d.line, d.destination, lc.company, d.secs, d.tomorrow, d.zonal, d.interpolated
+    FROM departures d
+    LEFT JOIN line_company lc ON lc.region = d.region AND lc.provider = d.provider AND lc.line = d.line
     "#;
     let now = Local::now();
     let rows: Vec<Row> =
       sqlx::query_as(q).bind(&key.id).bind(key.region.id()).bind(now.date_naive()).fetch_all(db).await?;
 
-    /// Departures attributed by us
-    #[derive(Default)]
     struct Acc {
-      departures: Vec<i64>,
-      destinations: HashMap<String, usize>,
-      zonal_count: usize,
-      interpolated_count: usize,
+      line: ScheduledLine,
+      tomorrow: Vec<i64>,
+      zonal: usize,
+      interpolated: usize,
     }
 
-    let mut by_line: HashMap<String, Acc> = HashMap::new();
+    let mut services: HashMap<ServiceKey, Acc> = HashMap::new();
     for row in rows {
-      let entry = by_line.entry(row.line).or_default();
-      entry.departures.push(row.secs);
-      if let Some(destination) = row.destination {
-        *entry.destinations.entry(destination).or_default() += 1;
-      }
-      if row.zonal {
-        entry.zonal_count += 1;
-      }
-      if row.interpolated {
-        entry.interpolated_count += 1;
-      }
+      let acc = services.entry(ServiceKey::new(&row.line, row.destination.as_deref())).or_insert_with(|| Acc {
+        line: ScheduledLine {
+          line: row.line,
+          destination: row.destination,
+          company: row.company,
+          departures: vec![],
+          zonal: false,
+          interpolated: false,
+        },
+        tomorrow: vec![],
+        zonal: 0,
+        interpolated: 0,
+      });
+      if row.tomorrow { &mut acc.tomorrow } else { &mut acc.line.departures }.push(row.secs);
+      acc.zonal += usize::from(row.zonal);
+      acc.interpolated += usize::from(row.interpolated);
     }
 
-    let mut lines: Vec<ScheduledLine> = by_line
-      .into_iter()
-      .map(|(line, mut acc)| {
-        acc.departures.sort_unstable();
-        let destination =
-          acc.destinations.into_iter().max_by(|a, b| a.1.cmp(&b.1).then_with(|| b.0.cmp(&a.0))).map(|(d, _)| d);
-        let zonal = acc.zonal_count == acc.departures.len();
-        let interpolated = acc.interpolated_count == acc.departures.len();
-        ScheduledLine { line, destination, departures: acc.departures, zonal, interpolated }
+    let mut lines: Vec<ScheduledLine> = services
+      .into_values()
+      .map(|mut acc| {
+        let total = acc.line.departures.len() + acc.tomorrow.len();
+        acc.tomorrow.sort_unstable();
+        acc.tomorrow.truncate(Self::TOMORROW);
+        acc.line.departures.extend(acc.tomorrow);
+        acc.line.departures.sort_unstable();
+        acc.line.zonal = acc.zonal == total;
+        acc.line.interpolated = acc.interpolated == total;
+        acc.line
       })
       .collect();
 
-    lines.sort_by(ScheduledLine::by_line);
+    lines.sort_by(|a, b| ScheduledLine::by_line(a, b).then_with(|| a.destination.cmp(&b.destination)));
 
     Ok(Self { service_date: now.format("%Y-%m-%d").to_string(), lines })
   }
@@ -1245,6 +1277,7 @@ mod tests {
     let line = |l: &str| ScheduledLine {
       line: l.into(),
       destination: None,
+      company: None,
       departures: Vec::new(),
       zonal: false,
       interpolated: false,

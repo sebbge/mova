@@ -51,6 +51,8 @@ pub struct StopSchedule {
 pub struct ScheduledLine {
   pub line: String,
   pub destination: Option<String>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub company: Option<String>,
   /// s from midnight
   pub departures: Vec<i64>,
   /// Schedule from a zone marker

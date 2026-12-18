@@ -5,7 +5,14 @@ import ArrivalList from './ArrivalList';
 import ArrivalRow from './ArrivalRow';
 import {ArrivalsSource} from './ArrivalsSource';
 
-export default function Arrivals(props: {stopId: string; split?: boolean}) {
+export default function Arrivals(props: {
+  stopId: string;
+  split?: boolean;
+  wrap?: boolean;
+  limit?: number;
+  skeleton?: number;
+  timetables?: string; // href
+}) {
   // eslint-disable-next-line solid/reactivity
   const source = new ArrivalsSource(props.stopId);
   onCleanup(() => source.close());
@@ -24,8 +31,10 @@ export default function Arrivals(props: {stopId: string; split?: boolean}) {
         failed={source.liveFailed}
         waitingLive={source.waitingLive}
         refreshing={source.refreshing}
-        skeleton={6}>
-        {(line) => <ArrivalRow line={line} split={props.split} href={mapHref(line)} />}
+        skeleton={props.skeleton ?? 6}
+        limit={props.limit}
+        timetables={props.timetables}>
+        {(line) => <ArrivalRow line={line} split={props.split} wrap={props.wrap} href={mapHref(line)} />}
       </ArrivalList>
     </section>
   );

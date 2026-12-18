@@ -1,4 +1,5 @@
 import {createSignal, For, Show} from 'solid-js';
+import {count, quantity} from '~/lib/format';
 import {href} from '~/lib/ui/href';
 import {COVERAGE_LABEL, type CoverageSummary, type Department} from './coverage';
 import {DEPARTMENT_PATHS, DEPARTMENTS_VIEWBOX} from './departments';
@@ -6,13 +7,12 @@ import styles from './UruguayMap.module.css';
 
 const LEGEND = (['urban', 'suburban', 'inter'] as const).map((c) => ({coverage: c, label: COVERAGE_LABEL[c]}));
 
-const count = (n: number) => n.toLocaleString('es-UY');
 const atLeast = (n: number, step: number) => count(Math.floor(n / step) * step);
 
 function summary(d: Department): string {
   if (d.liveOnly) return 'Buses en vivo';
-  if (d.lines > 0) return `${count(d.lines)} ${d.lines === 1 ? 'línea' : 'líneas.'} ${count(d.stops)} paradas`;
-  return `${count(d.stops)} ${d.stops === 1 ? 'parada' : 'paradas'}`;
+  const stops = quantity(d.stops, 'parada', 'paradas');
+  return d.lines > 0 ? `${quantity(d.lines, 'línea', 'líneas')}. ${stops}` : stops;
 }
 
 // hover lights both

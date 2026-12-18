@@ -1,10 +1,13 @@
-import type {CourseSide, LineCourse, Variant} from '~/lib/api/types';
+import type {CourseSide, LineCourse, LineTimetable, Variant} from '~/lib/api/types';
+import {providerOf} from '~/lib/domain/providers';
 
 const key = (name: string | null | undefined) =>
   (name ?? '')
     .normalize('NFD')
     .replace(/[^\p{L}\p{N}]/gu, '')
     .toUpperCase();
+
+export const DIRECTIONS = ['Ida', 'Vuelta'];
 
 export function courseSides(course: LineCourse): CourseSide[] {
   return [course.outbound, course.inbound].filter((s) => s !== undefined);
@@ -38,10 +41,15 @@ export function sideTo(courses: LineCourse[], destination: string): CourseSide |
   return best(sides);
 }
 
-// both ways A – B, one way A → B
+export function sideTimetable(line: string, side: CourseSide): LineTimetable | undefined {
+  if (!side.days?.length) return undefined;
+  const destination = side.destination ?? undefined;
+  return {provider: providerOf(side.route_id), line, destination, origin: true, days: side.days};
+}
+
 export function courseName(course: LineCourse): string {
   const both = course.outbound && course.inbound;
   const side = course.outbound ?? course.inbound;
   if (!side?.origin) return side?.destination ?? '';
-  return `${side.origin} ${both ? '–' : '→'} ${side.destination ?? ''}`;
+  return `${side.origin} ${both ? '⟷' : '→'} ${side.destination ?? ''}`;
 }

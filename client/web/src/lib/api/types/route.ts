@@ -51,6 +51,7 @@ export interface CourseSide {
   destination: string | null;
   trips: number;
   serves: boolean;
+  days?: DayTimetable[];
 }
 
 // most trips first
@@ -64,6 +65,16 @@ export interface RouteTimes {
 }
 
 export type DayType = 'habil' | 'sabado' | 'domingo';
+
+export type Band = [departures: number, gap: number | null]; // s
+
+export interface DayTimetable {
+  day: DayType;
+  first: number;
+  last: number;
+  bands: Band[];
+  times: number[]; // s
+}
 
 export interface ScheduleDeparture {
   secs: number;

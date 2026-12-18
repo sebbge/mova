@@ -8,6 +8,10 @@ export function folded(text: string): string {
   return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 }
 
+export function searchWords(text: string): string[] {
+  return folded(text).split(/\s+/).filter(Boolean);
+}
+
 export function lineSlug(line: string): string {
   return folded(line).replace(/[^a-z0-9]/g, '');
 }

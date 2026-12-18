@@ -21,12 +21,18 @@ function When(props: {arrival: StopArrival | undefined}) {
 export default function ArrivalRow(props: {
   line: StopLine;
   split?: boolean; // company glued to the number
+  wrap?: boolean;
   href?: string;
   onClick?: () => void;
   onHover?: () => void; // mouse only
 }) {
   const label = () => (props.split ? splitCompanyLine(props.line.line) : {line: props.line.line, company: undefined});
   const first = () => props.line.arrivals[0];
+  const next = () =>
+    props.line.arrivals
+      .slice(1)
+      .filter((a) => a.eta != null || a.stop_position)
+      .slice(0, 2);
 
   const content = () => (
     <>
@@ -34,7 +40,7 @@ export default function ArrivalRow(props: {
       <span class={styles.line}>{label().line}</span>
       <span class={styles.info}>
         <Show
-          when={props.href}
+          when={props.wrap}
           fallback={
             <span class={styles.destination}>
               <ScrollText>{props.line.destination ?? ''}</ScrollText>
@@ -60,9 +66,9 @@ export default function ArrivalRow(props: {
             <When arrival={first()} />
           </span>
         </span>
-        <Show when={props.line.arrivals.length > 1}>
+        <Show when={next().length > 0}>
           <span class={styles.next}>
-            <For each={props.line.arrivals.slice(1, 3)}>
+            <For each={next()}>
               {(arrival) => (
                 <span
                   classList={{[styles.scheduled]: !arrival.live, [styles.now]: (arrival.eta ?? 1) <= 0}}

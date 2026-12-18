@@ -16,11 +16,13 @@ export const href = {
   stops: (path: string) => `/${path}/paradas`,
   stop: (path: string, ref: string) => `/${path}/paradas/${stopSegment(ref)}`,
   stopSegment,
+  stopAnchor: (ref: string) => `parada-${stopSegment(ref)}`,
   lines: (path: string) => `/${path}/lineas`,
   line: (path: string, line: string) => `/${path}/lineas/${lineSlug(line)}`,
   // no region -> map
-  lineOrMap: (area: string | undefined, line: string) => {
+  lineOrMap: (area: string | undefined, line: string, stop?: string) => {
     const region = regionById(area);
-    return region ? href.line(region.path, line) : href.map({linea: line});
+    if (!region) return href.map({linea: line});
+    return `${href.line(region.path, line)}${stop ? `#${href.stopAnchor(stop)}` : ''}`;
   },
 };

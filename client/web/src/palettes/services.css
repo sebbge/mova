@@ -13,6 +13,7 @@
   /* clamped to read on the surface */
   --service-ink-lightness-min: 0;
   --service-ink-lightness-max: 0.52;
+  --service-fill-lightness-max: 0.56;
 
   --service-urban-header: hsl(
     from var(--service-urban) h calc(s * var(--service-header-saturation)) var(--service-header-lightness)

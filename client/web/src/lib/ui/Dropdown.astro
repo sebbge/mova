@@ -1,0 +1,142 @@
+---
+import chevronDown from '~/lib/assets/chevron-down.svg?raw';
+import Icon from '~/lib/ui/icons/Icon';
+
+interface Props {
+  id: string;
+  label: string;
+  value: string;
+  options: {value: string; name: string; note?: string}[];
+}
+
+const {id, label, value, options} = Astro.props;
+const current = options.find((o) => o.value === value) ?? options[0];
+---
+
+<div class='dropdown' data-dropdown>
+  <button type='button' class='toggle' popovertarget={id} style={`anchor-name: --${id}`}>
+    <span class='sr-only'>{label}:</span>
+    <span class='current' data-current>
+      {current?.name}
+    </span>
+    <Icon svg={chevronDown} size={18} class='chevron' />
+  </button>
+  <ul id={id} class='options' popover aria-label={label} style={`position-anchor: --${id}`}>
+    {options.map((o) => (
+      <li>
+        <button type='button' data-value={o.value} data-name={o.name} aria-current={o === current ? 'true' : 'false'}>
+          <span>{o.name}</span>
+          {o.note && <span class='note'>{o.note}</span>}
+        </button>
+      </li>
+    ))}
+  </ul>
+</div>
+
+<style>
+  .dropdown {
+    flex: 1;
+    min-width: 0;
+    align-self: stretch;
+    display: flex;
+    margin-block: calc(-1 * var(--strip-block, 0px));
+  }
+
+  .toggle {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-1);
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text-primary);
+    font: inherit;
+    font-size: var(--text-sm);
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .current {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .toggle :global(.chevron) {
+    flex: none;
+    color: var(--text-secondary);
+    stroke-width: 2.5;
+    transition: rotate 0.2s var(--ease-out);
+  }
+
+  .dropdown:has(:popover-open) :global(.chevron) {
+    rotate: 180deg;
+  }
+
+  .options {
+    width: min(24rem, calc(100vw - 2 * var(--gutter)));
+    max-height: min(60dvh, 24rem);
+    padding: var(--space-1) 0;
+    border: 1px solid var(--divider);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+    color: var(--text-primary);
+    box-shadow: var(--shadow-float);
+    list-style: none;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  @supports (position-area: block-end) {
+    .options {
+      inset: auto;
+      margin: var(--space-2) calc(-1 * var(--strip-inline, 0px)) var(--space-2) 0;
+      position-area: block-end span-inline-start;
+      position-try-fallbacks: flip-block;
+    }
+  }
+
+  .options button {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    width: 100%;
+    min-height: var(--tap);
+    padding: var(--space-2) var(--space-4);
+    border: 0;
+    border-left: 3px solid transparent;
+    background: none;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: var(--text-sm);
+    text-align: left;
+    cursor: pointer;
+
+    &[aria-current='true'] {
+      border-left-color: var(--brand);
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    @media (hover: hover) {
+      &:hover {
+        background: var(--brand-wash);
+        color: var(--text-primary);
+      }
+    }
+
+    &:active {
+      background: var(--brand-wash);
+    }
+  }
+
+  .note {
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    font-weight: 400;
+  }
+</style>

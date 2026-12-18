@@ -11,8 +11,13 @@ export default function ArrivalsSkeleton(props: {rows?: number}) {
           <li>
             <span class={styles.bar} />
             <span class={`${styles.badge} shimmer`} />
-            <span class={`${styles.destination} shimmer`} style={{width: `${width}%`}} />
-            <span class={`${styles.eta} shimmer`} />
+            <span class={styles.info}>
+              <span class={`${styles.destination} shimmer`} style={{width: `${width}%`}} />
+            </span>
+            <span class={styles.etas}>
+              <span class={`${styles.eta} shimmer`} />
+              <span class={`${styles.next} shimmer`} />
+            </span>
           </li>
         )}
       </For>

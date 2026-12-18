@@ -1,0 +1,109 @@
+---
+import type {HTMLAttributes} from 'astro/types';
+import {folded, quantity} from '~/lib/format';
+import Filter from '~/lib/ui/Filter.astro';
+import MoreButton from '~/lib/ui/MoreButton.astro';
+import Panel from '~/lib/ui/Panel.astro';
+import panel from '~/lib/ui/Panel.module.css';
+import LineBadge from './LineBadge';
+
+type Props = Omit<HTMLAttributes<'section'>, 'class' | 'title'> & {
+  title: string;
+  lines: {line: string; company?: string; href?: string; names: string[]}[];
+  label?: string;
+  empty?: string;
+};
+
+const FILTERED = 12;
+const LIMIT = 10;
+
+const {title, lines, label = 'Filtrar líneas', empty, ...attrs} = Astro.props;
+const filtered = lines.length > FILTERED;
+---
+
+<Panel title={title} data-lines {...attrs}>
+  {filtered && <Filter panel placeholder='Filtrá por línea o destino' aria-label={label} hidden />}
+  {lines.length === 0 ? (
+    <p class={panel.note}>{empty}</p>
+  ) : (
+    <ul class={panel.list} data-limit={LIMIT}>
+      {lines.map((l) => {
+        const Row = l.href ? 'a' : 'div';
+        return (
+          <li data-text={folded(`${l.line} ${l.names.join(' ')}`)}>
+            <Row class='row' href={l.href}>
+              <LineBadge line={l.line} company={l.company} size='sm' />{' '}
+              {l.names.length > 0 && (
+                <span class='names'>
+                  {l.names.map((n, i) => (i ? [<span class='sep'>{'\u00a0·'}</span>, ` ${n}`] : n))}
+                </span>
+              )}
+            </Row>
+          </li>
+        );
+      })}
+    </ul>
+  )}
+  {filtered && (
+    <p class={panel.note} data-none hidden>
+      Ninguna línea coincide.
+    </p>
+  )}
+  {lines.length > LIMIT && <MoreButton panel>Ver todas ({quantity(lines.length, 'línea', 'líneas')})</MoreButton>}
+</Panel>
+
+<script>
+  import {searchWords} from '~/lib/format';
+  import {Fold} from '~/lib/ui/fold';
+
+  for (const panel of document.querySelectorAll<HTMLElement>('[data-lines]')) {
+    const list = panel.querySelector<HTMLElement>('[data-limit]');
+    if (!list) continue;
+    const fold = new Fold(list);
+    fold.apply();
+    const input = panel.querySelector<HTMLInputElement>('input');
+    const none = panel.querySelector<HTMLElement>('[data-none]');
+    if (input?.parentElement) input.parentElement.hidden = false;
+    input?.addEventListener('input', () => {
+      const shown = fold.apply(searchWords(input.value));
+      if (none) none.hidden = shown > 0;
+    });
+  }
+</script>
+
+<style>
+  .row {
+    display: grid;
+    grid-template-columns: 4.25rem minmax(0, 1fr);
+    align-items: center;
+    justify-items: start;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    transition: background-color 120ms var(--ease-out);
+
+    @media (hover: hover) {
+      &:hover {
+        text-decoration: none;
+        background: var(--hover);
+      }
+    }
+
+    &:active {
+      text-decoration: none;
+      background: var(--press);
+    }
+  }
+
+  .names {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    font-size: var(--text-base);
+    color: var(--text-secondary);
+  }
+
+  .sep {
+    margin-inline: 0.5em;
+  }
+</style>

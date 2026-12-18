@@ -379,10 +379,12 @@ impl LineCourse {
         SELECT v.*, r.route_long_name, COALESCE(r.company, lc.company) AS company,
                (SELECT count(*) FROM trips t
                 WHERE t.region = v.region AND t.provider = v.provider AND t.variant_id = v.variant_id) AS trips,
-               (SELECT count(*) FROM trips t
+               (SELECT GREATEST(count(*) FILTER (WHERE c.monday), count(*) FILTER (WHERE c.tuesday),
+                                count(*) FILTER (WHERE c.wednesday), count(*) FILTER (WHERE c.thursday),
+                                count(*) FILTER (WHERE c.friday))
+                FROM trips t
                 JOIN calendar c ON c.region = t.region AND c.provider = t.provider AND c.service_id = t.service_id
-                WHERE t.region = v.region AND t.provider = v.provider AND t.variant_id = v.variant_id
-                  AND (c.monday OR c.tuesday OR c.wednesday OR c.thursday OR c.friday)) AS workdays,
+                WHERE t.region = v.region AND t.provider = v.provider AND t.variant_id = v.variant_id) AS workdays,
                (SELECT count(*) FROM variant_stops s
                 WHERE s.region = v.region AND s.provider = v.provider AND s.variant_id = v.variant_id) AS stops,
                EXISTS (SELECT 1 FROM variant_stops s WHERE s.region = v.region AND s.provider = v.provider
@@ -394,7 +396,7 @@ impl LineCourse {
       )
       SELECT provider || '-' || route_id AS route_id, route_long_name, company, direction_id, shape_id, destination,
              origin,
-             sum(workdays)::int8 AS trips, bool_or(serves) AS serves,
+             sum(workdays)::int8 AS trips, max(stops)::int8 AS stops, bool_or(serves) AS serves,
              array_agg(provider || '-' || variant_id ORDER BY workdays DESC, trips DESC, stops DESC, variant_id) AS variants
       FROM counted
       GROUP BY provider, route_id, route_long_name, company, direction_id, shape_id, destination, origin

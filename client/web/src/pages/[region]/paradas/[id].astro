@@ -12,17 +12,19 @@ import {
   stopKicker,
 } from '~/lib/domain/providers';
 import {fullyListed, packTimes, peakNote, spanSentences} from '~/lib/domain/timetable';
-import {fullStopName, rawId} from '~/lib/format';
+import {folded, fullStopName, quantity, rawId} from '~/lib/format';
 import LineBadge from '~/lib/line/LineBadge';
 import Arrivals from '~/lib/stop/Arrivals';
 import FullTimetable from '~/lib/stop/FullTimetable';
 import Timetable from '~/lib/stop/Timetable.astro';
 import {crumbs} from '~/lib/ui/crumbs';
 import Crumbs from '~/lib/ui/Crumbs.astro';
+import Filter from '~/lib/ui/Filter.astro';
 import Footer from '~/lib/ui/Footer.astro';
 import Header from '~/lib/ui/Header.astro';
 import {href} from '~/lib/ui/href';
 import MapLink from '~/lib/ui/MapLink.astro';
+import MoreButton from '~/lib/ui/MoreButton.astro';
 import SourceCredit from '~/lib/ui/SourceCredit';
 import {lineCompanies, lineHomes, lineHref, stopPaths, stopTimetables, type StopRef} from '../../_paths';
 
@@ -39,7 +41,7 @@ const linesOf = (s: Sibling) =>
     line: l.line,
     company: companies.get(`${l.provider}:${l.line}`),
     destinations: l.destinations.join(' · '),
-    href: hasLines(l.provider) ? lineHref(homes, l.provider, l.line) : undefined,
+    href: hasLines(l.provider) ? lineHref(homes, l.provider, l.line, shelter) : undefined,
   }));
 const timetables = await stopTimetables(region.id);
 const timetableOf = (s: Sibling) =>
@@ -78,6 +80,11 @@ const trail = crumbs(
   {name: 'Paradas', href: href.stops(region.path)},
   {name: numbered ? `Parada ${number}` : place, href: href.stop(region.path, shelter)}
 );
+
+const FILTERED = 12;
+const LIMITS = {arrivals: 8, lines: 10, timetables: 6};
+const services = (s: Sibling) => s.lines.reduce((n, l) => n + Math.max(1, l.destinations.length), 0);
+const timetablesId = (s: Sibling) => `horarios-${href.stopSegment(s.id)}`;
 
 const busStop = {
   '@type': 'BusStop',
@@ -123,21 +130,36 @@ const busStop = {
 
     {siblings.map((s) => (
       <div class='arrivals' data-sibling={s.id} hidden={s.id !== stop.stop_id}>
-        <Arrivals client:visible stopId={s.id} split={mainService(s.services) === 'inter'} />
+        <Arrivals
+          client:visible
+          stopId={s.id}
+          split={mainService(s.services) === 'inter'}
+          limit={LIMITS.arrivals}
+          skeleton={Math.max(1, Math.min(services(s), LIMITS.arrivals))}
+          timetables={timetableOf(s).length > 0 ? `#${timetablesId(s)}` : undefined}
+        />
       </div>
     ))}
 
-    <MapLink href={href.map({parada: stop.stop_id})} title='Ver en el mapa' sub='Dónde vienen los buses, en vivo' />
+    <MapLink href={href.map({parada: stop.stop_id})}>Ver en el mapa</MapLink>
 
     {siblings.map((s) => (
       <section data-sibling={s.id} hidden={s.id !== stop.stop_id}>
         <h2>Líneas que paran acá</h2>
+        {s.lines.length > FILTERED && (
+          <Filter
+            placeholder='Filtrá por línea o destino'
+            aria-label='Filtrar líneas y horarios'
+            data-filter={s.id}
+            hidden
+          />
+        )}
         {s.lines.length === 0 ? (
           <p class='note'>Ninguna línea registrada en esta parada.</p>
         ) : (
-          <ul class='rows lines'>
+          <ul class='rows lines' data-group={s.id} data-limit={LIMITS.lines}>
             {linesOf(s).map((line) => (
-              <li>
+              <li data-text={folded(`${line.line} ${line.destinations}`)}>
                 {line.href ? (
                   <a href={line.href}>
                     <LineBadge line={line.line} company={line.company} size='sm' />{' '}
@@ -153,6 +175,12 @@ const busStop = {
             ))}
           </ul>
         )}
+        {s.lines.length > LIMITS.lines && (
+          <MoreButton>Ver todas ({quantity(s.lines.length, 'línea', 'líneas')})</MoreButton>
+        )}
+        <p class='note' data-none hidden>
+          Ninguna línea coincide.
+        </p>
       </section>
     ))}
 
@@ -170,31 +198,36 @@ const busStop = {
     {siblings.map(
       (s) =>
         timetableOf(s).length > 0 && (
-          <section class='timetables' data-sibling={s.id} hidden={s.id !== stop.stop_id}>
+          <section class='timetables' id={timetablesId(s)} data-sibling={s.id} hidden={s.id !== stop.stop_id}>
             <h2>Horarios de un día típico</h2>
             {[...spanSentences(timetableOf(s)), peakNote(timetableOf(s))].filter(Boolean).map((sentence) => (
               <p class='note'>{sentence}</p>
             ))}
-            {timetableOf(s).map((t) => (
-              <article>
-                <h3>
-                  <LineBadge line={t.line} company={companies.get(`${t.provider}:${t.line}`)} size='sm' />{' '}
-                  {t.destination && <span>hacia {t.destination}</span>}
-                </h3>
-                <Timetable timetable={t} />
-                {!fullyListed(t) && (
-                  <FullTimetable
-                    client:visible
-                    line={t.line}
-                    provider={t.provider}
-                    company={companies.get(`${t.provider}:${t.line}`)}
-                    destination={t.destination}
-                    stop={name}
-                    times={packTimes(t)}
-                  />
-                )}
-              </article>
-            ))}
+            <div class='cards' data-group={s.id} data-limit={LIMITS.timetables}>
+              {timetableOf(s).map((t) => (
+                <article data-text={folded(`${t.line} ${t.destination ?? ''}`)}>
+                  <h3>
+                    <LineBadge line={t.line} company={companies.get(`${t.provider}:${t.line}`)} size='sm' />{' '}
+                    {t.destination && <span>hacia {t.destination}</span>}
+                  </h3>
+                  <Timetable timetable={t} />
+                  {!fullyListed(t) && (
+                    <FullTimetable
+                      client:visible
+                      line={t.line}
+                      provider={t.provider}
+                      company={companies.get(`${t.provider}:${t.line}`)}
+                      destination={t.destination}
+                      stop={name}
+                      times={packTimes(t)}
+                    />
+                  )}
+                </article>
+              ))}
+            </div>
+            {timetableOf(s).length > LIMITS.timetables && (
+              <MoreButton>Ver todas ({quantity(timetableOf(s).length, 'planilla', 'planillas')})</MoreButton>
+            )}
           </section>
         )
     )}
@@ -205,6 +238,8 @@ const busStop = {
 </Base>
 
 <script>
+  import {folded} from '~/lib/format';
+
   const head = document.querySelector<HTMLElement>('.head');
   const tabs = [...document.querySelectorAll<HTMLButtonElement>('[data-sibling-tab]')];
   const initial = tabs.find((t) => t.getAttribute('aria-pressed') === 'true');
@@ -226,6 +261,48 @@ const busStop = {
 
   const linked = tabs.find((t) => `#${t.dataset.segment}` === location.hash);
   if (linked) select(linked);
+
+  const groups = [...document.querySelectorAll<HTMLElement>('[data-group]')].map((list) => ({
+    list,
+    items: [...list.querySelectorAll<HTMLElement>(':scope > [data-text]')],
+    limit: Number(list.dataset.limit),
+    more: list.parentElement?.querySelector<HTMLButtonElement>(':scope > [data-more]'),
+    open: false,
+  }));
+
+  function fold(sibling: string | undefined, words: string[] = []) {
+    let matches = 0;
+    for (const group of groups) {
+      if (sibling && group.list.dataset.group !== sibling) continue;
+      let shown = 0;
+      for (const item of group.items) {
+        const match = words.every((w) => item.dataset.text?.includes(w));
+        if (match) shown++;
+        item.hidden = !match || (!words.length && !group.open && shown > group.limit);
+      }
+      matches += shown;
+      const folded = !words.length && !group.open && shown > group.limit;
+      group.list.toggleAttribute('data-folded', folded);
+      if (group.more) group.more.hidden = !folded;
+    }
+    return matches;
+  }
+
+  fold(undefined);
+  for (const group of groups) {
+    group.more?.addEventListener('click', () => {
+      group.open = true;
+      fold(group.list.dataset.group);
+    });
+  }
+  for (const input of document.querySelectorAll<HTMLInputElement>('[data-filter]')) {
+    input.hidden = false;
+    const none = input.parentElement?.querySelector<HTMLElement>('[data-none]');
+    input.addEventListener('input', () => {
+      const shown = fold(input.dataset.filter, folded(input.value).split(/\s+/).filter(Boolean));
+      if (none) none.hidden = shown > 0;
+    });
+  }
 </script>
 
 <style>
@@ -333,8 +410,18 @@ const busStop = {
     font-size: var(--text-base);
   }
 
+  .lines[data-folded] {
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 3rem), transparent);
+  }
+
+  .cards {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
   .timetables {
-    article {
+    article:not([hidden]) {
       display: flex;
       flex-direction: column;
       gap: var(--space-2);

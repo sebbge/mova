@@ -1,8 +1,7 @@
 import {createResource, Show} from 'solid-js';
 import {api} from '~/lib/api/client';
+import {quantity} from '~/lib/format';
 import styles from './LiveBuses.module.css';
-
-const count = (n: number) => n.toLocaleString('es-UY');
 
 export default function LiveBuses(props: {region: string}) {
   // null: no figure to show
@@ -22,7 +21,7 @@ export default function LiveBuses(props: {region: string}) {
           {(n) => (
             <>
               <span class={styles.dot} aria-hidden='true' />
-              {count(n())} {n() === 1 ? 'bus' : 'buses'} en vivo ahora
+              {quantity(n(), 'bus', 'buses')} en vivo ahora
             </>
           )}
         </Show>
