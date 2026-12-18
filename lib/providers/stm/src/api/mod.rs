@@ -1,5 +1,6 @@
 // https://api.montevideo.gub.uy/apidocs/publictransport
 mod auth;
+pub mod cutcsa;
 pub mod models;
 use self::auth::StmAuth;
 use self::models::{StmLineBus, StmLineVariant, StmUpcomingBus, Subsystem};
@@ -240,16 +241,31 @@ type FleetCell = Arc<OnceCell<Arc<[StmLineBus]>>>;
 impl StmApi {
   const FLEET_TTL: Duration = Duration::from_secs(8);
 
+  const RECENT: Duration = Duration::from_secs(30);
+
   pub async fn buses(&self, subsystems: &[Subsystem]) -> Result<Vec<BusEntry>> {
-    let cell = self.fleet_cell();
-    let fleet = match cell.get_or_try_init(|| self.fetch_fleet()).await {
-      Ok(fleet) => fleet.clone(),
-      Err(e) => {
-        self.forget_fleet(&cell);
-        return Err(e);
-      }
-    };
+    let fleet = self.fleet().await?;
     Ok(fleet.iter().filter(|b| subsystems.contains(&b.subsystem)).cloned().map(BusEntry::from).collect())
+  }
+
+  pub async fn recent_fleet(&self) -> Result<Arc<[StmLineBus]>> {
+    if let Ok(fleet) = self.fleet.lock()
+      && let Some((at, cell)) = fleet.as_ref()
+      && at.elapsed() < Self::RECENT
+      && let Some(buses) = cell.get()
+    {
+      return Ok(buses.clone());
+    }
+    self.fleet().await
+  }
+
+  async fn fleet(&self) -> Result<Arc<[StmLineBus]>> {
+    let cell = self.fleet_cell();
+    let fleet = cell.get_or_try_init(|| self.fetch_fleet()).await.cloned();
+    if fleet.is_err() {
+      self.forget_fleet(&cell);
+    }
+    fleet
   }
 
   fn fleet_cell(&self) -> FleetCell {

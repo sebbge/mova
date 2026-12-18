@@ -70,7 +70,7 @@ mod tests {
   use crate::sdk::geo::Point;
   use crate::sdk::provider::Provider;
   use crate::sdk::region::Region;
-  use crate::sdk::vehicles::StopRef;
+  use crate::sdk::vehicles::{Features, StopRef};
 
   fn reading(minute: u32, stop: &str) -> BusEntry {
     use chrono::TimeZone;
@@ -89,9 +89,7 @@ mod tests {
       delay_min: None,
       stop: Some(StopRef { id: format!("ma-{stop}"), name: "RINCON".into() }),
       next_stop: None,
-      access: None,
-      emissions: None,
-      thermal_comfort: None,
+      features: Features::default(),
     }
   }
 

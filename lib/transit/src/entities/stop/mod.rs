@@ -10,7 +10,7 @@ use super::bus::{Bus, BusFreshness, Line};
 use crate::sdk::arrivals::{UpcomingArrival, UpcomingByLine};
 use crate::sdk::geo::Point;
 use crate::sdk::provider::Service;
-use crate::sdk::vehicles::BusEntry;
+use crate::sdk::vehicles::{BusEntry, Features};
 
 pub(crate) use corridor::forget_shapes;
 pub use key::StopKey;
@@ -171,6 +171,7 @@ pub struct StopArrival {
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
 pub struct Estimates {
   pub upcoming_s: Option<f64>,
+  pub operator_s: Option<f64>,
   pub corridor_s: Option<f64>,
   pub schedule_s: Option<f64>,
   pub fallback_s: Option<f64>,
@@ -180,7 +181,9 @@ pub struct Estimates {
 
 impl Estimates {
   fn is_empty(&self) -> bool {
-    [self.upcoming_s, self.corridor_s, self.schedule_s, self.fallback_s, self.carried_s].iter().all(Option::is_none)
+    [self.upcoming_s, self.operator_s, self.corridor_s, self.schedule_s, self.fallback_s, self.carried_s]
+      .iter()
+      .all(Option::is_none)
   }
 }
 
@@ -277,15 +280,6 @@ impl StopArrival {
     (self.eta.is_none() && self.stop_position.is_none(), self.eta.unwrap_or_default(), !self.live)
   }
 
-  /// STM arrivals overestimate past the first minutes (`tools/benchmark/eta`)
-  const UPCOMING_EXACT_S: i64 = 120;
-  const UPCOMING_FACTOR: f64 = 0.75;
-
-  fn calibrated_upcoming(secs: i64) -> i64 {
-    let tail = (secs - Self::UPCOMING_EXACT_S).max(0) as f64 * Self::UPCOMING_FACTOR;
-    ((secs.min(Self::UPCOMING_EXACT_S) as f64 + tail) / 60.0).round().max(0.0) as i64
-  }
-
   /// Commercial speed without schedule
   const FALLBACK_KMH: f64 = 15.0;
   const PLAUSIBLE_KMH: std::ops::RangeInclusive<f64> = 3.0..=60.0;
@@ -324,15 +318,23 @@ impl StopArrival {
   }
 
   pub fn from_upcoming(u: &UpcomingArrival) -> Self {
+    let mut seen = BusEntry { stop: None, next_stop: None, ..u.bus.clone() };
+    if let Some(operator) = &u.operator {
+      seen.features = Features::settle(&[&seen.features, operator]);
+    }
     Self {
-      eta: u.eta_s.map(Self::calibrated_upcoming),
+      eta: u.eta_s.map(|s| (s as f64 / 60.0).round().max(0.0) as i64),
       live: true,
       zonal: false,
       interpolated: false,
       stop_position: None,
       source: ArrivalSource::Upcoming,
-      estimates: Estimates { upcoming_s: u.eta_s.map(|s| s as f64), ..Default::default() },
-      bus: Some(Bus::live(BusEntry { stop: None, next_stop: None, ..u.bus.clone() })),
+      estimates: Estimates {
+        upcoming_s: u.authority_s.map(|s| s as f64),
+        operator_s: u.operator_s.map(|s| s as f64),
+        ..Default::default()
+      },
+      bus: Some(Bus::live(seen)),
     }
   }
 }
@@ -378,6 +380,9 @@ impl StopLine {
         let destination =
           u.bus.shape_id.as_ref().and_then(|s| headsigns.get(s)).cloned().or_else(|| u.bus.destination.clone());
         let mut arrival = StopArrival::from_upcoming(u);
+        if let Some(bus) = arrival.bus.as_mut() {
+          state.units.bind(scope, bus);
+        }
         // corridor pace wins over the provider API
         if let Some(shape) = u.bus.shape_id.as_deref() {
           arrival.estimates.corridor_s = corridor::eta_secs(state, scope, shape, &u.bus.location, at).await;

@@ -64,7 +64,7 @@ mod tests {
     let bus = parse(collection.to_string().as_bytes(), "ROCHA", now).unwrap().pop().unwrap().into_bus(|_, _| None);
     assert_eq!((bus.id.as_str(), bus.line.as_str()), ("ROCHA:2029", "131"));
     assert_eq!((bus.location.lat, bus.location.lng), (-34.4760625, -54.3177163));
-    assert!(bus.access.is_none());
+    assert!(bus.features.access.is_none());
     assert!(parse(b"", "ROCHA", now).is_err());
   }
 }

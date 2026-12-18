@@ -14,12 +14,12 @@ mod error;
 pub use error::{Error, Result};
 
 pub mod prelude {
-  pub use crate::arrivals::{Arrivals, UpcomingArrival, UpcomingByLine};
+  pub use crate::arrivals::{Arrivals, Calibration, UpcomingArrival, UpcomingByLine};
   pub use crate::fares::{Category, FarePrice, FareProduct, FareScope, Fares, Payment};
   pub use crate::feed::{Feed, LinesByStop, Platform, Static, StopName};
   pub use crate::geo::Point;
-  pub use crate::provider::{Attribution, Profile, Provider, Service};
+  pub use crate::provider::{Attribution, Profile, Provider, Register, Service};
   pub use crate::region::Region;
-  pub use crate::vehicles::{BusEntry, Fleet, StopRef};
+  pub use crate::vehicles::{Access, BusEntry, Emissions, Features, Fleet, StopRef};
   pub use crate::{Error, Result, format, http};
 }

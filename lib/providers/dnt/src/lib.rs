@@ -5,7 +5,7 @@ mod api;
 mod names;
 mod provider;
 
-use mova_provider_stm::{StmApi, StmFleet, Subsystem};
+use mova_provider_stm::{CutcsaApi, CutcsaArrivals, StmApi, StmFleet, Subsystem};
 use std::sync::Arc;
 
 const URUGUAY: &[Region] = &[
@@ -30,13 +30,15 @@ const URUGUAY: &[Region] = &[
   Region::UyTt,
 ];
 
-pub fn metropolitan(im: Arc<StmApi>) -> Result<Provider> {
+pub fn metropolitan(im: Arc<StmApi>, cutcsa: Arc<CutcsaApi>) -> Result<Provider> {
+  let units = Some(mova_provider_stm::register()?);
   Ok(
     Provider::new("dnt", "DNT", Region::UyMo, &[Region::UyMo, Region::UyCa, Region::UySj, Region::UyFd])
       .long_name("Dirección Nacional de Transporte")
-      .profile(Profile { service: Service::Suburban, massive: true, ..Profile::default() })
+      .profile(Profile { service: Service::Suburban, massive: true, units, ..Profile::default() })
       .feed(provider::Dnt::new()?)
-      .fleet(StmFleet::new(im, &[Subsystem::SanJose, Subsystem::Metropolitan])),
+      .fleet(StmFleet::new(im.clone(), &[Subsystem::SanJose, Subsystem::Metropolitan]))
+      .arrivals(CutcsaArrivals::suburban(cutcsa, im)),
   )
 }
 

@@ -116,12 +116,14 @@ impl Server {
     };
     // stm, canelones and dnt share its quota
     let im = Arc::new(stm::StmApi::new(im).unwrap_or_else(|e| panic!("im: invalid config: {e:?}")));
+    let cutcsa = stm::CutcsaConfig { api_url: var("CUTCSA_URL"), key: var("CUTCSA_KEY") };
+    let cutcsa = Arc::new(stm::CutcsaApi::new(cutcsa).unwrap_or_else(|e| panic!("cutcsa: invalid config: {e:?}")));
     let base = |key: &str| busmatick::BusmatickConfig { base: var(key) };
 
     [
-      ("stm", stm::provider(im.clone())),
+      ("stm", stm::provider(im.clone(), cutcsa.clone())),
       ("canelones", stm::canelones(im.clone())),
-      ("dnt", dnt::metropolitan(im)),
+      ("dnt", dnt::metropolitan(im, cutcsa)),
       ("inter", dnt::interdepartmental()),
       ("codesa", busmatick::codesa(base("CODESA_URL"))),
       ("mdoturismo", busmatick::mdoturismo(base("MDOTURISMO_URL"))),

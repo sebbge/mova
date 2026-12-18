@@ -1,5 +1,5 @@
 use crate::sdk::region::Region;
-use crate::sdk::{arrivals::Arrivals, provider::Provider, vehicles::Fleet};
+use crate::sdk::{arrivals::Arrivals, provider::Provider, provider::Register, vehicles::Fleet};
 
 use std::sync::Arc;
 
@@ -25,5 +25,9 @@ impl Scope {
 
   pub fn tracked(&self) -> bool {
     self.handle.profile.tracked
+  }
+
+  pub fn units(&self) -> Option<&Register> {
+    self.handle.profile.units.as_ref()
   }
 }

@@ -17,12 +17,30 @@
   }
 }
 
+.figure {
+  position: relative;
+  margin: 0;
+}
+
 .photo {
   display: block;
   width: 100%;
   aspect-ratio: 16 / 9;
   object-fit: cover;
   background: var(--service-divider);
+}
+
+.credit {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  max-width: 100%;
+  padding: 2px var(--space-2);
+  border-top-left-radius: var(--radius-sm);
+  background: var(--photo-scrim);
+  color: var(--photo-scrim-on);
+  font-size: 0.6875rem;
+  line-height: 1.4;
 }
 
 .identity {
@@ -38,6 +56,13 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
+}
+
+.vehicle {
+  margin: 0;
+  color: var(--service-on-muted);
+  font-size: var(--text-sm);
+  font-weight: 500;
 }
 
 .logo {

@@ -43,6 +43,14 @@ export default function BusSheet(props: {
 
   const [failedPhoto, setFailedPhoto] = createSignal<string>();
   const photo = () => (props.bus.photo_url !== failedPhoto() ? props.bus.photo_url : undefined);
+  const credit = () =>
+    [
+      props.bus.photo_of_model && 'Foto ilustrativa del modelo',
+      props.bus.photo_credit && `Foto: ${props.bus.photo_credit}`,
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  const vehicle = () => [props.bus.model, props.bus.year].filter(Boolean).join(' · ');
 
   // 0 when stopped
   const speed = () => (props.bus.still ? 0 : props.bus.speed === undefined ? undefined : Math.round(props.bus.speed));
@@ -90,12 +98,17 @@ export default function BusSheet(props: {
         style={{'--list': companyListVar(props.bus.company), '--route': company()}}>
         <Show when={photo()}>
           {(src) => (
-            <img
-              class={styles.photo}
-              src={src()}
-              alt={`Unidad ${props.bus.unit} de ${props.bus.company}`}
-              onError={() => setFailedPhoto(src())}
-            />
+            <figure class={styles.figure}>
+              <img
+                class={styles.photo}
+                src={src()}
+                alt={`${props.bus.model ?? 'Unidad'} de ${props.bus.company}`}
+                onError={() => setFailedPhoto(src())}
+              />
+              <Show when={credit()}>
+                <figcaption class={styles.credit}>{credit()}</figcaption>
+              </Show>
+            </figure>
           )}
         </Show>
 
@@ -136,6 +149,9 @@ export default function BusSheet(props: {
               </Show>
             </div>
           </div>
+          <Show when={vehicle()}>
+            <p class={styles.vehicle}>{vehicle()}</p>
+          </Show>
           <MetaIcons bus={props.bus} labeled />
         </section>
 

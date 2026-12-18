@@ -101,9 +101,7 @@ impl Service {
       delay_min,
       stop: None,
       next_stop: None,
-      access: None,
-      emissions: None,
-      thermal_comfort: None,
+      features: Features::default(),
     })
   }
 }

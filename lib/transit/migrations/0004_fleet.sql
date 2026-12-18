@@ -40,3 +40,13 @@ CREATE TABLE fleet_cells (
     seen_on  DATE     NOT NULL,
     PRIMARY KEY (provider, x, y)
 );
+
+-- per physical bus, by claimant
+CREATE TABLE unit_claims (
+    register   TEXT  NOT NULL,
+    bus        TEXT  NOT NULL,
+    claimant   TEXT  NOT NULL,
+    features   JSONB NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (register, bus, claimant)
+);

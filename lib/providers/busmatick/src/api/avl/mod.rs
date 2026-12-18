@@ -131,9 +131,11 @@ impl Marker {
       delay_min: m.delay,
       stop: m.current_stop,
       next_stop: m.next_stop,
-      access: m.accessible.then(|| "ACCESIBLE".to_string()),
-      emissions: m.electric.then(|| "ELÉCTRICO".to_string()),
-      thermal_comfort: None,
+      features: Features {
+        access: m.accessible.then_some(Access::Accessible),
+        emissions: m.electric.then_some(Emissions::Zero),
+        ..Features::default()
+      },
     }
   }
 }

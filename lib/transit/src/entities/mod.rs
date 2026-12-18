@@ -9,3 +9,4 @@ pub mod line;
 pub mod place;
 pub mod service_day;
 pub mod stop;
+pub mod unit;

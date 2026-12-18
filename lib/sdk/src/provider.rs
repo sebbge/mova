@@ -2,7 +2,8 @@ use crate::arrivals::Arrivals;
 use crate::fares::Fares;
 use crate::feed::Feed;
 use crate::region::Region;
-use crate::vehicles::Fleet;
+use crate::vehicles::{Curated, Fleet};
+use crate::{Error, Result};
 
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -44,6 +45,11 @@ impl Provider {
     Self { profile, ..self }
   }
 
+  pub fn own_units(self) -> Self {
+    let units = Some(Register::new(self.id));
+    Self { profile: Profile { units, ..self.profile }, ..self }
+  }
+
   pub fn feed(self, feed: impl Feed + 'static) -> Self {
     Self { feed: Some(Arc::new(feed)), ..self }
   }
@@ -72,6 +78,7 @@ pub struct Profile {
   pub tracked: bool,
   /// An empty fleet is an outage
   pub massive: bool,
+  pub units: Option<Register>,
 }
 
 impl Profile {
@@ -89,7 +96,24 @@ impl Default for Profile {
       partial: false,
       tracked: false,
       massive: false,
+      units: None,
     }
+  }
+}
+
+pub struct Register {
+  pub id: &'static str,
+  pub curated: Vec<Curated>,
+}
+
+impl Register {
+  pub const fn new(id: &'static str) -> Self {
+    Self { id, curated: Vec::new() }
+  }
+
+  pub fn curated(id: &'static str, json: &str) -> Result<Self> {
+    let curated = serde_json::from_str(json).map_err(|e| Error::Config(format!("{id} units: {e}")))?;
+    Ok(Self { id, curated })
   }
 }
 

@@ -11,6 +11,7 @@ use self::cache::Cache;
 pub use self::cache::Encoding;
 use self::entities::coverage::Footprint;
 use self::entities::stop::Timetables;
+use self::entities::unit::Units;
 pub use self::error::{Error, Result};
 use self::health::Health;
 pub use self::health::{Reason, Snapshot, Stage};
@@ -41,6 +42,7 @@ pub struct Network {
   health: Health,
   footprint: Footprint,
   timetables: Timetables,
+  units: Units,
   rebuild_webhook: Option<String>,
   infer_stops: Vec<String>,
   synced: tokio::sync::watch::Sender<u64>,
@@ -68,6 +70,7 @@ impl Transit {
     let versions: Vec<(String, String)> =
       sqlx::query_as("SELECT provider, version FROM gtfs_metadata").fetch_all(&postgres).await?;
     let gtfs_versions = Arc::new(tokio::sync::RwLock::new(versions.into_iter().collect()));
+    let units = Units::load(&postgres).await;
 
     let redis = redis::Client::open(redis_url)
       .map_err(|e| Error::Config(format!("invalid REDIS_URL: {e}")))?
@@ -102,6 +105,7 @@ impl Transit {
       health: Health::default(),
       footprint: Footprint::default(),
       timetables: Timetables::default(),
+      units,
       rebuild_webhook,
       infer_stops,
       synced,

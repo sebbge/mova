@@ -132,7 +132,7 @@ export default function BusPin(props: {
             trail={
               <For each={metaTags(props.bus)}>
                 {(tag) => (
-                  <span class={styles.meta} style={{'--meta': `var(--meta-${tag.kind}-deep)`}}>
+                  <span class={styles.meta} style={{'--meta': `var(--meta-${tag.tone}-deep)`}}>
                     <MetaIcon kind={tag.kind} size={12} />
                   </span>
                 )}

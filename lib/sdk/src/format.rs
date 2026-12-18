@@ -1,14 +1,6 @@
 const PARTICLES: &[&str] =
   &["y", "e", "o", "u", "de", "del", "la", "las", "el", "los", "al", "a", "en", "por", "con", "para", "sin"];
 
-pub fn sentence_case(s: &str) -> String {
-  let mut chars = s.chars();
-  match chars.next() {
-    None => String::new(),
-    Some(first) => first.to_uppercase().collect::<String>() + &chars.as_str().to_lowercase(),
-  }
-}
-
 pub fn line_name(raw: &str) -> String {
   raw.trim().to_uppercase()
 }

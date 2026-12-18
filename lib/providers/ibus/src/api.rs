@@ -131,9 +131,7 @@ impl LiveBus {
       delay_min: None,
       stop: None,
       next_stop: None,
-      access: None,
-      emissions: None,
-      thermal_comfort: None,
+      features: Features::default(),
     })
   }
 

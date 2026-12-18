@@ -8,6 +8,9 @@ export interface Point {
 
 export type BusFreshness = 'live' | 'low_precision' | 'imprecise';
 
+export type Access = 'low_floor' | 'lift' | 'accessible' | 'step' | 'inaccessible';
+export type Emissions = 'zero' | 'low' | `euro${number}`;
+
 export interface Bus {
   id: string;
   unit: string;
@@ -23,9 +26,11 @@ export interface Bus {
   line_company?: string;
   shape_id?: string;
   timestamp?: string;
-  access?: string;
-  emissions?: string;
-  thermal_comfort?: string;
+  access?: Access;
+  emissions?: Emissions;
+  air_conditioning?: boolean;
+  heating?: boolean;
+  usb?: boolean;
   delay_min?: number;
   bearing_deg?: number;
   stop?: StopRef;
@@ -33,7 +38,11 @@ export interface Bus {
   freshness: BusFreshness;
   still: boolean;
   past_stop: boolean;
+  model?: string;
+  year?: number;
   photo_url?: string;
+  photo_credit?: string;
+  photo_of_model?: boolean;
   logo_url?: string;
 }
 

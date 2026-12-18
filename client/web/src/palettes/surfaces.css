@@ -14,6 +14,9 @@
   --skeleton-sheen: oklch(0.968 0.004 286.33);
   --scrollbar: oklch(0 0 0 / 0.2);
   --sheet: oklch(1 0 0);
+  /* over photos */
+  --photo-scrim: oklch(0 0 0 / 0.55);
+  --photo-scrim-on: oklch(1 0 0 / 0.9);
   --map-control: var(--surface);
   --map-control-hover: color-mix(in srgb, var(--map-control), var(--text-primary) 6%);
   --shadow: 0 1px 3px oklch(0 0 0 / 0.1);

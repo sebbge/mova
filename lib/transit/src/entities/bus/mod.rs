@@ -9,6 +9,8 @@ mod repository;
 pub struct Bus {
   #[serde(flatten)]
   pub seen: BusEntry,
+  #[serde(flatten)]
+  pub card: UnitCard,
 
   pub headsign: Option<String>,
   pub service: Option<Service>,
@@ -44,11 +46,12 @@ impl BusFreshness {
 
 //# Line def
 use super::stop::{StopKey, StopPass};
+use super::unit::Claimant;
 use crate::cache::Tracked;
 use crate::sdk::arrivals::UpcomingByLine;
 use crate::sdk::geo::Point;
 use crate::sdk::provider::Service;
-use crate::sdk::vehicles::{BusEntry, StopRef};
+use crate::sdk::vehicles::{BusEntry, StopRef, UnitCard};
 
 use std::time::Duration;
 
@@ -107,6 +110,7 @@ impl Bus {
   pub fn live(seen: BusEntry) -> Self {
     Self {
       seen,
+      card: UnitCard::default(),
       headsign: None,
       service: None,
       line_company: None,
@@ -218,6 +222,11 @@ impl Line {
 
   /// Arrival API buses into the pool, known ones only when closer to the stop
   pub async fn observe_upcoming(state: &crate::Transit, scope: &Scope, stop: &Point, upcoming: &mut UpcomingByLine) {
+    let readings = upcoming.values().flatten().map(|u| (u.bus.id.as_str(), &u.bus.features));
+    state.units.learn(&state.db, scope, Claimant::Provider, readings).await;
+    let operator = upcoming.values().flatten().filter_map(|u| Some((u.bus.id.as_str(), u.operator.as_ref()?)));
+    state.units.learn(&state.db, scope, Claimant::Operator, operator).await;
+
     let tracker = state.cache.tracker();
     let now = chrono::Utc::now();
     for u in upcoming.values_mut().flatten() {
@@ -302,6 +311,8 @@ impl Line {
     }
     StopPass::save(&state.db, scope, &passes).await;
     state.footprint.record(&state.db, provider, points).await;
+    let readings = by_line.values().flatten().map(|b| (b.seen.id.as_str(), &b.seen.features));
+    state.units.learn(&state.db, scope, Claimant::Provider, readings).await;
 
     let ghosts = Self::ghosts(tracker, provider, &seen_ids).await;
     tracing::debug!(provider, live = seen_ids.len(), ghosts = ghosts.len(), "[fleet] observed");
@@ -310,6 +321,9 @@ impl Line {
     }
     Self::bind_shapes(&state.db, scope, &mut by_line).await;
     Self::bind_routes(&state.db, scope, &mut by_line).await;
+    for bus in by_line.values_mut().flatten() {
+      state.units.bind(scope, bus);
+    }
 
     Self::remember_companies(&state.db, scope, by_line.values().flatten()).await;
     tracker.publish(provider, by_line).await;
