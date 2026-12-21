@@ -6,23 +6,18 @@
   --track: 1.5rem;
   --band: 4px;
   --route-passed: color-mix(in oklch, var(--route) 40%, transparent);
-  --sheet-header-fg: var(--service-on);
-  --sheet-header-muted: var(--service-on-muted);
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
   margin: 0 calc(var(--gutter) * -1);
-  padding-bottom: var(--space-4);
-  background: var(--list);
-  color: var(--service-on);
+  color: var(--text-primary);
 }
 
 .variants {
   flex: 0 0 auto;
   display: flex;
   flex-direction: column;
-  border-bottom: 1px solid var(--service-divider);
 }
 
 .picker {
@@ -48,7 +43,7 @@
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: var(--tracking-label);
-  color: var(--service-on-muted);
+  color: var(--text-secondary);
 }
 
 .current {
@@ -71,7 +66,7 @@
   flex: none;
   width: 1.125rem;
   height: 1.125rem;
-  color: var(--service-on-muted);
+  color: var(--text-secondary);
   stroke-width: 2.5;
   transition: transform 0.2s var(--ease-out);
 }
@@ -92,7 +87,7 @@
     border: 0;
     border-left: 3px solid transparent;
     background: none;
-    color: var(--service-on-muted);
+    color: var(--text-secondary);
     font-size: var(--text-sm);
     text-align: left;
     cursor: pointer;
@@ -100,7 +95,7 @@
 
   .active {
     border-left-color: var(--route);
-    color: var(--service-on);
+    color: var(--text-primary);
     font-weight: 600;
   }
 }
@@ -108,71 +103,81 @@
 @media (hover: hover) {
   .picker:hover:not(:disabled),
   .options button:hover {
-    background: var(--service-hover);
-    color: var(--service-on);
+    background: var(--hover);
+    color: var(--text-primary);
   }
 }
 
 .picker:active:not(:disabled),
 .options button:active {
-  background: var(--service-hover);
-  color: var(--service-on);
+  background: var(--hover);
+  color: var(--text-primary);
 }
 
 .stops {
+  --schedule-height: 3.25rem;
+  position: relative;
   flex: 1 1 auto;
   display: flex;
   flex-direction: column;
   min-height: 0;
-  padding-bottom: var(--space-1);
+}
+
+.scheduled :global(.sheet-scroll) {
+  padding-bottom: calc(var(--schedule-height) + var(--gutter) * 2);
 }
 
 .tabs {
   --tab-accent: var(--route);
+  --tabs-pad: var(--space-2);
 }
 
-.footer {
-  flex: none;
-  padding: var(--space-3) var(--gutter) 0;
-  border-top: 1px solid var(--service-divider);
-}
-
-/* border only */
 .schedule {
+  position: absolute;
+  z-index: 1;
+  right: var(--gutter);
+  bottom: var(--gutter);
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 2px;
-  width: 100%;
-  min-height: var(--tap);
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--service-divider);
+  gap: var(--space-3);
+  max-width: calc(100% - var(--gutter) * 2);
+  min-height: var(--schedule-height);
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--divider);
   border-radius: var(--radius-md);
-  background: none;
-  color: var(--service-on);
+  background: var(--sheet);
+  box-shadow: var(--shadow-raised);
+  color: var(--text-primary);
+  text-align: left;
+  white-space: nowrap;
   cursor: pointer;
-  transition: background 0.15s var(--ease-out);
+  transition: background-color 120ms var(--ease-out);
 
   @media (hover: hover) {
     &:hover {
-      background: var(--service-hover);
+      background: var(--hover);
     }
   }
 
   &:active {
-    background: var(--service-hover);
+    background: var(--hover);
   }
 }
 
-.scheduleTitle {
+.scheduleText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: var(--text-sm);
   font-weight: 600;
+  line-height: 1.25;
 }
 
 .scheduleFor {
-  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--service-on-muted);
+  color: var(--text-secondary);
   font-size: var(--text-xs);
+  font-weight: 500;
 }

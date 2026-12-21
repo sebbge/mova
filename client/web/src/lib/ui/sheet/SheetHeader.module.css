@@ -77,6 +77,7 @@
   &:global(.shimmer) {
     width: 7ch;
     height: var(--text-sm);
+    margin-block: calc((1lh - var(--text-sm)) / 2);
   }
 }
 
@@ -86,6 +87,7 @@
   &:global(.shimmer) {
     width: 65%;
     height: var(--text-lg);
+    margin-block: calc((1lh - var(--text-lg)) / 2);
   }
 }
 
@@ -97,5 +99,6 @@
   &:global(.shimmer) {
     width: 45%;
     height: var(--text-sm);
+    margin-block: calc((1lh - var(--text-sm)) / 2);
   }
 }

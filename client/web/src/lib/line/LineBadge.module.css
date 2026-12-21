@@ -22,8 +22,13 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: oklch(from var(--badge) max(min(l, 0.54), l * clamp(0, (l - 0.62) * 1000, 1)) c h);
+  background: var(--pill);
   color: var(--service-header-on);
+  -webkit-text-stroke: 0.06em
+    oklch(
+      from var(--pill) min(var(--company-pill-outline-lightness-max), calc(l - var(--company-pill-outline-depth))) c h
+    );
+  paint-order: stroke fill;
   border-radius: var(--radius-sm);
 
   &.sm {

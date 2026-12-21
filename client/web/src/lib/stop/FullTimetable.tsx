@@ -40,10 +40,7 @@ export default function FullTimetable(props: {
         <Show when={day()}>
           {(d) => (
             <>
-              <button
-                class={`${sheet.nav} ${sheet.close} ${styles.close}`}
-                onClick={() => dialog?.close()}
-                aria-label='Cerrar'>
+              <button class={`${sheet.nav} ${sheet.close}`} onClick={() => dialog?.close()} aria-label='Cerrar'>
                 <Icon svg={cross} size={20} />
               </button>
               <div class={styles.body}>
@@ -56,7 +53,6 @@ export default function FullTimetable(props: {
                   schedule={scheduleOf(props.times, d())}
                   failed={false}
                   onDay={setDay}
-                  neutral
                 />
               </div>
             </>

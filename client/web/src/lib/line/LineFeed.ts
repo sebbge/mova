@@ -26,6 +26,8 @@ export class LineFeed {
   readonly #setSchedule: Setter<RouteSchedule | null>;
   readonly #scheduleFailed: Accessor<boolean>;
   readonly #setScheduleFailed: Setter<boolean>;
+  readonly #schedules = new Map<DayType | 'today', {schedule: RouteSchedule; at: number}>();
+  #schedulesOf = '';
 
   constructor() {
     [this.#times, this.#setTimes] = createSignal<(number | null)[]>([]);
@@ -161,20 +163,34 @@ export class LineFeed {
 
   // today without day
   followSchedule(shape: Variant | null, stopRef: string | null, day: DayType | null): Stop {
-    this.#setSchedule(null);
     this.#setScheduleFailed(false);
-    if (!shape || !stopRef) return;
+    if (!shape || !stopRef) {
+      this.#setSchedule(null);
+      return;
+    }
+    const of = `${shape.route_id}:${shape.direction_id}:${stopRef}`;
+    if (of !== this.#schedulesOf) {
+      this.#schedules.clear();
+      this.#schedulesOf = of;
+    }
+    const key = day ?? 'today';
+    const cached = this.#schedules.get(key);
+    this.#setSchedule(cached?.schedule ?? null);
     const controller = new AbortController();
     const at = {direction: shape.direction_id, stop: stopRef, day};
     const load = async () => {
       try {
-        this.#setSchedule(await api.routeSchedule(shape.route_id, at, {signal: controller.signal}));
+        const schedule = await api.routeSchedule(shape.route_id, at, {signal: controller.signal});
+        const entry = {schedule, at: Date.now()};
+        this.#schedules.set(key, entry);
+        this.#schedules.set(schedule.day, entry);
+        this.#setSchedule(schedule);
         this.#setScheduleFailed(false);
       } catch {
         if (!controller.signal.aborted) this.#setScheduleFailed(true);
       }
     };
-    void load();
+    if (!cached || Date.now() - cached.at >= LineFeed.SCHEDULE_MS) void load();
     const timer = setInterval(() => void load(), LineFeed.SCHEDULE_MS);
     return () => {
       clearInterval(timer);

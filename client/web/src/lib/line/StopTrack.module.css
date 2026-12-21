@@ -36,7 +36,7 @@
     top: 0;
     right: 0;
     left: calc(var(--gutter) + var(--track) + var(--space-3));
-    border-top: 1px solid var(--service-divider);
+    border-top: 1px solid var(--divider);
   }
 
   button {
@@ -55,12 +55,12 @@
 
     @media (hover: hover) {
       &:hover {
-        background: var(--service-hover);
+        background: var(--hover);
       }
     }
 
     &:active {
-      background: var(--service-hover);
+      background: var(--hover);
     }
   }
 }
@@ -124,7 +124,7 @@
 }
 
 .passed .name {
-  color: var(--service-on-muted);
+  color: var(--text-secondary);
 }
 
 .here .name {
@@ -151,11 +151,11 @@
 .approx {
   display: inline-block;
   width: 1.1em;
-  color: var(--service-on-muted);
+  color: var(--text-secondary);
 }
 
 .passed .at {
-  color: var(--service-on-muted);
+  color: var(--text-secondary);
 }
 
 .here .at {

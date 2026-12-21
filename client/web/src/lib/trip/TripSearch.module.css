@@ -54,7 +54,7 @@
   &:focus-within {
     border-color: var(--brand-ink);
     background: var(--sheet);
-    box-shadow: 0 0 0 3px var(--brand-ring);
+    box-shadow: 0 0 0 3px var(--focus-ring);
   }
 
   > svg {

@@ -7,7 +7,7 @@ import bus from '~/lib/assets/bus.svg?raw';
 import Icon from '~/lib/ui/icons/Icon';
 import MetaIcon from '~/lib/ui/icons/MetaIcon';
 import {metaTags} from '~/lib/ui/icons/MetaIcons';
-import {companyOutlineVar, companyPinVar} from '~/lib/ui/palette';
+import {companyPinVar} from '~/lib/ui/palette';
 import styles from './BusPin.module.css';
 
 const PRECISION: Record<BusFreshness, string> = {
@@ -83,7 +83,7 @@ export default function BusPin(props: {
           [styles.selected]: Boolean(props.selected),
           [styles.leaving]: Boolean(props.leaving),
         }}
-        style={{'--pin': companyPinVar(props.bus.company), '--pin-outline': companyOutlineVar(props.bus.company)}}
+        style={{'--pin': companyPinVar(props.bus.company)}}
         on:click={select}
         onPointerEnter={(e) => {
           setHovering(e.pointerType === 'mouse');

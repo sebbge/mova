@@ -1,5 +1,6 @@
 import {Marker, type Map as MapLibreMap} from 'maplibre-gl';
 import type {StopItem} from '~/lib/api/types';
+import {still} from '~/lib/ui/motion';
 import {STOP_PIN_PIXEL_RATIO, stopPinImage} from './images/stopPin';
 import {FADE_OUT_MS} from './layers/fade';
 import {platformLabel, stopPoint} from './layers/stops';
@@ -24,7 +25,7 @@ interface Pin {
 // dom marker, over bus pins
 export class SelectedStops {
   readonly #pins = new Map<string, Pin>();
-  readonly #instant = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  readonly #instant = still();
 
   constructor(
     private readonly map: MapLibreMap,

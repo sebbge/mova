@@ -10,6 +10,7 @@ export interface SheetContext {
   readonly min: number;
   readonly max: number;
   readonly back?: () => void;
+  close: () => void;
 }
 
 const context = createContext<SheetContext>();

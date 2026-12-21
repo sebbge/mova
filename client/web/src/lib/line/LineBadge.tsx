@@ -1,4 +1,4 @@
-import {companyVar} from '~/lib/ui/palette';
+import {companyPillVar} from '~/lib/ui/palette';
 import styles from './LineBadge.module.css';
 
 export default function LineBadge(props: {
@@ -10,7 +10,7 @@ export default function LineBadge(props: {
   return (
     <span
       class={`${styles.badge} ${styles[props.size ?? 'md']} ${styles[props.variant ?? 'pill']}`}
-      style={{'--badge': companyVar(props.company)}}>
+      style={{'--pill': companyPillVar(props.company)}}>
       {props.line}
     </span>
   );

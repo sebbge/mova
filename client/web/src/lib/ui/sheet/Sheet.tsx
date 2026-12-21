@@ -1,6 +1,4 @@
 import {createEffect, createSignal, on, onCleanup, onMount, Show, type JSX} from 'solid-js';
-import cross from '~/lib/assets/cross.svg?raw';
-import Icon from '~/lib/ui/icons/Icon';
 import {transition, fly} from '~/lib/ui/motion';
 import {SheetProvider, type SheetContext} from './context';
 import styles from './Sheet.module.css';
@@ -128,6 +126,7 @@ export default function Sheet(props: {
     get back() {
       return props.onBack;
     },
+    close: () => props.onClose?.(),
   };
 
   onMount(() => {
@@ -150,10 +149,6 @@ export default function Sheet(props: {
         style={{
           height: `clamp(0px, calc(${snapHeight(snap())} - ${dragOffset()}px), ${SNAPS[SNAPS.length - 1] * 100}dvh)`,
         }}>
-        <button class={`${styles.nav} ${styles.close}`} onClick={() => props.onClose?.()} aria-label='Cerrar'>
-          <Icon svg={cross} size={20} />
-        </button>
-
         <div class={styles.body}>
           <SheetProvider value={sheet}>{props.children}</SheetProvider>
         </div>

@@ -127,16 +127,32 @@ function dayPlural(days: Days): string {
   return days.length === DAYS.length ? 'Todos los días' : `Los ${list(days.map((d) => d.plural))}`;
 }
 
+type Served = {line: string; d: DayTimetable};
+type Departure = {line: string; secs: number};
+
+function widestGap(served: Served[]): {first: Departure; last: Departure; gap: number} {
+  const departures = served
+    .flatMap((s) => s.d.times.map((secs) => ({line: s.line, secs: secs % DAY})))
+    .toSorted((a, b) => a.secs - b.secs);
+  const [first, last] = [departures[0], departures[departures.length - 1]];
+  let widest = {first, last, gap: first.secs + DAY - last.secs};
+  for (const [i, next] of departures.slice(1).entries()) {
+    const gap = next.secs - departures[i].secs;
+    if (gap > widest.gap) widest = {first: next, last: departures[i], gap};
+  }
+  return widest;
+}
+
 function daySentence(lines: LineTimetable[], day: DayType): string | undefined {
   const one = new Set(lines.map((l) => l.line)).size === 1;
   const of = (line: string) => (one ? '' : ` (línea ${line})`);
-  const served = lines.flatMap((line) => {
+  const served = lines.flatMap((line): Served[] => {
     const d = dayOf(line, day);
     return d ? [{line: line.line, d}] : [];
   });
   if (served.length === 0) return undefined;
 
-  const which = (some: typeof served) => {
+  const which = (some: Served[]) => {
     const names = [...new Set(some.map((s) => s.line))];
     return one ? '' : names.length === 1 ? ` (línea ${names[0]})` : ` (líneas ${list(names)})`;
   };
@@ -145,7 +161,7 @@ function daySentence(lines: LineTimetable[], day: DayType): string | undefined {
 
   const nocturnal = served.filter((s) => s.d.last < s.d.first && s.d.first >= NOON);
   const daytime = served.filter((s) => !nocturnal.includes(s));
-  const ends = (some: typeof served) => ({
+  const ends = (some: Served[]) => ({
     first: some.reduce((a, b) => (b.d.first < a.d.first ? b : a)),
     last: some.reduce((a, b) => (closes(b.d) > closes(a.d) ? b : a)),
   });
@@ -157,7 +173,14 @@ function daySentence(lines: LineTimetable[], day: DayType): string | undefined {
   const late = nocturnal.length ? `, y hay servicio nocturno${which(nocturnal)}` : '';
   if (daytime.length === 1 && first.d.times.length === 1)
     return `pasa un solo ómnibus, a las ${clockOf(first.d.first)}${late}`;
-  return `el primer ómnibus pasa a las ${clockOf(first.d.first)}${of(first.line)} y el último a las ${clockOf(last.d.last)}${of(last.line)}${late}`;
+  const between = (a: Departure, b: Departure) =>
+    `el primer ómnibus pasa a las ${clockOf(a.secs)}${of(a.line)} y el último a las ${clockOf(b.secs)}${of(b.line)}${late}`;
+  const overlaps = closes(last.d) - first.d.first >= DAY;
+  if (overlaps) {
+    const widest = widestGap(served);
+    return widest.gap < NIGHT_GAP ? 'hay ómnibus toda la noche' : between(widest.first, widest.last);
+  }
+  return between({line: first.line, secs: first.d.first}, {line: last.line, secs: last.d.last});
 }
 
 export function spanSentences(lines: LineTimetable[]): string[] {

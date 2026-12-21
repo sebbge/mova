@@ -3,6 +3,7 @@ import {createComponent, createRoot, createSignal, type Setter} from 'solid-js';
 import {render} from 'solid-js/web';
 import type {Bus, Variant} from '~/lib/api/types';
 import {follows} from '~/lib/domain/buses';
+import {still} from '~/lib/ui/motion';
 import BusPin from './BusPin';
 
 type LngLat = [number, number];
@@ -38,7 +39,7 @@ export class BusLayer {
 
   readonly #entries = new Map<string, Entry>();
   readonly #leaving = new Map<string, Entry>();
-  readonly #instant = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  readonly #instant = still();
   #frame: number | null = null;
   // one focus for every pin
   readonly #focus = createRoot(() => createSignal<string | null>(null));

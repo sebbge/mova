@@ -28,8 +28,8 @@
   height: 2rem;
   border: 0;
   border-radius: var(--radius-full);
-  background: var(--service-header-button);
-  color: var(--service-header-on);
+  background: var(--sheet-nav, var(--hover));
+  color: var(--sheet-nav-fg, var(--text-secondary));
   cursor: pointer;
   transition: background-color 120ms var(--ease-out);
 
@@ -42,12 +42,12 @@
 
   @media (hover: hover) {
     &:hover {
-      background: var(--service-header-button-hover);
+      background: var(--sheet-nav-press, var(--press));
     }
   }
 
   &:active {
-    background: var(--service-header-button-hover);
+    background: var(--sheet-nav-press, var(--press));
   }
 }
 

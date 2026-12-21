@@ -1,7 +1,7 @@
 import {createEffect, For, Match, Switch} from 'solid-js';
 import type {DayType, RouteSchedule, RouteStop} from '~/lib/api/types';
 import {fullStopName, splitCompanyLine} from '~/lib/format';
-import {companyListVar, companySheetVar} from '~/lib/ui/palette';
+import {companyPillVar} from '~/lib/ui/palette';
 import parts from '~/lib/ui/sheet/parts.module.css';
 import SheetHeader from '~/lib/ui/sheet/SheetHeader';
 import SheetTabs from '~/lib/ui/sheet/SheetTabs';
@@ -17,12 +17,6 @@ const DAYS: {id: DayType; label: string; empty: string}[] = [
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
-const NEUTRAL = {
-  '--sheet-header-bg': 'var(--hover)',
-  '--sheet-header-fg': 'var(--text-primary)',
-  '--sheet-header-muted': 'var(--text-secondary)',
-};
-
 // laid out like the printed one
 export default function ScheduleSheet(props: {
   line: string;
@@ -33,11 +27,10 @@ export default function ScheduleSheet(props: {
   schedule: Omit<RouteSchedule, 'date'> | null;
   failed: boolean;
   onDay?: (day: DayType) => void;
-  neutral?: boolean;
 }) {
   const split = () => (props.company ? splitCompanyLine(props.line, props.company) : {line: props.line});
   const company = () => props.company || split().company;
-  const color = () => companySheetVar(company());
+  const color = () => companyPillVar(company());
   // server's mark, not the clock
   const nextHour = () => props.schedule?.hours.findIndex((h) => h.departures.some((d) => d.next)) ?? -1;
 
@@ -55,25 +48,18 @@ export default function ScheduleSheet(props: {
 
   return (
     <>
-      <div class={`${parts.band} ${styles.band}`} style={props.neutral ? NEUTRAL : {'--sheet-header-bg': color()}}>
+      <div class={`${parts.plain} ${styles.band}`}>
         <SheetHeader
           title={props.headsign ?? `Línea ${split().line}`}
           subtitle={
             props.stop ? `Planilla para: ${fullStopName(props.stop.stop_name, props.stop.station)}` : 'Planilla'
           }
           loading={!props.stop}
-          lead={
-            <LineLead line={split().line} company={split().company} badge={props.neutral ? company() : undefined} />
-          }
+          lead={<LineLead line={split().line} company={split().company} badge={company()} />}
         />
       </div>
 
-      <div
-        class={`${styles.content} ${parts.onTint}`}
-        style={{
-          '--list': props.neutral ? 'var(--sheet)' : companyListVar(company()),
-          '--route': props.neutral ? 'var(--text-primary)' : color(),
-        }}>
+      <div class={styles.content} style={{'--route': color()}}>
         <div class={styles.tabs}>
           <SheetTabs
             label='Día'
@@ -149,7 +135,7 @@ export default function ScheduleSheet(props: {
           </Match>
         </Switch>
 
-        <SourceCredit provider={props.provider} tinted />
+        <SourceCredit provider={props.provider} />
       </div>
     </>
   );

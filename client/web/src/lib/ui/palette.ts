@@ -16,26 +16,14 @@ export function companyVar(company: string | undefined): string {
   return slug ? `var(--company-${slug})` : 'var(--company-unknown)';
 }
 
-// palette adjustment, else company color
 export function companyPinVar(company: string | undefined): string {
   const slug = companySlug(company);
-  return slug ? `var(--company-${slug}-pin, var(--company-${slug}))` : 'var(--company-unknown)';
+  return slug ? `var(--company-${slug}-pin)` : 'var(--company-unknown-pin)';
 }
 
-export function companyOutlineVar(company: string | undefined): string {
+export function companyPillVar(company: string | undefined): string {
   const slug = companySlug(company);
-  return slug ? `var(--company-${slug}-outline)` : 'var(--company-unknown-outline)';
-}
-
-// lower in dark, the map uses companyPinVar
-export function companySheetVar(company: string | undefined): string {
-  return `oklch(from ${companyPinVar(company)} calc(l * var(--company-sheet-lightness)) c h)`;
-}
-
-// unknown -> urban
-export function companyListVar(company: string | undefined): string {
-  const slug = companySlug(company);
-  return slug ? `var(--company-${slug}-list)` : 'var(--service-urban-list)';
+  return slug ? `var(--company-${slug}-pill)` : 'var(--company-unknown-pill)';
 }
 
 export function serviceVar(service: Service): string {

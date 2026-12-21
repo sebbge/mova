@@ -11,6 +11,7 @@ import {
   orderedSiblings,
   SERVICE_INFO,
   stopKicker,
+  stopNumber,
 } from '~/lib/domain/providers';
 import {dayOf, fullyListed, packTimes, peakNote, spanSentences} from '~/lib/domain/timetable';
 import {folded, fullStopName, quantity, rawId} from '~/lib/format';
@@ -76,7 +77,9 @@ const others =
         .map((s) => rawId(s.id))
     : [];
 const also = others.length ? ` (${others.join(', ')})` : '';
-const label = stop.station ? place : numbered ? `${kicker} · ${name}` : name;
+const kickerOf = (id: string) =>
+  (numbered && !stop.station && isNumberedRef(id) && stopNumber(stop.sources[0], rawId(id))) || kicker;
+const label = stop.station ? place : numbered ? `${kicker}: ${name}` : name;
 const allLines = [...new Set(stop.siblings.flatMap((s) => s.lines.map((l) => l.line)))];
 const lineList = allLines.slice(0, 8).join(', ');
 
@@ -105,7 +108,7 @@ const busStop = {
 };
 ---
 
-<Base title={`${label} | ${region.name}`} description={description} jsonLd={[busStop]} crumbs={trail}>
+<Base title={`${label}, ${region.name}`} description={description} jsonLd={[busStop]} crumbs={trail}>
   <Header
     back={{name: `Paradas de ${region.name}`, href: href.stops(region.path)}}
     map={href.map({parada: stop.stop_id})}
@@ -119,10 +122,7 @@ const busStop = {
           <StopIcon size={24} />
         </span>
         <div class='names'>
-          <span class='kicker'>
-            {kicker}
-            {also && <span class='others'>{also}</span>}
-          </span>
+          <span class='kicker'>{kickerOf(stop.stop_id)}</span>
           <h1>{name}</h1>
         </div>
       </div>
@@ -145,6 +145,7 @@ const busStop = {
                 style={`--service: ${serviceVar(mainService(s.services))}`}
                 data-sibling-tab={s.id}
                 data-segment={href.stopSegment(s.id)}
+                data-kicker={kickerOf(s.id)}
                 aria-pressed={s.id === stop.stop_id ? 'true' : 'false'}>
                 <ServiceIcon letter={info.letter} size={20} />
                 {info.label}
@@ -195,7 +196,7 @@ const busStop = {
         s.lines.length > 0 && (
           <section class='timetables' data-sibling={s.id} hidden={s.id !== stop.stop_id}>
             <h2>Horarios</h2>
-            <p class='note'>Todavía no tenemos los horarios de esta parada.</p>
+            <p class='note'>Los horarios de esta parada no están disponibles.</p>
           </section>
         )
     )}
@@ -265,7 +266,7 @@ const busStop = {
         )
     )}
 
-    <SourceCredit provider={stop.sources[0]} />
+    <SourceCredit provider={stop.sources[0]} flush />
   </main>
   <Footer />
 </Base>
@@ -275,6 +276,7 @@ const busStop = {
   import {Fold} from '~/lib/ui/fold';
 
   const head = document.querySelector<HTMLElement>('.head');
+  const kicker = document.querySelector<HTMLElement>('.kicker');
   const tabs = [...document.querySelectorAll<HTMLButtonElement>('[data-sibling-tab]')];
   const initial = tabs.find((t) => t.getAttribute('aria-pressed') === 'true');
 
@@ -283,6 +285,7 @@ const busStop = {
     for (const el of document.querySelectorAll<HTMLElement>('[data-sibling]')) el.hidden = el.dataset.sibling !== id;
     for (const other of tabs) other.setAttribute('aria-pressed', String(other === tab));
     head?.style.setProperty('--service', tab.style.getPropertyValue('--service'));
+    if (kicker && tab.dataset.kicker) kicker.textContent = tab.dataset.kicker;
   }
 
   for (const tab of tabs) {
@@ -379,11 +382,6 @@ const busStop = {
     font-variant-numeric: tabular-nums;
     text-transform: uppercase;
     letter-spacing: var(--tracking-label);
-  }
-
-  .others {
-    color: var(--text-secondary);
-    font-size: var(--text-xs);
   }
 
   .actions {

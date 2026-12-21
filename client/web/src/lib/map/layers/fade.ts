@@ -1,4 +1,5 @@
 import type {Map as MapLibreMap} from 'maplibre-gl';
+import {still} from '~/lib/ui/motion';
 
 export type Faded = readonly (readonly [layer: string, property: string, full?: number])[];
 
@@ -8,12 +9,10 @@ export const scaled = (layers: Faded, level: number): Faded =>
 export const FADE_IN_MS = 180;
 export const FADE_OUT_MS = 120;
 
-const instant = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-
 function fadeTo(map: MapLibreMap, layers: Faded, level: number, ms: number) {
   // maplibre takes "<property>-transition", its types don't
   const paint = map.setPaintProperty.bind(map) as (layer: string, property: string, value: unknown) => void;
-  const duration = instant() ? 0 : ms;
+  const duration = still() ? 0 : ms;
   for (const [layer, property, full = 1] of layers) {
     if (!map.getLayer(layer)) continue;
     paint(layer, `${property}-transition`, {duration, delay: 0});
@@ -61,6 +60,6 @@ export class Fader {
   out(map: MapLibreMap, then: () => void) {
     const run = ++this.#run;
     fadeTo(map, this.layers, 0, FADE_OUT_MS);
-    setTimeout(() => run === this.#run && then(), instant() ? 0 : FADE_OUT_MS);
+    setTimeout(() => run === this.#run && then(), still() ? 0 : FADE_OUT_MS);
   }
 }

@@ -12,6 +12,11 @@
   }
 }
 
+.none {
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+
 .dot {
   flex: none;
   width: 0.5rem;

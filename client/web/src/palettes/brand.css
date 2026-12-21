@@ -1,29 +1,43 @@
 :root {
-  --brand: oklch(62.02% 0.1136 220.89);
+  --brand-base: oklch(0.6202 0.1136 220.89);
+  --brand-chroma: 0.8;
+  --brand-deep-lightness: 0.54;
+  --brand-ink-lightness: 0.45;
+  --brand-edge-mix: 40%;
+  --brand-wash-mix: 8%;
+  --brand-wash-press-mix: 14%;
+  --brand-ring-mix: 20%;
+  --brand-contrast: oklch(1 0 0);
 
-  --brand-dark: hsl(from var(--brand) h calc(s * 0.45) 11%);
-  --brand-light: hsl(from var(--brand) h s 31%);
-  --brand-contrast: hsl(from var(--brand) h s 100%);
-  --brand-deep: oklch(from var(--brand) 0.54 c h);
-  --brand-deep-press: oklch(from var(--brand-deep) calc(l - 0.05) c h);
-  --brand-ink: oklch(from var(--brand) 0.45 c h);
-  --brand-ring: color-mix(in srgb, var(--brand) 20%, transparent);
-  --brand-edge: color-mix(in srgb, var(--brand-ink) 40%, var(--divider));
-  --brand-wash: color-mix(in srgb, var(--brand) 8%, var(--sheet));
-  --brand-wash-press: color-mix(in srgb, var(--brand) 14%, var(--sheet));
+  --trip-chroma: 0.8;
+  --bus-base: oklch(0.5134 0.1603 255.67);
+  --trip-origin-base: oklch(0.6083 0.209 27.03);
+  --trip-destination-base: oklch(0.62 0.16 156);
+  --trip-deep-lightness: 0.52;
 
-  --map-outline: oklch(1 0 0);
-
-  --bus: oklch(0.5134 0.1603 255.67);
   --walk: oklch(0.5624 0 0);
-
-  --trip-origin: oklch(0.6083 0.209 27.03);
-  --trip-destination: oklch(0.62 0.16 156);
-  --trip-origin-deep: oklch(from var(--trip-origin) min(l, 0.52) c h);
-  --trip-destination-deep: oklch(from var(--trip-destination) min(l, 0.52) c h);
+  --map-outline: oklch(1 0 0);
 }
 
 :root[data-theme='dark'] {
-  --brand-ink: var(--brand);
+  --brand-ink-lightness: 1;
   --walk: oklch(0.7 0 0);
+}
+
+/* computed */
+:root {
+  --brand: oklch(from var(--brand-base) l calc(c * var(--brand-chroma)) h);
+  --brand-deep: oklch(from var(--brand) var(--brand-deep-lightness) c h);
+  --brand-deep-press: oklch(from var(--brand-deep) calc(l - 0.05) c h);
+  --brand-ink: oklch(from var(--brand) min(l, var(--brand-ink-lightness)) c h);
+  --brand-edge: color-mix(in srgb, var(--brand-ink) var(--brand-edge-mix), var(--divider));
+  --brand-wash: color-mix(in srgb, var(--brand) var(--brand-wash-mix), var(--sheet));
+  --brand-wash-press: color-mix(in srgb, var(--brand) var(--brand-wash-press-mix), var(--sheet));
+  --focus-ring: color-mix(in srgb, var(--brand) var(--brand-ring-mix), transparent);
+
+  --bus: oklch(from var(--bus-base) l calc(c * var(--trip-chroma)) h);
+  --trip-origin: oklch(from var(--trip-origin-base) l calc(c * var(--trip-chroma)) h);
+  --trip-destination: oklch(from var(--trip-destination-base) l calc(c * var(--trip-chroma)) h);
+  --trip-origin-deep: oklch(from var(--trip-origin) min(l, var(--trip-deep-lightness)) c h);
+  --trip-destination-deep: oklch(from var(--trip-destination) min(l, var(--trip-deep-lightness)) c h);
 }

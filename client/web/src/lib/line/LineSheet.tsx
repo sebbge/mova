@@ -1,12 +1,13 @@
 import {createSignal, For, Show} from 'solid-js';
 import type {Bus, CourseSide, LineCourse, Variant, StopLine} from '~/lib/api/types';
 import chevronDown from '~/lib/assets/chevron-down.svg?raw';
+import notepad from '~/lib/assets/notepad-text.svg?raw';
 import {courseName, DIRECTIONS, sideOf} from '~/lib/domain/courses';
 import {providerOf} from '~/lib/domain/providers';
 import {isSelected, type StopSelection} from '~/lib/domain/selection';
 import {fullStopName, splitCompanyLine} from '~/lib/format';
 import Icon from '~/lib/ui/icons/Icon';
-import {companyListVar, companySheetVar} from '~/lib/ui/palette';
+import {companyPillVar} from '~/lib/ui/palette';
 import parts from '~/lib/ui/sheet/parts.module.css';
 import SheetHeader from '~/lib/ui/sheet/SheetHeader';
 import SheetTabs from '~/lib/ui/sheet/SheetTabs';
@@ -39,8 +40,8 @@ export default function LineSheet(props: {
   const [picking, setPicking] = createSignal(false);
 
   const split = () => (props.company ? splitCompanyLine(props.line, props.company) : {line: props.line});
-  // bus sheet's color
-  const route = () => companySheetVar(props.company || split().company);
+  const company = () => props.company || split().company;
+  const route = () => companyPillVar(company());
   // both always, a missing one is information
   const directions = () => DIRECTIONS.map((label, d) => ({id: String(d), label, disabled: !sideOf(props.course, d)}));
   const here = () => {
@@ -58,18 +59,16 @@ export default function LineSheet(props: {
 
   return (
     <>
-      <div class={`${parts.band} ${styles.band}`} style={{'--sheet-header-bg': route()}}>
+      <div class={`${parts.plain} ${styles.band}`}>
         <SheetHeader
           title={props.shape?.headsign ?? `Línea ${split().line}`}
           subtitle={props.origin ? `desde ${props.origin}` : ''}
           loading={props.loading}
-          lead={<LineLead line={split().line} company={split().company} />}
+          lead={<LineLead line={split().line} company={split().company} badge={company()} />}
         />
       </div>
 
-      <div
-        class={`${styles.content} ${parts.onTint}`}
-        style={{'--list': companyListVar(props.company || split().company), '--route': route()}}>
+      <div class={styles.content} style={{'--route': route()}}>
         <Show when={courses().length !== 1}>
           <section class={styles.variants}>
             <button
@@ -102,7 +101,7 @@ export default function LineSheet(props: {
           </section>
         </Show>
 
-        <section class={styles.stops}>
+        <section class={styles.stops} classList={{[styles.scheduled]: Boolean(scheduleStop())}}>
           <div class={styles.tabs}>
             {/* no tab until a direction resolves */}
             <SheetTabs
@@ -143,20 +142,24 @@ export default function LineSheet(props: {
               />
             )}
           </Show>
+
+          <Show when={scheduleStop()}>
+            {(stop) => (
+              <button class={styles.schedule} onClick={() => props.onSchedule?.(stop().stop_id)}>
+                <Icon svg={notepad} size={20} />
+                <span class={styles.scheduleText}>
+                  Ver planilla completa{' '}
+                  <span class={styles.scheduleFor}>
+                    <span class='sr-only'>para </span>
+                    {fullStopName(stop().stop_name, stop().station)}
+                  </span>
+                </span>
+              </button>
+            )}
+          </Show>
         </section>
 
-        <Show when={scheduleStop()}>
-          {(stop) => (
-            <div class={styles.footer}>
-              <button class={styles.schedule} onClick={() => props.onSchedule?.(stop().stop_id)}>
-                <span class={styles.scheduleTitle}>Ver planilla completa</span>
-                <span class={styles.scheduleFor}>para {fullStopName(stop().stop_name, stop().station)}</span>
-              </button>
-            </div>
-          )}
-        </Show>
-
-        <SourceCredit provider={props.variantRef ? providerOf(props.variantRef) : undefined} tinted />
+        <SourceCredit provider={props.variantRef ? providerOf(props.variantRef) : undefined} />
       </div>
     </>
   );

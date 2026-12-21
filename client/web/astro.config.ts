@@ -42,6 +42,13 @@ export default defineConfig({
     plugins: [catalog()],
     define: {__BUILD__: JSON.stringify(Date.now().toString(36))},
     optimizeDeps: {exclude: ['maplibre-gl']}, // prebundling 404s the maplibre worker
+    build: {
+      rolldownOptions: {
+        output: {
+          codeSplitting: {groups: [{name: 'map', test: /node_modules[\\/](maplibre-gl|pmtiles|@protomaps)[\\/]/}]},
+        },
+      },
+    },
     worker: {format: 'es'}, // maplibre loads its worker as a module
   },
 });

@@ -49,21 +49,6 @@
   }
 }
 
-.dialog .close {
-  background: var(--press);
-  color: var(--text-primary);
-
-  @media (hover: hover) {
-    &:hover {
-      background: var(--divider);
-    }
-  }
-
-  &:active {
-    background: var(--divider);
-  }
-}
-
 :global(html):has(.dialog[open]) {
   overflow: hidden;
 }

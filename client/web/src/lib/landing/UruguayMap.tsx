@@ -1,11 +1,20 @@
 import {createSignal, For, Show} from 'solid-js';
 import {count, quantity} from '~/lib/format';
 import {href} from '~/lib/ui/href';
+import {bounds} from './bounds';
 import {COVERAGE_LABEL, type CoverageSummary, type Department} from './coverage';
 import {DEPARTMENT_PATHS, DEPARTMENTS_VIEWBOX} from './departments';
 import styles from './UruguayMap.module.css';
 
 const LEGEND = (['urban', 'suburban', 'inter'] as const).map((c) => ({coverage: c, label: COVERAGE_LABEL[c]}));
+
+const THIN = 40;
+
+function hit(path: string): {cx: number; cy: number; r: number} | undefined {
+  const [x0, y0, x1, y1] = bounds(path);
+  if (Math.min(x1 - x0, y1 - y0) >= THIN) return undefined;
+  return {cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, r: 0.65 * Math.max(x1 - x0, y1 - y0)};
+}
 
 const atLeast = (n: number, step: number) => count(Math.floor(n / step) * step);
 
@@ -60,6 +69,25 @@ export default function UruguayMap(props: {coverage: CoverageSummary}) {
                     <path d={DEPARTMENT_PATHS[d.id]} />
                   </a>
                 </g>
+              )}
+            </For>
+            <For each={props.coverage.departments}>
+              {(d) => (
+                <Show when={hit(DEPARTMENT_PATHS[d.id] ?? '')}>
+                  {(area) => (
+                    <g>
+                      <a
+                        href={href.region(d.path)}
+                        tabindex='-1'
+                        aria-label={d.name}
+                        class={styles.hit}
+                        onPointerEnter={() => setActive(d.id)}
+                        onPointerLeave={() => setActive(null)}>
+                        <circle cx={area().cx} cy={area().cy} r={area().r} />
+                      </a>
+                    </g>
+                  )}
+                </Show>
               )}
             </For>
           </svg>

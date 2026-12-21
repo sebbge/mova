@@ -5,23 +5,22 @@ import type {RouteStop} from '~/lib/api/types';
 import {courseName, courseSides, DIRECTIONS, sideTimetable} from '~/lib/domain/courses';
 import {departureSentence, fullyListed, packTimes, peakNote} from '~/lib/domain/timetable';
 import type {Region} from '~/lib/domain/regions';
+import CourseStops from '~/lib/line/CourseStops.astro';
 import LineBadge from '~/lib/line/LineBadge';
 import LineList from '~/lib/line/LineList.astro';
 import StopLink from '~/lib/line/StopLink.astro';
-import StopRail from '~/lib/line/StopRail.astro';
 import {crumbs} from '~/lib/ui/crumbs';
 import Crumbs from '~/lib/ui/Crumbs.astro';
 import Dropdown from '~/lib/ui/Dropdown.astro';
 import Footer from '~/lib/ui/Footer.astro';
 import Header from '~/lib/ui/Header.astro';
 import MapLink from '~/lib/ui/MapLink.astro';
-import MoreButton from '~/lib/ui/MoreButton.astro';
 import {mainService, providerOf} from '~/lib/domain/providers';
 import {fullStopName, quantity} from '~/lib/format';
 import {href} from '~/lib/ui/href';
 import Panel from '~/lib/ui/Panel.astro';
 import panel from '~/lib/ui/Panel.module.css';
-import {companySheetVar} from '~/lib/ui/palette';
+import {companyPillVar} from '~/lib/ui/palette';
 import SourceCredit from '~/lib/ui/SourceCredit';
 import FullTimetable from '~/lib/stop/FullTimetable';
 import Timetable from '~/lib/stop/Timetable.astro';
@@ -30,7 +29,6 @@ import {lineHomes, linePaths, regionLines, stopServices} from '../../_paths';
 export const getStaticPaths = linePaths;
 
 const {region, line, to} = Astro.props as {region: Region; line: string; to?: string};
-const STOPS = 10;
 if (to) return Astro.redirect(to, 301);
 
 const homes = await lineHomes();
@@ -76,6 +74,7 @@ const options = lineCourses
     return {i, name: courseName(course), note};
   })
   .filter((o) => variants.some((v) => v.course === o.i));
+const name = options[0]?.name || longName;
 const first = variants[0];
 const twoWays = new Set(variants.map((v) => v.direction)).size > 1;
 const timetables = variants.map(({side}) => sideTimetable(line, side));
@@ -100,28 +99,20 @@ const summary = variants
 ---
 
 <Base
-  title={`${line}${longName ? ` · ${longName}` : ''} | ${region.name}`}
-  description={`Recorrido, paradas${timed ? ' y horarios' : ''} de la línea ${line} de ${region.name}${longName ? `: ${longName}` : ''}.${summary ? ` ${summary}` : ''}`}
+  title={`Línea ${line} de ${company} en ${region.name}`}
+  description={`Recorrido, paradas${timed ? ' y horarios' : ''} de la línea ${line} de ${region.name}${name ? `: ${name}` : ''}.${summary ? ` ${summary}` : ''}`}
   crumbs={trail}>
   <Header back={{name: `Líneas de ${region.name}`, href: href.lines(region.path)}} map={href.map({linea: line})} />
 
-  <main style={`--route: ${companySheetVar(company)}`}>
+  <main style={`--route: ${companyPillVar(company)}`}>
     <Crumbs crumbs={trail} />
     <div class='title'>
       <div class='head'>
         <LineBadge line={line} company={company} />
-        <h1>{longName || `Línea ${line}`}</h1>
+        <h1>{name || `Línea ${line}`}</h1>
       </div>
-      {(company || summary) && (
-        <p class='lead'>
-          {company && `Línea de ${company}.`} {summary}
-        </p>
-      )}
+      {company && <p class='lead'>Línea de {company}.</p>}
     </div>
-
-    <MapLink href={href.map({linea: line})} data-map-link>
-      Ver línea en el mapa
-    </MapLink>
 
     {variants.length === 0 ? (
       <p class='note'>No encontramos recorridos para la línea {line}.</p>
@@ -154,7 +145,7 @@ const summary = variants
               ))}
             </div>
           )}
-          {!timed && <p class={panel.note}>Todavía no tenemos los horarios de esta línea.</p>}
+          {!timed && <p class={panel.note}>Los horarios de esta línea no están disponibles.</p>}
           {variants.map(({main: v, from, to}, i) => {
             const timetable = timetables[i];
             return timetable ? (
@@ -199,18 +190,12 @@ const summary = variants
           })}
         </Panel>
 
-        {variants.map(({course, direction, main: v}, i) => (
-          <Panel
-            title='Paradas del recorrido'
-            data-variant={v.variant_id}
-            data-course={course}
-            data-direction={direction}
-            data-map={href.map({linea: line, v: v.variant_id})}
-            hidden={i > 0}>
-            <StopRail stops={v.stops} region={region} limit={STOPS} />
-            <MoreButton panel>Ver todas ({quantity(v.stops.length, 'parada', 'paradas')})</MoreButton>
-          </Panel>
-        ))}
+        <CourseStops
+          line={line}
+          region={region}
+          company={company}
+          variants={variants.map(({course, direction, main}) => ({course, direction, variant: main}))}
+        />
       </>
     )}
 
@@ -221,23 +206,25 @@ const summary = variants
       />
     )}
 
-    <SourceCredit provider={variants[0] ? providerOf(variants[0].main.variant_id) : undefined} />
+    <SourceCredit provider={variants[0] ? providerOf(variants[0].main.variant_id) : undefined} flush />
   </main>
   <Footer />
 </Base>
 
 <script>
+  import {CourseStops} from '~/lib/line/courseStops';
   import {Dropdown} from '~/lib/ui/dropdown';
-  import {Fold} from '~/lib/ui/fold';
 
   const views = [...document.querySelectorAll<HTMLElement>('[data-variant]')];
   const variants = [...document.querySelectorAll<HTMLElement>('[data-variant][data-course]')];
   const dropdown = document.querySelector<HTMLElement>('[data-dropdown]');
   const courses = dropdown && new Dropdown(dropdown);
+  const card = document.querySelector<HTMLElement>('[data-course-stops]');
+  const stops = card && new CourseStops(card);
   const directions = [...document.querySelectorAll<HTMLButtonElement>('button[data-direction]')];
   let current: HTMLElement | undefined;
 
-  function show(variant: HTMLElement | undefined) {
+  function show(variant: HTMLElement | undefined, stop?: HTMLElement) {
     if (!variant) return;
     current = variant;
     const {course, direction} = variant.dataset;
@@ -248,6 +235,7 @@ const summary = variants
       d.setAttribute('aria-pressed', String(d.dataset.direction === direction));
     }
     if (variant.dataset.map) document.querySelector('[data-map-link]')?.setAttribute('href', variant.dataset.map);
+    stops?.show(variant, stop);
   }
 
   function choose(variant: HTMLElement | undefined) {
@@ -264,13 +252,10 @@ const summary = variants
     ? [...document.querySelectorAll<HTMLElement>(`.stop-rail > [data-anchor="${CSS.escape(anchor)}"]`)]
     : [];
   const serving = variants.filter((v) => rows.some((row) => v.contains(row)));
-  show((wanted && serving.includes(wanted) ? wanted : serving[0]) ?? wanted ?? variants[0]);
-  for (const row of rows) row.setAttribute('aria-current', 'location');
-  for (const list of document.querySelectorAll<HTMLElement>('.stop-rail')) {
-    const rail = new Fold(list);
-    rail.open = rows.some((row) => rail.items.indexOf(row) >= rail.limit);
-    rail.apply();
-  }
+  const initial = (wanted && serving.includes(wanted) ? wanted : serving[0]) ?? wanted ?? variants[0];
+  const anchored = rows.find((row) => initial?.contains(row));
+  show(initial, anchored);
+  if (anchored) card?.scrollIntoView();
 
   if (courses) {
     courses.onPick = (course) => {

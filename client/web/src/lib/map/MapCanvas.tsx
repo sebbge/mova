@@ -1,7 +1,5 @@
-import {addProtocol, LngLatBounds, Map as MapLibreMap, setWorkerUrl, type PointLike} from 'maplibre-gl';
+import {LngLatBounds, Map as MapLibreMap, type PointLike} from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
-import {Protocol} from 'pmtiles';
 import {createEffect, createMemo, createSignal, Match, on, onCleanup, onMount, Show, Switch, untrack} from 'solid-js';
 import type {FeatureCollection} from 'geojson';
 import type {Bounds, Bus, Variant} from '~/lib/api/types';
@@ -9,7 +7,7 @@ import type {Service} from '~/lib/domain/providers';
 import {here} from '~/lib/domain/here';
 import {DEFAULT_REGION, regionsInView, type MapCamera} from '~/lib/domain/regions';
 import {isSelected} from '~/lib/domain/selection';
-import {companyOutlineVar, companyPinVar} from '~/lib/ui/palette';
+import {companyPinVar} from '~/lib/ui/palette';
 import {theme} from '~/lib/ui/theme';
 import {BusLayer} from './buses/BusLayer';
 import EdgeGuide, {aimAt, aimAtLine} from './EdgeGuide';
@@ -24,7 +22,7 @@ import styles from './MapCanvas.module.css';
 import {RegionStops} from './RegionStops';
 import {SelectedStops} from './SelectedStops';
 import {RouteTrack} from './RouteTrack';
-import {ATTRIBUTION, basemapStyle} from './style';
+import {basemapStyle, creditControl, prepareMaps} from './style';
 import StopTooltip, {type StopHover} from './StopTooltip';
 import {LocateButton, UserLocation} from './UserLocation';
 import {fitCountry, sheetOffset, sheetPadding, STOPS_MAX_KM2, stopsZoom, viewportKm2} from './viewport';
@@ -94,8 +92,7 @@ export default function MapCanvas(props: {
 
   onMount(() => {
     void stops.load([DEFAULT_REGION]);
-    setWorkerUrl(workerUrl);
-    addProtocol('pmtiles', new Protocol().tile);
+    prepareMaps();
     const camera = props.camera;
     let styledDark = theme.dark;
 
@@ -172,11 +169,8 @@ export default function MapCanvas(props: {
       props.onReady?.();
     };
 
-    const credit = document.createElement('p');
-    credit.className = `maplibregl-ctrl ${styles.credit}`;
-    credit.innerHTML = ATTRIBUTION;
     // top, the sheet covers the bottom
-    instance.addControl({onAdd: () => credit, onRemove: () => credit.remove()}, 'top-right');
+    instance.addControl(creditControl(styles.credit), 'top-right');
     instance.addControl(new MapButtons(), 'top-right');
 
     // z14 to z17
@@ -463,7 +457,6 @@ export default function MapCanvas(props: {
               map={m()}
               aim={busAim()}
               pin={companyPinVar(selectedBus()?.company)}
-              outline={companyOutlineVar(selectedBus()?.company)}
               label='Ir al bus, fuera de la vista'
               onGo={goToBus}
             />
@@ -471,7 +464,6 @@ export default function MapCanvas(props: {
               map={m()}
               aim={routeAim()}
               pin={companyPinVar(props.routeCompany)}
-              outline={companyOutlineVar(props.routeCompany)}
               label='Ver el recorrido, fuera de la vista'
               onGo={frameRoute}
             />

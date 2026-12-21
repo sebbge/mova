@@ -63,7 +63,7 @@ export default function Search(props: {region?: string; initial?: string}) {
   return (
     <SearchBox<Hit>
       label='Buscar líneas y paradas'
-      placeholder='Línea o parada...'
+      placeholder='Línea o parada'
       find={find}
       href={(hit) => ('line' in hit ? hit.line.href : stopHref(hit.stop))}
       initial={props.initial}

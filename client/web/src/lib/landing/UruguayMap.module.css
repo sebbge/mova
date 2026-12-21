@@ -72,6 +72,14 @@
   }
 }
 
+.hit {
+  cursor: pointer;
+
+  circle {
+    fill: transparent;
+  }
+}
+
 .readout {
   display: flex;
   flex-wrap: wrap;

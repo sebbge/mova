@@ -1,5 +1,6 @@
 import {Show, type JSX} from 'solid-js';
 import chevronLeft from '~/lib/assets/chevron-left.svg?raw';
+import cross from '~/lib/assets/cross.svg?raw';
 import Icon from '~/lib/ui/icons/Icon';
 import ScrollText from '~/lib/ui/ScrollText';
 import {useSheet} from './context';
@@ -25,6 +26,13 @@ export default function SheetHeader(props: {
         {(back) => (
           <button class={`${sheet.nav} ${styles.back}`} onClick={() => back()()} aria-label='Volver'>
             <Icon svg={chevronLeft} size={20} />
+          </button>
+        )}
+      </Show>
+      <Show when={drag}>
+        {(context) => (
+          <button class={`${sheet.nav} ${sheet.close}`} onClick={() => context().close()} aria-label='Cerrar'>
+            <Icon svg={cross} size={20} />
           </button>
         )}
       </Show>

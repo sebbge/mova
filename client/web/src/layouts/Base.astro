@@ -9,9 +9,12 @@ interface Props {
   noindex?: boolean;
   jsonLd?: Record<string, unknown>[];
   crumbs?: Crumb[];
+  surfaceBar?: boolean;
 }
 
-const {title, description, noindex, jsonLd = [], crumbs} = Astro.props;
+const {title, description, noindex, jsonLd = [], crumbs, surfaceBar} = Astro.props;
+// must match --brand-deep and --surface
+const [barLight, barDark] = surfaceBar ? ['#ffffff', '#1c1c1c'] : ['#1c7a94', '#1c7a94'];
 const path = Astro.url.pathname.replace(/\.html$/, '').replace(/^\/index$/, '/');
 const canonical = noindex ? undefined : `${PUBLIC_SITE_URL}${path}`;
 const trail = crumbs && {
@@ -33,7 +36,7 @@ const graph =
   <head>
     <meta charset='utf-8' />
     <meta name='viewport' content='width=device-width, initial-scale=1, viewport-fit=cover' />
-    <meta name='theme-color' content='#007c9d' />
+    <meta name='theme-color' content={barLight} data-light={barLight} data-dark={barDark} />
     <link rel='icon' href='/favicon.ico' sizes='48x48' />
     <link rel='icon' href='/favicon.svg' type='image/svg+xml' />
     <link rel='apple-touch-icon' href='/apple-touch-icon.png' />
@@ -45,6 +48,8 @@ const graph =
       } catch (e) {}
       document.documentElement.dataset.theme =
         theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      var bar = document.querySelector('meta[name="theme-color"]');
+      bar.content = bar.dataset[document.documentElement.dataset.theme];
     </script>
     <title>{title ? `${title} | Bondi` : 'Bondi'}</title>
     {description && <meta name='description' content={description} />}

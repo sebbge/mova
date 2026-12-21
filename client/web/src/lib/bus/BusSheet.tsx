@@ -9,7 +9,7 @@ import {ago, busLineParts, delayLabel, distance, fullStopName, rawId} from '~/li
 import LineLead from '~/lib/line/LineLead';
 import Icon from '~/lib/ui/icons/Icon';
 import MetaIcons from '~/lib/ui/icons/MetaIcons';
-import {companyListVar, companySheetVar, freshnessVar} from '~/lib/ui/palette';
+import {companyPillVar, freshnessVar} from '~/lib/ui/palette';
 import parts from '~/lib/ui/sheet/parts.module.css';
 import SheetHeader from '~/lib/ui/sheet/SheetHeader';
 import SplitPill from '~/lib/ui/SplitPill';
@@ -31,8 +31,7 @@ export default function BusSheet(props: {
   onSelectStop?: (stopId: string, name?: string) => void;
 }) {
   const split = () => busLineParts(props.bus);
-  // pin color, lower in dark
-  const company = () => companySheetVar(props.bus.company);
+  const company = () => companyPillVar(props.bus.company);
   const previewing = () => props.previewStop != null && props.previewStop === props.bus.next_stop?.id;
 
   const sense = () => (props.direction === undefined ? undefined : DIRECTIONS[props.direction]);
@@ -86,17 +85,15 @@ export default function BusSheet(props: {
 
   return (
     <>
-      <div class={`${parts.band} ${styles.band}`} style={{'--sheet-header-bg': company()}}>
+      <div class={`${parts.plain} ${styles.band}`}>
         <SheetHeader
           title={props.bus.destination ?? (props.bus.line ? `Línea ${split().line}` : 'Línea sin confirmar')}
           subtitle={subtitle()}
-          lead={<LineLead line={split().line} company={split().company} />}
+          lead={<LineLead line={split().line} company={split().company} badge={props.bus.company} />}
         />
       </div>
 
-      <div
-        class={`${styles.content} sheet-scroll`}
-        style={{'--list': companyListVar(props.bus.company), '--route': company()}}>
+      <div class={`${styles.content} sheet-scroll`} style={{'--route': company()}}>
         <Show when={photo()}>
           {(src) => (
             <figure class={styles.figure}>

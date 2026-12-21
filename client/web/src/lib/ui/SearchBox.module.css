@@ -71,10 +71,8 @@
 .label {
   padding: var(--space-3) var(--space-4) var(--space-1);
   color: var(--text-secondary);
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   font-weight: 600;
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
 }
 
 .item {

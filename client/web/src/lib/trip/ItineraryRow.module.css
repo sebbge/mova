@@ -3,7 +3,7 @@
 }
 
 .selected {
-  background: var(--service-hover);
+  background: var(--hover);
   box-shadow: inset 3px 0 var(--brand);
 
   .bottom {
@@ -25,12 +25,12 @@
 
   @media (hover: hover) {
     &:hover {
-      background: var(--service-hover);
+      background: var(--hover);
     }
   }
 
   &:active {
-    background: var(--service-hover);
+    background: var(--hover);
   }
 }
 

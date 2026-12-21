@@ -1,6 +1,7 @@
 .credit {
   margin: 0;
   padding: var(--space-2) var(--gutter);
+  border-top: 1px solid var(--divider);
   font-size: var(--text-xs);
   color: var(--text-secondary);
 
@@ -11,7 +12,6 @@
   }
 }
 
-.tinted {
-  border-top: 1px solid var(--service-divider);
-  color: var(--service-on-muted);
+.flush {
+  padding-inline: 0;
 }

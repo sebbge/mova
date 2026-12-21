@@ -1,6 +1,6 @@
-import type {FeatureCollection} from 'geojson';
+import type {FeatureCollection, LineString} from 'geojson';
 import type {ExpressionSpecification, GeoJSONSource, Map as MapLibreMap} from 'maplibre-gl';
-import type {Variant} from '~/lib/api/types';
+import type {RouteStop} from '~/lib/api/types';
 import {CHEVRON_PIXEL_RATIO, chevronImage} from '~/lib/map/images/chevron';
 import {
   routeTerminalImage,
@@ -47,8 +47,13 @@ function faded(slot: Slot): Faded {
   ];
 }
 
+export interface RouteShape {
+  shape: LineString | null;
+  stops: readonly (Pick<RouteStop, 'stop_id' | 'lat' | 'lng'> & Partial<Pick<RouteStop, 'stop_name' | 'cluster'>>)[];
+}
+
 export interface RouteView {
-  shape: Variant | null;
+  shape: RouteShape | null;
   track: RouteTrack | null;
   isSelected: (stopId: string) => boolean;
 }
@@ -60,7 +65,7 @@ export class RouteLayer {
   readonly #faders = SLOTS.map((slot) => new Fader(faded(slot)));
   #slot: Slot = 0;
   #leaving: Slot | null = null;
-  #drawn: Variant | null = null;
+  #drawn: RouteShape | null = null;
   #revealing = false;
   #company: string | undefined;
   #zoom = 0;

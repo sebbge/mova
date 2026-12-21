@@ -1,10 +1,28 @@
 import {layers, namedFlavor} from '@protomaps/basemaps';
 import {PUBLIC_TILES_URL} from 'astro:env/client';
-import type {Map as MapLibreMap, StyleSpecification} from 'maplibre-gl';
+import {addProtocol, setWorkerUrl, type IControl, type Map as MapLibreMap, type StyleSpecification} from 'maplibre-gl';
+import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
+import {Protocol} from 'pmtiles';
 
 const ASSETS = 'https://protomaps.github.io/basemaps-assets';
 
-export const ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
+const ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
+
+let prepared = false;
+
+export function prepareMaps() {
+  if (prepared) return;
+  prepared = true;
+  setWorkerUrl(workerUrl);
+  addProtocol('pmtiles', new Protocol().tile);
+}
+
+export function creditControl(className: string): IControl {
+  const credit = document.createElement('p');
+  credit.className = `maplibregl-ctrl ${className}`;
+  credit.innerHTML = ATTRIBUTION;
+  return {onAdd: () => credit, onRemove: () => credit.remove()};
+}
 
 // range requests
 export function basemapStyle(dark: boolean): StyleSpecification {

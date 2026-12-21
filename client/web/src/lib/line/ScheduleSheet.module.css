@@ -3,19 +3,17 @@
 }
 
 .content {
-  --sheet-header-fg: var(--service-on);
-  --sheet-header-muted: var(--service-on-muted);
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
   margin: 0 calc(var(--gutter) * -1);
-  background: var(--list);
-  color: var(--service-on);
+  color: var(--text-primary);
 }
 
 .tabs {
   --tab-accent: var(--route);
+  --tabs-pad: var(--space-2);
 }
 
 .grid {
@@ -38,7 +36,7 @@
     top: 0;
     right: 0;
     left: var(--gutter);
-    border-top: 1px solid var(--service-divider);
+    border-top: 1px solid var(--divider);
   }
 }
 
@@ -55,7 +53,7 @@
 
 .late {
   margin-left: 2px;
-  color: var(--service-on-muted);
+  color: var(--text-secondary);
   font-size: var(--text-xs);
   font-weight: 600;
   vertical-align: super;
@@ -81,7 +79,7 @@
 }
 
 .past {
-  color: var(--service-on-muted);
+  color: var(--text-secondary);
 }
 
 .next {
@@ -98,6 +96,6 @@
 .note {
   margin: 0;
   padding: var(--space-6) var(--gutter);
-  color: var(--service-on-muted);
+  color: var(--text-secondary);
   text-align: center;
 }

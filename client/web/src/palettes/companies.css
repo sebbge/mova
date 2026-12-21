@@ -1,246 +1,263 @@
-/* light mode */
 :root {
-  --company-list-mix: 12%;
-  /* none keeps company hue */
-  --company-list-base: oklch(1 0 none);
-  --company-outline-mix: 200%;
-  --company-sheet-lightness: 1;
-}
+  --company-chroma: 0.85;
 
-:root[data-theme='dark'] {
-  --company-list-mix: 16%;
-  --company-list-base: oklch(0.2 0 none);
-  --company-sheet-lightness: 0.9;
-}
+  --company-pin-lightness-max: 0.72;
+  --company-pill-light-min: 0.62;
+  --company-pill-dark-max: 0.54;
+  --company-pill-outline-depth: 0.15;
+  --company-pill-outline-lightness-max: 0.5;
 
-/* values */
-:root {
-  --company-unknown: oklch(0.6488 0.0146 262.36);
+  --company-unknown-base: oklch(0.6488 0.0146 262.36);
   /* mo */
-  --company-cutcsa: oklch(0.67 0.09 200);
-  --company-come: oklch(0.57 0.14 140);
-  --company-ucot: oklch(0.79 0.18 80);
-  --company-coetc: oklch(0.4264 0.1525 26.63);
+  --company-cutcsa-base: oklch(0.67 0.09 200);
+  --company-come-base: oklch(0.57 0.14 140);
+  --company-ucot-base: oklch(0.79 0.18 80);
+  --company-coetc-base: oklch(0.4264 0.1525 26.63);
   /* ca */
-  --company-codeleste: oklch(0.5394 0.1963 257.67);
-  --company-rutasdelnorte: oklch(0.5617 0.2419 260.99);
-  --company-sanantonio: oklch(0.5887 0.173 38.31);
-  --company-zeballos: oklch(0.8154 0.1686 79.93);
+  --company-codeleste-base: oklch(0.5394 0.1963 257.67);
+  --company-rutasdelnorte-base: oklch(0.5617 0.2419 260.99);
+  --company-sanantonio-base: oklch(0.5887 0.173 38.31);
+  --company-zeballos-base: oklch(0.8154 0.1686 79.93);
   /* ma */
-  --company-codesa: oklch(0.5879 0.2152 27.01);
-  --company-mdoturismo: oklch(0.7212 0.1821 135.37);
-  --company-micro: oklch(0.7446 0.0994 64.79);
-  --company-guscapar: oklch(0.6457 0.1599 244.2);
-  --company-solantigua: oklch(0.5595 0.1712 34.01);
+  --company-codesa-base: oklch(0.5879 0.2152 27.01);
+  --company-mdoturismo-base: oklch(0.7212 0.1821 135.37);
+  --company-micro-base: oklch(0.7446 0.0994 64.79);
+  --company-guscapar-base: oklch(0.6457 0.1599 244.2);
+  --company-solantigua-base: oklch(0.5595 0.1712 34.01);
   /* sa */
-  --company-salto: oklch(0.416 0.1733 262.52);
+  --company-salto-base: oklch(0.416 0.1733 262.52);
   /* uy */
-  --company-cita: oklch(0.8 0.17 84);
-  --company-copsa: oklch(0.5848 0.2211 29.16);
-  --company-rutasdelplata: oklch(0.3384 0.0981 292.26);
-  --company-cot: oklch(0.648 0.2042 37.14);
-  --company-turismar: oklch(0.5899 0.1095 260.18);
-  --company-casanova: oklch(0.6412 0.1522 247.13);
-  --company-tpm: oklch(0.4143 0.1379 256.12);
-  --company-nunez: oklch(0.5794 0.1668 147.27);
-  --company-agenciacentral: oklch(0.5959 0.134 156.65);
-  --company-chadre: oklch(0.6011 0.1657 21.82);
-  --company-sabelin: oklch(0.3879 0.1433 274.57);
-  --company-ega: oklch(0.6463 0.1748 48.45);
-  --company-nossar: oklch(0.5197 0.1438 141.1);
-  --company-copay: oklch(0.6086 0.2399 28.26);
-  --company-rutasdelsol: oklch(0.415 0.1074 246.31);
-  --company-tureste: oklch(0.7786 0.17 68.51);
-  --company-turil: oklch(0.2975 0.1189 259.61);
-  --company-elnorteno: oklch(0.6165 0.1824 40.21);
-  --company-buquebus: oklch(0.6098 0.1229 231.12);
+  --company-cita-base: oklch(0.8 0.17 84);
+  --company-copsa-base: oklch(0.5848 0.2211 29.16);
+  --company-rutasdelplata-base: oklch(0.3384 0.0981 292.26);
+  --company-cot-base: oklch(0.648 0.2042 37.14);
+  --company-turismar-base: oklch(0.5899 0.1095 260.18);
+  --company-casanova-base: oklch(0.6412 0.1522 247.13);
+  --company-tpm-base: oklch(0.4143 0.1379 256.12);
+  --company-nunez-base: oklch(0.5794 0.1668 147.27);
+  --company-agenciacentral-base: oklch(0.5959 0.134 156.65);
+  --company-chadre-base: oklch(0.6011 0.1657 21.82);
+  --company-sabelin-base: oklch(0.3879 0.1433 274.57);
+  --company-ega-base: oklch(0.6463 0.1748 48.45);
+  --company-nossar-base: oklch(0.5197 0.1438 141.1);
+  --company-copay-base: oklch(0.6086 0.2399 28.26);
+  --company-rutasdelsol-base: oklch(0.415 0.1074 246.31);
+  --company-tureste-base: oklch(0.7786 0.17 68.51);
+  --company-turil-base: oklch(0.2975 0.1189 259.61);
+  --company-elnorteno-base: oklch(0.6165 0.1824 40.21);
+  --company-buquebus-base: oklch(0.6098 0.1229 231.12);
+}
 
-  /* pin: yellows */
-  --company-ucot-pin: oklch(0.7 0.18 80);
-  --company-micro-pin: oklch(0.66 0.105 62);
-  --company-cita-pin: oklch(0.72 0.17 82);
-  --company-tureste-pin: oklch(0.7 0.17 64);
-  --company-zeballos-pin: oklch(0.72 0.17 78);
+/* computed */
+:root {
+  --company-unknown: oklch(from var(--company-unknown-base) l calc(c * var(--company-chroma)) h);
+  --company-cutcsa: oklch(from var(--company-cutcsa-base) l calc(c * var(--company-chroma)) h);
+  --company-come: oklch(from var(--company-come-base) l calc(c * var(--company-chroma)) h);
+  --company-ucot: oklch(from var(--company-ucot-base) l calc(c * var(--company-chroma)) h);
+  --company-coetc: oklch(from var(--company-coetc-base) l calc(c * var(--company-chroma)) h);
+  --company-codeleste: oklch(from var(--company-codeleste-base) l calc(c * var(--company-chroma)) h);
+  --company-rutasdelnorte: oklch(from var(--company-rutasdelnorte-base) l calc(c * var(--company-chroma)) h);
+  --company-sanantonio: oklch(from var(--company-sanantonio-base) l calc(c * var(--company-chroma)) h);
+  --company-zeballos: oklch(from var(--company-zeballos-base) l calc(c * var(--company-chroma)) h);
+  --company-codesa: oklch(from var(--company-codesa-base) l calc(c * var(--company-chroma)) h);
+  --company-mdoturismo: oklch(from var(--company-mdoturismo-base) l calc(c * var(--company-chroma)) h);
+  --company-micro: oklch(from var(--company-micro-base) l calc(c * var(--company-chroma)) h);
+  --company-guscapar: oklch(from var(--company-guscapar-base) l calc(c * var(--company-chroma)) h);
+  --company-solantigua: oklch(from var(--company-solantigua-base) l calc(c * var(--company-chroma)) h);
+  --company-salto: oklch(from var(--company-salto-base) l calc(c * var(--company-chroma)) h);
+  --company-cita: oklch(from var(--company-cita-base) l calc(c * var(--company-chroma)) h);
+  --company-copsa: oklch(from var(--company-copsa-base) l calc(c * var(--company-chroma)) h);
+  --company-rutasdelplata: oklch(from var(--company-rutasdelplata-base) l calc(c * var(--company-chroma)) h);
+  --company-cot: oklch(from var(--company-cot-base) l calc(c * var(--company-chroma)) h);
+  --company-turismar: oklch(from var(--company-turismar-base) l calc(c * var(--company-chroma)) h);
+  --company-casanova: oklch(from var(--company-casanova-base) l calc(c * var(--company-chroma)) h);
+  --company-tpm: oklch(from var(--company-tpm-base) l calc(c * var(--company-chroma)) h);
+  --company-nunez: oklch(from var(--company-nunez-base) l calc(c * var(--company-chroma)) h);
+  --company-agenciacentral: oklch(from var(--company-agenciacentral-base) l calc(c * var(--company-chroma)) h);
+  --company-chadre: oklch(from var(--company-chadre-base) l calc(c * var(--company-chroma)) h);
+  --company-sabelin: oklch(from var(--company-sabelin-base) l calc(c * var(--company-chroma)) h);
+  --company-ega: oklch(from var(--company-ega-base) l calc(c * var(--company-chroma)) h);
+  --company-nossar: oklch(from var(--company-nossar-base) l calc(c * var(--company-chroma)) h);
+  --company-copay: oklch(from var(--company-copay-base) l calc(c * var(--company-chroma)) h);
+  --company-rutasdelsol: oklch(from var(--company-rutasdelsol-base) l calc(c * var(--company-chroma)) h);
+  --company-tureste: oklch(from var(--company-tureste-base) l calc(c * var(--company-chroma)) h);
+  --company-turil: oklch(from var(--company-turil-base) l calc(c * var(--company-chroma)) h);
+  --company-elnorteno: oklch(from var(--company-elnorteno-base) l calc(c * var(--company-chroma)) h);
+  --company-buquebus: oklch(from var(--company-buquebus-base) l calc(c * var(--company-chroma)) h);
+}
 
-  /* computed */
-  --company-cutcsa-list: color-mix(in oklch, var(--company-cutcsa) var(--company-list-mix), var(--company-list-base));
-  --company-come-list: color-mix(in oklch, var(--company-come) var(--company-list-mix), var(--company-list-base));
-  --company-ucot-list: color-mix(in oklch, var(--company-ucot) var(--company-list-mix), var(--company-list-base));
-  --company-coetc-list: color-mix(in oklch, var(--company-coetc) var(--company-list-mix), var(--company-list-base));
-  --company-codeleste-list: color-mix(
-    in oklch,
-    var(--company-codeleste) var(--company-list-mix),
-    var(--company-list-base)
-  );
-  --company-rutasdelnorte-list: color-mix(
-    in oklch,
-    var(--company-rutasdelnorte) var(--company-list-mix),
-    var(--company-list-base)
-  );
-  --company-sanantonio-list: color-mix(
-    in oklch,
-    var(--company-sanantonio) var(--company-list-mix),
-    var(--company-list-base)
-  );
-  --company-zeballos-list: color-mix(
-    in oklch,
-    var(--company-zeballos) var(--company-list-mix),
-    var(--company-list-base)
-  );
-  --company-codesa-list: color-mix(in oklch, var(--company-codesa) var(--company-list-mix), var(--company-list-base));
-  --company-mdoturismo-list: color-mix(
-    in oklch,
-    var(--company-mdoturismo) var(--company-list-mix),
-    var(--company-list-base)
-  );
-  --company-micro-list: color-mix(in oklch, var(--company-micro) var(--company-list-mix), var(--company-list-base));
-  --company-guscapar-list: color-mix(
-    in oklch,
-    var(--company-guscapar) var(--company-list-mix),
-    var(--company-list-base)
-  );
-  --company-solantigua-list: color-mix(
-    in oklch,
-    var(--company-solantigua) var(--company-list-mix),
-    var(--company-list-base)
-  );
-  --company-salto-list: color-mix(in oklch, var(--company-salto) var(--company-list-mix), var(--company-list-base));
-  --company-cita-list: color-mix(in oklch, var(--company-cita) var(--company-list-mix), var(--company-list-base));
-  --company-copsa-list: color-mix(in oklch, var(--company-copsa) var(--company-list-mix), var(--company-list-base));
-  --company-rutasdelplata-list: color-mix(
-    in oklch,
-    var(--company-rutasdelplata) var(--company-list-mix),
-    var(--company-list-base)
-  );
-  --company-cot-list: color-mix(in oklch, var(--company-cot) var(--company-list-mix), var(--company-list-base));
-  --company-turismar-list: color-mix(
-    in oklch,
-    var(--company-turismar) var(--company-list-mix),
-    var(--company-list-base)
-  );
-  --company-casanova-list: color-mix(
-    in oklch,
-    var(--company-casanova) var(--company-list-mix),
-    var(--company-list-base)
-  );
-  --company-tpm-list: color-mix(in oklch, var(--company-tpm) var(--company-list-mix), var(--company-list-base));
-  --company-nunez-list: color-mix(in oklch, var(--company-nunez) var(--company-list-mix), var(--company-list-base));
-  --company-agenciacentral-list: color-mix(
-    in oklch,
-    var(--company-agenciacentral) var(--company-list-mix),
-    var(--company-list-base)
-  );
-  --company-chadre-list: color-mix(in oklch, var(--company-chadre) var(--company-list-mix), var(--company-list-base));
-  --company-sabelin-list: color-mix(in oklch, var(--company-sabelin) var(--company-list-mix), var(--company-list-base));
-  --company-ega-list: color-mix(in oklch, var(--company-ega) var(--company-list-mix), var(--company-list-base));
-  --company-nossar-list: color-mix(in oklch, var(--company-nossar) var(--company-list-mix), var(--company-list-base));
-  --company-copay-list: color-mix(in oklch, var(--company-copay) var(--company-list-mix), var(--company-list-base));
-  --company-rutasdelsol-list: color-mix(
-    in oklch,
-    var(--company-rutasdelsol) var(--company-list-mix),
-    var(--company-list-base)
-  );
-  --company-tureste-list: color-mix(in oklch, var(--company-tureste) var(--company-list-mix), var(--company-list-base));
-  --company-turil-list: color-mix(in oklch, var(--company-turil) var(--company-list-mix), var(--company-list-base));
-  --company-elnorteno-list: color-mix(
-    in oklch,
-    var(--company-elnorteno) var(--company-list-mix),
-    var(--company-list-base)
-  );
-  --company-buquebus-list: color-mix(
-    in oklch,
-    var(--company-buquebus) var(--company-list-mix),
-    var(--company-list-base)
-  );
+:root {
+  --company-unknown-pin: oklch(from var(--company-unknown) min(l, var(--company-pin-lightness-max)) c h);
+  --company-cutcsa-pin: oklch(from var(--company-cutcsa) min(l, var(--company-pin-lightness-max)) c h);
+  --company-come-pin: oklch(from var(--company-come) min(l, var(--company-pin-lightness-max)) c h);
+  --company-ucot-pin: oklch(from var(--company-ucot) min(l, var(--company-pin-lightness-max)) c h);
+  --company-coetc-pin: oklch(from var(--company-coetc) min(l, var(--company-pin-lightness-max)) c h);
+  --company-codeleste-pin: oklch(from var(--company-codeleste) min(l, var(--company-pin-lightness-max)) c h);
+  --company-rutasdelnorte-pin: oklch(from var(--company-rutasdelnorte) min(l, var(--company-pin-lightness-max)) c h);
+  --company-sanantonio-pin: oklch(from var(--company-sanantonio) min(l, var(--company-pin-lightness-max)) c h);
+  --company-zeballos-pin: oklch(from var(--company-zeballos) min(l, var(--company-pin-lightness-max)) c h);
+  --company-codesa-pin: oklch(from var(--company-codesa) min(l, var(--company-pin-lightness-max)) c h);
+  --company-mdoturismo-pin: oklch(from var(--company-mdoturismo) min(l, var(--company-pin-lightness-max)) c h);
+  --company-micro-pin: oklch(from var(--company-micro) min(l, var(--company-pin-lightness-max)) c h);
+  --company-guscapar-pin: oklch(from var(--company-guscapar) min(l, var(--company-pin-lightness-max)) c h);
+  --company-solantigua-pin: oklch(from var(--company-solantigua) min(l, var(--company-pin-lightness-max)) c h);
+  --company-salto-pin: oklch(from var(--company-salto) min(l, var(--company-pin-lightness-max)) c h);
+  --company-cita-pin: oklch(from var(--company-cita) min(l, var(--company-pin-lightness-max)) c h);
+  --company-copsa-pin: oklch(from var(--company-copsa) min(l, var(--company-pin-lightness-max)) c h);
+  --company-rutasdelplata-pin: oklch(from var(--company-rutasdelplata) min(l, var(--company-pin-lightness-max)) c h);
+  --company-cot-pin: oklch(from var(--company-cot) min(l, var(--company-pin-lightness-max)) c h);
+  --company-turismar-pin: oklch(from var(--company-turismar) min(l, var(--company-pin-lightness-max)) c h);
+  --company-casanova-pin: oklch(from var(--company-casanova) min(l, var(--company-pin-lightness-max)) c h);
+  --company-tpm-pin: oklch(from var(--company-tpm) min(l, var(--company-pin-lightness-max)) c h);
+  --company-nunez-pin: oklch(from var(--company-nunez) min(l, var(--company-pin-lightness-max)) c h);
+  --company-agenciacentral-pin: oklch(from var(--company-agenciacentral) min(l, var(--company-pin-lightness-max)) c h);
+  --company-chadre-pin: oklch(from var(--company-chadre) min(l, var(--company-pin-lightness-max)) c h);
+  --company-sabelin-pin: oklch(from var(--company-sabelin) min(l, var(--company-pin-lightness-max)) c h);
+  --company-ega-pin: oklch(from var(--company-ega) min(l, var(--company-pin-lightness-max)) c h);
+  --company-nossar-pin: oklch(from var(--company-nossar) min(l, var(--company-pin-lightness-max)) c h);
+  --company-copay-pin: oklch(from var(--company-copay) min(l, var(--company-pin-lightness-max)) c h);
+  --company-rutasdelsol-pin: oklch(from var(--company-rutasdelsol) min(l, var(--company-pin-lightness-max)) c h);
+  --company-tureste-pin: oklch(from var(--company-tureste) min(l, var(--company-pin-lightness-max)) c h);
+  --company-turil-pin: oklch(from var(--company-turil) min(l, var(--company-pin-lightness-max)) c h);
+  --company-elnorteno-pin: oklch(from var(--company-elnorteno) min(l, var(--company-pin-lightness-max)) c h);
+  --company-buquebus-pin: oklch(from var(--company-buquebus) min(l, var(--company-pin-lightness-max)) c h);
+}
 
-  --company-cutcsa-outline: color-mix(in oklch, var(--company-cutcsa) var(--company-outline-mix), var(--map-outline));
-  --company-come-outline: color-mix(in oklch, var(--company-come) var(--company-outline-mix), var(--map-outline));
-  --company-ucot-outline: color-mix(in oklch, var(--company-ucot) var(--company-outline-mix), var(--map-outline));
-  --company-coetc-outline: color-mix(in oklch, var(--company-coetc) var(--company-outline-mix), var(--map-outline));
-  --company-codeleste-outline: color-mix(
-    in oklch,
-    var(--company-codeleste) var(--company-outline-mix),
-    var(--map-outline)
+:root {
+  --company-unknown-pill: oklch(
+    from var(--company-unknown)
+      max(min(l, var(--company-pill-dark-max)), l * clamp(0, (l - var(--company-pill-light-min)) * 1000, 1)) c h
   );
-  --company-rutasdelnorte-outline: color-mix(
-    in oklch,
-    var(--company-rutasdelnorte) var(--company-outline-mix),
-    var(--map-outline)
+  --company-cutcsa-pill: oklch(
+    from var(--company-cutcsa)
+      max(min(l, var(--company-pill-dark-max)), l * clamp(0, (l - var(--company-pill-light-min)) * 1000, 1)) c h
   );
-  --company-sanantonio-outline: color-mix(
-    in oklch,
-    var(--company-sanantonio) var(--company-outline-mix),
-    var(--map-outline)
+  --company-come-pill: oklch(
+    from var(--company-come)
+      max(min(l, var(--company-pill-dark-max)), l * clamp(0, (l - var(--company-pill-light-min)) * 1000, 1)) c h
   );
-  --company-zeballos-outline: color-mix(
-    in oklch,
-    var(--company-zeballos) var(--company-outline-mix),
-    var(--map-outline)
+  --company-ucot-pill: oklch(
+    from var(--company-ucot)
+      max(min(l, var(--company-pill-dark-max)), l * clamp(0, (l - var(--company-pill-light-min)) * 1000, 1)) c h
   );
-  --company-codesa-outline: color-mix(in oklch, var(--company-codesa) var(--company-outline-mix), var(--map-outline));
-  --company-mdoturismo-outline: color-mix(
-    in oklch,
-    var(--company-mdoturismo) var(--company-outline-mix),
-    var(--map-outline)
+  --company-coetc-pill: oklch(
+    from var(--company-coetc)
+      max(min(l, var(--company-pill-dark-max)), l * clamp(0, (l - var(--company-pill-light-min)) * 1000, 1)) c h
   );
-  --company-micro-outline: color-mix(in oklch, var(--company-micro) var(--company-outline-mix), var(--map-outline));
-  --company-guscapar-outline: color-mix(
-    in oklch,
-    var(--company-guscapar) var(--company-outline-mix),
-    var(--map-outline)
+  --company-codeleste-pill: oklch(
+    from var(--company-codeleste)
+      max(min(l, var(--company-pill-dark-max)), l * clamp(0, (l - var(--company-pill-light-min)) * 1000, 1)) c h
   );
-  --company-solantigua-outline: color-mix(
-    in oklch,
-    var(--company-solantigua) var(--company-outline-mix),
-    var(--map-outline)
+  --company-rutasdelnorte-pill: oklch(
+    from var(--company-rutasdelnorte)
+      max(min(l, var(--company-pill-dark-max)), l * clamp(0, (l - var(--company-pill-light-min)) * 1000, 1)) c h
   );
-  --company-salto-outline: color-mix(in oklch, var(--company-salto) var(--company-outline-mix), var(--map-outline));
-  --company-cita-outline: color-mix(in oklch, var(--company-cita) var(--company-outline-mix), var(--map-outline));
-  --company-copsa-outline: color-mix(in oklch, var(--company-copsa) var(--company-outline-mix), var(--map-outline));
-  --company-rutasdelplata-outline: color-mix(
-    in oklch,
-    var(--company-rutasdelplata) var(--company-outline-mix),
-    var(--map-outline)
+  --company-sanantonio-pill: oklch(
+    from var(--company-sanantonio)
+      max(min(l, var(--company-pill-dark-max)), l * clamp(0, (l - var(--company-pill-light-min)) * 1000, 1)) c h
   );
-  --company-cot-outline: color-mix(in oklch, var(--company-cot) var(--company-outline-mix), var(--map-outline));
-  --company-turismar-outline: color-mix(
-    in oklch,
-    var(--company-turismar) var(--company-outline-mix),
-    var(--map-outline)
+  --company-zeballos-pill: oklch(
+    from var(--company-zeballos)
+      max(min(l, var(--company-pill-dark-max)), l * clamp(0, (l - var(--company-pill-light-min)) * 1000, 1)) c h
   );
-  --company-casanova-outline: color-mix(
-    in oklch,
-    var(--company-casanova) var(--company-outline-mix),
-    var(--map-outline)
+  --company-codesa-pill: oklch(
+    from var(--company-codesa)
+      max(min(l, var(--company-pill-dark-max)), l * clamp(0, (l - var(--company-pill-light-min)) * 1000, 1)) c h
   );
-  --company-tpm-outline: color-mix(in oklch, var(--company-tpm) var(--company-outline-mix), var(--map-outline));
-  --company-nunez-outline: color-mix(in oklch, var(--company-nunez) var(--company-outline-mix), var(--map-outline));
-  --company-agenciacentral-outline: color-mix(
-    in oklch,
-    var(--company-agenciacentral) var(--company-outline-mix),
-    var(--map-outline)
+  --company-mdoturismo-pill: oklch(
+    from var(--company-mdoturismo)
+      max(min(l, var(--company-pill-dark-max)), l * clamp(0, (l - var(--company-pill-light-min)) * 1000, 1)) c h
   );
-  --company-chadre-outline: color-mix(in oklch, var(--company-chadre) var(--company-outline-mix), var(--map-outline));
-  --company-sabelin-outline: color-mix(in oklch, var(--company-sabelin) var(--company-outline-mix), var(--map-outline));
-  --company-ega-outline: color-mix(in oklch, var(--company-ega) var(--company-outline-mix), var(--map-outline));
-  --company-nossar-outline: color-mix(in oklch, var(--company-nossar) var(--company-outline-mix), var(--map-outline));
-  --company-copay-outline: color-mix(in oklch, var(--company-copay) var(--company-outline-mix), var(--map-outline));
-  --company-rutasdelsol-outline: color-mix(
-    in oklch,
-    var(--company-rutasdelsol) var(--company-outline-mix),
-    var(--map-outline)
+  --company-micro-pill: oklch(
+    from var(--company-micro)
+      max(min(l, var(--company-pill-dark-max)), l * clamp(0, (l - var(--company-pill-light-min)) * 1000, 1)) c h
   );
-  --company-tureste-outline: color-mix(in oklch, var(--company-tureste) var(--company-outline-mix), var(--map-outline));
-  --company-turil-outline: color-mix(in oklch, var(--company-turil) var(--company-outline-mix), var(--map-outline));
-  --company-elnorteno-outline: color-mix(
-    in oklch,
-    var(--company-elnorteno) var(--company-outline-mix),
-    var(--map-outline)
+  --company-guscapar-pill: oklch(
+    from var(--company-guscapar)
+      max(min(l, var(--company-pill-dark-max)), l * clamp(0, (l - var(--company-pill-light-min)) * 1000, 1)) c h
   );
-  --company-buquebus-outline: color-mix(
-    in oklch,
-    var(--company-buquebus) var(--company-outline-mix),
-    var(--map-outline)
+  --company-solantigua-pill: oklch(
+    from var(--company-solantigua)
+      max(min(l, var(--company-pill-dark-max)), l * clamp(0, (l - var(--company-pill-light-min)) * 1000, 1)) c h
   );
-  --company-unknown-outline: color-mix(in oklch, var(--company-unknown) var(--company-outline-mix), var(--map-outline));
+  --company-salto-pill: oklch(
+    from var(--company-salto)
+      max(min(l, var(--company-pill-dark-max)), l * clamp(0, (l - var(--company-pill-light-min)) * 1000, 1)) c h
+  );
+  --company-cita-pill: oklch(
+    from var(--company-cita)
+      max(min(l, var(--company-pill-dark-max)), l * clamp(0, (l - var(--company-pill-light-min)) * 1000, 1)) c h
+  );
+  --company-copsa-pill: oklch(
+    from var(--company-copsa)
+      max(min(l, var(--company-pill-dark-max)), l * clamp(0, (l - var(--company-pill-light-min)) * 1000, 1)) c h
+  );
+  --company-rutasdelplata-pill: oklch(
+    from var(--company-rutasdelplata)
+      max(min(l, var(--company-pill-dark-max)), l * clamp(0, (l - var(--company-pill-light-min)) * 1000, 1)) c h
+  );
+  --company-cot-pill: oklch(
+    from var(--company-cot)
+      max(min(l, var(--company-pill-dark-max)), l * clamp(0, (l - var(--company-pill-light-min)) * 1000, 1)) c h
+  );
+  --company-turismar-pill: oklch(
+    from var(--company-turismar)
+      max(min(l, var(--company-pill-dark-max)), l * clamp(0, (l - var(--company-pill-light-min)) * 1000, 1)) c h
+  );
+  --company-casanova-pill: oklch(
+    from var(--company-casanova)
+      max(min(l, var(--company-pill-dark-max)), l * clamp(0, (l - var(--company-pill-light-min)) * 1000, 1)) c h
+  );
+  --company-tpm-pill: oklch(
+    from var(--company-tpm)
+      max(min(l, var(--company-pill-dark-max)), l * clamp(0, (l - var(--company-pill-light-min)) * 1000, 1)) c h
+  );
+  --company-nunez-pill: oklch(
+    from var(--company-nunez)
+      max(min(l, var(--company-pill-dark-max)), l * clamp(0, (l - var(--company-pill-light-min)) * 1000, 1)) c h
+  );
+  --company-agenciacentral-pill: oklch(
+    from var(--company-agenciacentral)
+      max(min(l, var(--company-pill-dark-max)), l * clamp(0, (l - var(--company-pill-light-min)) * 1000, 1)) c h
+  );
+  --company-chadre-pill: oklch(
+    from var(--company-chadre)
+      max(min(l, var(--company-pill-dark-max)), l * clamp(0, (l - var(--company-pill-light-min)) * 1000, 1)) c h
+  );
+  --company-sabelin-pill: oklch(
+    from var(--company-sabelin)
+      max(min(l, var(--company-pill-dark-max)), l * clamp(0, (l - var(--company-pill-light-min)) * 1000, 1)) c h
+  );
+  --company-ega-pill: oklch(
+    from var(--company-ega)
+      max(min(l, var(--company-pill-dark-max)), l * clamp(0, (l - var(--company-pill-light-min)) * 1000, 1)) c h
+  );
+  --company-nossar-pill: oklch(
+    from var(--company-nossar)
+      max(min(l, var(--company-pill-dark-max)), l * clamp(0, (l - var(--company-pill-light-min)) * 1000, 1)) c h
+  );
+  --company-copay-pill: oklch(
+    from var(--company-copay)
+      max(min(l, var(--company-pill-dark-max)), l * clamp(0, (l - var(--company-pill-light-min)) * 1000, 1)) c h
+  );
+  --company-rutasdelsol-pill: oklch(
+    from var(--company-rutasdelsol)
+      max(min(l, var(--company-pill-dark-max)), l * clamp(0, (l - var(--company-pill-light-min)) * 1000, 1)) c h
+  );
+  --company-tureste-pill: oklch(
+    from var(--company-tureste)
+      max(min(l, var(--company-pill-dark-max)), l * clamp(0, (l - var(--company-pill-light-min)) * 1000, 1)) c h
+  );
+  --company-turil-pill: oklch(
+    from var(--company-turil)
+      max(min(l, var(--company-pill-dark-max)), l * clamp(0, (l - var(--company-pill-light-min)) * 1000, 1)) c h
+  );
+  --company-elnorteno-pill: oklch(
+    from var(--company-elnorteno)
+      max(min(l, var(--company-pill-dark-max)), l * clamp(0, (l - var(--company-pill-light-min)) * 1000, 1)) c h
+  );
+  --company-buquebus-pill: oklch(
+    from var(--company-buquebus)
+      max(min(l, var(--company-pill-dark-max)), l * clamp(0, (l - var(--company-pill-light-min)) * 1000, 1)) c h
+  );
 }

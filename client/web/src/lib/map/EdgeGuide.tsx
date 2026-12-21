@@ -65,7 +65,6 @@ export default function EdgeGuide(props: {
   map: MapLibreMap;
   aim: Aim | null;
   pin: string;
-  outline: string;
   label: string;
   onGo: () => void;
 }) {
@@ -110,7 +109,6 @@ export default function EdgeGuide(props: {
             top: `${a().y}px`,
             rotate: `${a().angle}deg`,
             '--pin': props.pin,
-            '--pin-outline': props.outline,
           }}
           onClick={() => props.onGo()}
           aria-label={props.label}>

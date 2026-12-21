@@ -1,6 +1,6 @@
 import {api, whenMissing} from '~/lib/api/client';
 import type {BusRoute, LineTimetable} from '~/lib/api/types';
-import {courseSides} from '~/lib/domain/courses';
+import {courseName, courseSides} from '~/lib/domain/courses';
 import {providerOf, type Service} from '~/lib/domain/providers';
 import {REGIONS, type Region} from '~/lib/domain/regions';
 import {lineSlug} from '~/lib/format';
@@ -151,7 +151,7 @@ async function lineEntry([first, ...rest]: BusRoute[]): Promise<LineEntry> {
   return {
     line,
     href: lineHref(homes, provider, line),
-    name: first.route_long_name ?? '',
+    name: (courses[0] && courseName(courses[0])) || (first.route_long_name ?? ''),
     names: [...new Set(names.filter((n): n is string => Boolean(n)))],
     service: first.service,
     company: (await lineCompanies()).get(`${provider}:${line}`),

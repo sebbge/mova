@@ -83,7 +83,6 @@
 }
 
 .badge {
-  --badge-outline: var(--pin-outline);
   --badge-radius: 6px;
   position: relative;
   display: grid;
@@ -111,7 +110,7 @@
     left: 0;
     width: 400%;
     height: 400%;
-    border: calc(4 * var(--bus-outline-width)) solid var(--badge-outline);
+    border: calc(4 * var(--bus-outline-width)) solid var(--badge-outline, transparent);
     border-radius: calc(4 * var(--badge-radius));
     scale: 0.25;
     transform-origin: 0 0;
@@ -155,7 +154,6 @@
     top: calc(-1 * var(--reach) - 9px);
     transition: top 0.6s ease-out;
     fill: var(--pin-fill);
-    stroke: var(--pin-outline);
     stroke-width: var(--bus-outline-width);
     stroke-linejoin: round;
     filter: drop-shadow(var(--shadow-pin));

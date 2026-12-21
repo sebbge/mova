@@ -114,35 +114,40 @@ export class MapSelection {
       untrack(() => this.line.warm(refs.slice(0, MapSelection.WARM_MAX)));
     });
     onCleanup(() => this.stops.close());
-    createEffect(() => onCleanup(this.line.followRoutes(this.lineId) ?? (() => {})));
-    createEffect(() => onCleanup(this.line.followBuses(this.#lineProvider(), this.lineId) ?? (() => {})));
-    createEffect(() =>
-      onCleanup(this.line.followTimes(this.lineId ? this.line.shape : null, this.#lineStopId()) ?? (() => {}))
-    );
+
+    const lineId = createMemo(() => this.lineId);
+    const lineProvider = createMemo(() => this.#lineProvider());
+    const lineStopId = createMemo(() => this.#lineStopId());
+    const shapeRef = createMemo(() => this.shapeRef);
+    const variantRef = createMemo(() => this.variantRef);
+    const scheduleOpen = createMemo(() => this.scheduleOpen);
+    const scheduleDay = createMemo(() => this.#scheduleDay());
+
+    createEffect(() => onCleanup(this.line.followRoutes(lineId()) ?? (() => {})));
+    createEffect(() => onCleanup(this.line.followBuses(lineProvider(), lineId()) ?? (() => {})));
+    createEffect(() => onCleanup(this.line.followTimes(lineId() ? this.line.shape : null, lineStopId()) ?? (() => {})));
     createEffect(() =>
       onCleanup(
-        this.line.followSchedule(this.scheduleOpen ? this.line.shape : null, this.#lineStopId(), this.#scheduleDay()) ??
-          (() => {})
+        this.line.followSchedule(scheduleOpen() ? this.line.shape : null, lineStopId(), scheduleDay()) ?? (() => {})
       )
     );
     createEffect(() => {
-      const [shapeRef, variantRef] = [this.shapeRef, this.variantRef];
-      if (shapeRef) onCleanup(this.line.followShape(shapeRef, () => this.url.select({[P.shape]: null}, true)));
-      else if (variantRef) onCleanup(this.line.followVariant(variantRef));
+      const [shape, variant] = [shapeRef(), variantRef()];
+      if (shape) onCleanup(this.line.followShape(shape, () => this.url.select({[P.shape]: null}, true)));
+      else if (variant) onCleanup(this.line.followVariant(variant));
       else this.line.clearShape();
     });
 
     createEffect(() => {
       const shape = this.line.shape;
-      const shapeRef = this.shapeRef;
-      if (!this.lineId || this.variantRef || !shapeRef || !shape) return;
-      if (`${providerOf(shape.variant_id)}-${shape.shape_id}` !== shapeRef) return;
+      const ref = shapeRef();
+      if (!lineId() || variantRef() || !ref || !shape) return;
+      if (`${providerOf(shape.variant_id)}-${shape.shape_id}` !== ref) return;
       this.url.select({[P.variant]: shape.variant_id}, true);
     });
 
-    const lineProvider = createMemo(() => this.#lineProvider());
     createEffect(() => {
-      const [provider, line] = [lineProvider(), this.lineId];
+      const [provider, line] = [lineProvider(), lineId()];
       const stop = untrack(() => this.stopId);
       onCleanup(this.line.followCourses(provider, line, stop) ?? (() => {}));
     });

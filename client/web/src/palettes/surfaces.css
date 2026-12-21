@@ -7,8 +7,6 @@
   --control-border: oklch(0.66 0.008 286);
   --hover: oklch(0.9702 0 0);
   --press: oklch(0.9452 0.0027 286.3);
-  --search-clear-hover: color-mix(in srgb, var(--text-primary) 10%, var(--divider));
-  --focus-ring: color-mix(in srgb, var(--brand) 20%, transparent);
   --surface: oklch(1 0 0);
   --scaffold: oklch(0.9702 0 0);
   --skeleton: oklch(0.9321 0.0054 286.3);
@@ -18,10 +16,12 @@
   /* over photos */
   --photo-scrim: oklch(0 0 0 / 0.55);
   --photo-scrim-on: oklch(1 0 0 / 0.9);
+
   --map-control: var(--surface);
-  --map-control-hover: color-mix(in srgb, var(--map-control), var(--text-primary) 6%);
+  --map-control-hover-mix: 6%;
   --shadow: 0 1px 3px oklch(0 0 0 / 0.1);
   --shadow-float: 0 4px 16px oklch(0 0 0 / 0.18);
+  --shadow-raised: 0 1px 2px oklch(0 0 0 / 0.05), 0 4px 10px oklch(0 0 0 / 0.06), 0 12px 32px oklch(0 0 0 / 0.1);
   --shadow-sheet: 0 -4px 24px oklch(0 0 0 / 0.22);
   --shadow-pin: 0 1px 4px oklch(0 0 0 / 0.35);
   --backdrop: oklch(0 0 0 / 0.4);
@@ -45,8 +45,15 @@
   --scrollbar: oklch(1 0 0 / 0.2);
   --sheet: oklch(0.2264 0 0);
   --map-control: oklch(0.26 0 0);
-  --map-control-hover: color-mix(in srgb, var(--map-control), var(--text-primary) 3%);
+  --map-control-hover-mix: 3%;
   --shadow: none;
+  --shadow-raised: 0 8px 32px oklch(0 0 0 / 0.6);
 
   color-scheme: dark;
+}
+
+/* computed */
+:root {
+  --search-clear-hover: color-mix(in srgb, var(--text-primary) 10%, var(--divider));
+  --map-control-hover: color-mix(in srgb, var(--map-control), var(--text-primary) var(--map-control-hover-mix));
 }
