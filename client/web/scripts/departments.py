@@ -108,14 +108,17 @@ def simplify(areas, tolerance):
     }
 
 
-def write_svg(areas):
-    def point(p):
-        x = (p[0] - WEST) * math.cos(LAT0) * SCALE
-        y = (NORTH - p[1]) * SCALE
-        return f"{x:.1f} {y:.1f}".replace(".0 ", " ").removesuffix(".0")
+def project(p):
+    return (p[0] - WEST) * math.cos(LAT0) * SCALE, (NORTH - p[1]) * SCALE
 
+
+def point(xy):
+    return "{:.1f} {:.1f}".format(*xy).replace(".0 ", " ").removesuffix(".0")
+
+
+def write_svg(areas):
     rings = simplify(areas, SVG_TOLERANCE)
-    paths = {code: "".join("M" + "L".join(map(point, r)) + "Z" for r in rs) for code, rs in rings.items()}
+    paths = {code: "".join("M" + "L".join(point(project(p)) for p in r) + "Z" for r in rs) for code, rs in rings.items()}
 
     width = round((EAST - WEST) * math.cos(LAT0) * SCALE)
     height = round((NORTH - SOUTH) * SCALE)

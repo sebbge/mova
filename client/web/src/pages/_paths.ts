@@ -4,6 +4,7 @@ import {courseName, courseSides} from '~/lib/domain/courses';
 import {providerOf, type Service} from '~/lib/domain/providers';
 import {REGIONS, type Region} from '~/lib/domain/regions';
 import {lineSlug} from '~/lib/format';
+import {lineSymbol} from '~/lib/domain/symbols';
 import {lineOrder, type LineEntry} from '~/lib/line/lineIndex';
 import {href} from '~/lib/ui/href';
 
@@ -154,6 +155,7 @@ async function lineEntry([first, ...rest]: BusRoute[]): Promise<LineEntry> {
     name: (courses[0] && courseName(courses[0])) || (first.route_long_name ?? ''),
     names: [...new Set(names.filter((n): n is string => Boolean(n)))],
     service: first.service,
+    symbol: lineSymbol(provider, line)?.symbol,
     company: (await lineCompanies()).get(`${provider}:${line}`),
     area: homes.get(`${provider}:${line}`),
     courses: courses.length,

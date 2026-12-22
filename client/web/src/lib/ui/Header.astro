@@ -11,12 +11,13 @@ import Wordmark from './Wordmark.astro';
 interface Props {
   back?: Crumb;
   map?: string;
+  over?: boolean;
 }
 
-const {back, map = href.map()} = Astro.props;
+const {back, map = href.map(), over} = Astro.props;
 ---
 
-<header class={styles.header}>
+<header class={styles.header} data-over={over ? '' : undefined}>
   <div class={styles.inner}>
     {back && (
       <a class={styles.back} href={back.href} aria-label={`Ir a ${back.name}`} title={back.name}>
@@ -33,3 +34,14 @@ const {back, map = href.map()} = Astro.props;
     </a>
   </div>
 </header>
+
+<script>
+  const START = 8; // px
+
+  const header = document.querySelector('header[data-over]');
+  if (header) {
+    const sync = () => header.toggleAttribute('data-solid', scrollY > START);
+    sync();
+    addEventListener('scroll', sync, {passive: true});
+  }
+</script>

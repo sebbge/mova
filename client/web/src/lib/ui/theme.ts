@@ -1,4 +1,5 @@
 import {createRoot, createSignal} from 'solid-js';
+import {reveal} from './motion';
 
 const KEY = 'theme'; // Base.astro's inline script reads it too
 
@@ -28,7 +29,7 @@ class Theme {
   }
 
   // system choice clears the stored one
-  toggle() {
+  toggle(from: Element) {
     const dark = !this.dark;
     try {
       if (dark === this.#system?.matches) localStorage.removeItem(KEY);
@@ -36,7 +37,7 @@ class Theme {
     } catch {
       // private mode, this page only
     }
-    this.#apply(dark);
+    reveal(from, () => this.#apply(dark));
   }
 
   #apply(dark: boolean) {

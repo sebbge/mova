@@ -2,7 +2,10 @@
 import Base from '~/layouts/Base.astro';
 import {api, whenMissing} from '~/lib/api/client';
 import type {RouteStop} from '~/lib/api/types';
+import {liveriesOf} from '~/lib/bus/drawing/liveries';
+import Units from '~/lib/bus/drawing/Units.astro';
 import {courseName, courseSides, DIRECTIONS, sideTimetable} from '~/lib/domain/courses';
+import {lineSymbol} from '~/lib/domain/symbols';
 import {departureSentence, fullyListed, packTimes, peakNote} from '~/lib/domain/timetable';
 import type {Region} from '~/lib/domain/regions';
 import CourseStops from '~/lib/line/CourseStops.astro';
@@ -14,13 +17,12 @@ import Crumbs from '~/lib/ui/Crumbs.astro';
 import Dropdown from '~/lib/ui/Dropdown.astro';
 import Footer from '~/lib/ui/Footer.astro';
 import Header from '~/lib/ui/Header.astro';
-import MapLink from '~/lib/ui/MapLink.astro';
 import {mainService, providerOf} from '~/lib/domain/providers';
 import {fullStopName, quantity} from '~/lib/format';
 import {href} from '~/lib/ui/href';
 import Panel from '~/lib/ui/Panel.astro';
 import panel from '~/lib/ui/Panel.module.css';
-import {companyPillVar} from '~/lib/ui/palette';
+import {companyPillVar, companySlug} from '~/lib/ui/palette';
 import SourceCredit from '~/lib/ui/SourceCredit';
 import Sticky from '~/lib/ui/Sticky.astro';
 import FullTimetable from '~/lib/stop/FullTimetable';
@@ -81,6 +83,8 @@ const twoWays = new Set(variants.map((v) => v.direction)).size > 1;
 const timetables = variants.map(({side}) => sideTimetable(line, side));
 
 const company = sides.find((s) => s.company)?.company;
+const liveries = liveriesOf(companySlug(company), line);
+const symbol = providers.map((p) => lineSymbol(p, line)).find(Boolean);
 const siblings = company ? (await regionLines(region)).filter((l) => l.company === company && l.line !== line) : [];
 const trail = crumbs(
   region,
@@ -107,12 +111,21 @@ const summary = variants
 
   <main style={`--route: ${companyPillVar(company)}`}>
     <Crumbs crumbs={trail} />
-    <div class='title'>
-      <div class='head'>
-        <LineBadge line={line} company={company} />
-        <h1>{name || `Línea ${line}`}</h1>
+    <div class:list={['title', {road: liveries.length > 0}]}>
+      <div class='about'>
+        <div class='head'>
+          <LineBadge line={line} company={company} />
+          <h1>{name || `Línea ${line}`}</h1>
+        </div>
+        {company && <p class='lead'>Línea de {company}.</p>}
+        {symbol && (
+          <p class='symbol'>
+            <LineBadge line={symbol.symbol} company={company} size='sm' />: <strong>{symbol.short}.</strong>{' '}
+            {symbol.long}
+          </p>
+        )}
       </div>
-      {company && <p class='lead'>Línea de {company}.</p>}
+      {company && liveries.length > 0 && <Units company={company} liveries={liveries} line={line} />}
     </div>
 
     <div class='columns'>
@@ -318,7 +331,46 @@ const summary = variants
   .title {
     display: flex;
     flex-direction: column;
+    gap: var(--space-4);
+
+    &.road {
+      border-bottom: 1px solid var(--divider);
+    }
+
+    @media (min-width: 700px) {
+      flex-direction: row;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: var(--space-6);
+    }
+  }
+
+  .about {
+    display: flex;
+    flex-direction: column;
     gap: var(--space-2);
+    min-width: 0;
+
+    @media (min-width: 700px) {
+      &:not(:last-child) {
+        padding-bottom: var(--space-4);
+      }
+    }
+  }
+
+  .symbol {
+    max-width: 44rem;
+    color: var(--text-secondary);
+
+    strong {
+      color: var(--text-primary);
+    }
+
+    > :global(span) {
+      min-width: 1.75rem;
+      padding-inline: 0.375rem;
+      font-size: var(--text-base);
+    }
   }
 
   .head {

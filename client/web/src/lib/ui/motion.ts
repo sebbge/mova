@@ -33,6 +33,29 @@ export function roll(el: HTMLElement) {
   if (!still()) el.animate(fly('-0.4em'), {duration: 240, easing: EASE_OUT});
 }
 
+let revealing: ViewTransition | undefined;
+
+export function reveal(from: Element, change: () => void) {
+  if (still() || !('startViewTransition' in document)) return change();
+  const root = document.documentElement;
+  const {x, y, width, height} = from.getBoundingClientRect();
+  const at = `${x + width / 2}px ${y + height / 2}px`;
+  root.dataset.reveal = '';
+  const current = document.startViewTransition(change);
+  revealing = current;
+  current.ready.then(
+    () =>
+      root.animate(
+        {clipPath: [`circle(0% at ${at})`, `circle(142% at ${at})`]},
+        {duration: 800, easing: 'ease-in-out', pseudoElement: '::view-transition-new(root)'}
+      ),
+    () => {}
+  );
+  void current.finished.finally(() => {
+    if (revealing === current) delete root.dataset.reveal;
+  });
+}
+
 export function moveBy(el: HTMLElement, by: number) {
   const over = {background: 'var(--sheet)', zIndex: by > 0 ? 1 : 0};
   el.animate(

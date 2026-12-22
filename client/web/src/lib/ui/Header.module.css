@@ -5,6 +5,17 @@
   position: sticky;
   top: 0;
   z-index: 10;
+  transition: background-color 250ms var(--ease-out);
+
+  &[data-over]:not([data-solid]) {
+    @media (scripting: enabled) {
+      background: transparent;
+    }
+  }
+
+  :global(:root[data-reveal]) & {
+    view-transition-name: none;
+  }
 
   & :focus-visible {
     outline-color: var(--brand-contrast);

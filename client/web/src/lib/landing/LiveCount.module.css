@@ -1,0 +1,25 @@
+.live {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+
+  &:global(.shimmer) {
+    width: 9rem;
+    height: 1.5rem;
+
+    @media (scripting: none) {
+      display: none;
+    }
+  }
+}
+
+.dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--live-dot);
+  box-shadow:
+    0 0 0 1.5px var(--live-ring),
+    0 0 6px 1px var(--live-glow);
+}

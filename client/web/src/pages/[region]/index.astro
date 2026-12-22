@@ -1,16 +1,16 @@
 ---
 import Base from '~/layouts/Base.astro';
 import {api} from '~/lib/api/client';
-import {linesLabel, SERVICES} from '~/lib/domain/providers';
 import chevronRight from '~/lib/assets/chevron-right.svg?raw';
+import {fleetAreas, SERVICE_INFO} from '~/lib/domain/providers';
 import {COUNTRY_SLUG, type Region} from '~/lib/domain/regions';
-import {count, fullStopName, quantity} from '~/lib/format';
-import {COVERAGE_LABEL, department} from '~/lib/landing/coverage';
-import DepartmentShape from '~/lib/landing/DepartmentShape';
-import LiveBuses from '~/lib/landing/LiveBuses';
+import {count, fullStopName} from '~/lib/format';
+import Banner from '~/lib/landing/Banner.astro';
+import {coverageNote, department} from '~/lib/landing/coverage';
+import DepartmentPiece from '~/lib/landing/DepartmentPiece.astro';
+import LiveCount from '~/lib/landing/LiveCount';
 import Search from '~/lib/landing/Search';
-import LineBadges from '~/lib/line/LineBadges.astro';
-import type {LineEntry} from '~/lib/line/lineIndex';
+import CompanyCard from '~/lib/line/CompanyCard.astro';
 import {crumbs} from '~/lib/ui/crumbs';
 import Crumbs from '~/lib/ui/Crumbs.astro';
 import Footer from '~/lib/ui/Footer.astro';
@@ -19,269 +19,348 @@ import {href} from '~/lib/ui/href';
 import Icon from '~/lib/ui/icons/Icon';
 import MapLink from '~/lib/ui/MapLink.astro';
 import {companySlug} from '~/lib/ui/palette';
+import Panel from '~/lib/ui/Panel.astro';
+import panel from '~/lib/ui/Panel.module.css';
 import {regionLines, regionPaths} from '../_paths';
 
 export const getStaticPaths = regionPaths;
 
+const MAX_NAMED = 24; // lines
+const MAX_NARROW = 30; // lines
+const MAX_STACKED = 6; // stops
+
 const {region} = Astro.props as {region: Region};
 
 const d = department(region.id);
-
-const stats = [
-  {value: d.lines, label: d.lines === 1 ? 'línea' : 'líneas'},
-  {value: d.stops, label: d.stops === 1 ? 'parada' : 'paradas'},
-].filter((s) => s.value > 0);
-
+const note = coverageNote(d);
 const lines = await regionLines(region);
-const companyKey = (company: string) => companySlug(company) ?? company.toUpperCase();
-const companies = new Set(lines.flatMap((l) => (l.company ? [companyKey(l.company)] : []))).size;
-const groups = SERVICES.flatMap((service) => {
-  const own = lines.filter((l) => l.service === service);
-  const byCompany = new Map<string, {name: string; lines: LineEntry[]}>();
-  for (const l of own) {
-    if (!l.company) continue;
-    const key = companyKey(l.company);
-    const group = byCompany.get(key) ?? {name: l.company, lines: []};
-    group.lines.push(l);
-    byCompany.set(key, group);
-  }
-  const known = [...byCompany.values()].sort((a, b) => a.name.localeCompare(b.name, 'es'));
-  const others = own.filter((l) => !l.company);
-  const companies = others.length ? [...known, {name: 'Otras', lines: others}] : known;
-  return own.length ? [{label: linesLabel(service), companies}] : [];
+const services = Map.groupBy(lines, (l) => l.service);
+const [usual = 'neutral'] = [...services].sort((a, b) => b[1].length - a[1].length).map(([service]) => service);
+const kind = services.size === 1 ? SERVICE_INFO[usual].lineKind : undefined;
+const offer =
+  d.lines > 0
+    ? 'Horarios, recorridos y llegadas en tiempo real de los ómnibus'
+    : [d.liveOnly && 'Ómnibus en vivo', 'Paradas interdepartamentales'].filter(Boolean).join('. ');
+const facts = [
+  {value: d.lines, label: d.lines === 1 ? 'línea' : ['líneas', kind].filter(Boolean).join(' ')},
+  {value: d.stops, label: d.stopsLabel},
+].filter((f) => f.value > 0);
+
+const named = lines.length <= MAX_NAMED;
+const companies = [...Map.groupBy(lines, ({company}) => companySlug(company) ?? company?.toUpperCase() ?? '')]
+  .map(([slug, own]) => ({slug, name: own[0].company ?? 'Otras', lines: own}))
+  .sort((a, b) => Number(!a.slug) - Number(!b.slug) || b.lines.length - a.lines.length);
+
+const wide = named ? companies.length : Number(companies[0].lines.length > MAX_NARROW);
+const rest = companies.length - wide;
+const rows = Math.ceil(rest / 4);
+const spans = Array.from({length: rows}, (_, i) => Math.ceil((rest - i) / rows)).flatMap((n) => Array(n).fill(12 / n));
+const cards = companies.map((company, i) => {
+  const odd = i === companies.length - 1 && rest % 2 === 1;
+  return {...company, wide: i < wide, span: spans[i - wide] ?? 12, pair: i < wide || odd ? 12 : 6};
 });
+
 const national = (await api.stops(region.id)).filter((s) => !s.lineless && s.id.startsWith(`${COUNTRY_SLUG}-`));
 const trail = crumbs(region);
 ---
 
-<Base
-  title={`Transporte público en ${region.name}`}
-  description={`Horarios, recorridos y llegadas en tiempo real de los ómnibus de ${region.name}.`}
-  crumbs={trail}>
-  <Header map={href.map({region: region.slug})} />
+<Base title={`Transporte público en ${region.name}`} description={`${offer} de ${region.name}.`} crumbs={trail}>
+  <Header over map={href.map({region: region.slug})} />
   <main>
-    <Crumbs crumbs={trail} />
-    <section class='intro' aria-labelledby='region-title'>
-      <div class='copy'>
-        <h1 id='region-title'>{region.name}</h1>
-        <p class='kind'>
-          <span class='swatch' style={`--fill: var(--coverage-${d.coverage})`} aria-hidden='true'></span>
-          {d.liveOnly ? 'Solo tiempo real' : COVERAGE_LABEL[d.coverage]}
-        </p>
-        {stats.length > 0 && (
-          <dl class='stats'>
-            {stats.map((s) => (
-              <div>
-                <dt>{s.label}</dt>
-                <dd>{count(s.value)}</dd>
-              </div>
+    <div class='top'>
+      <Banner region={region} />
+      <div class='hero'>
+        <Crumbs crumbs={trail} />
+        <div class='intro'>
+          <h1>
+            <small>Transporte público en</small>
+            {region.name}
+          </h1>
+          <p class='facts'>
+            {d.lines === 0 && <span>{d.liveOnly ? 'Solo tiempo real' : 'Datos limitados'}</span>}
+            {facts.map((f) => (
+              <span>
+                <b>{count(f.value)}</b> {f.label}
+              </span>
             ))}
-          </dl>
-        )}
-        {region.fleet && <LiveBuses client:visible region={region.id} />}
+            <LiveCount client:idle areas={fleetAreas(region.id)} />
+          </p>
+          <Search client:idle region={region.id} />
+          <div class='go-map'>
+            {note && <p>{note}</p>}
+            <MapLink light href={href.map({region: region.slug})}>
+              Ver {region.name} en el mapa
+            </MapLink>
+          </div>
+        </div>
+        <DepartmentPiece region={region} />
       </div>
-      <div class='shape'>
-        <DepartmentShape id={region.id} coverage={d.coverage} />
-      </div>
-    </section>
+    </div>
 
-    <Search client:idle region={region.id} />
-
-    <MapLink href={href.map({region: region.slug})}>Ver {region.name} en el mapa</MapLink>
-
-    {lines.length > 0 && (
-      <section aria-labelledby='lines-title'>
-        <h2 id='lines-title'>Líneas</h2>
-        <p class='note'>
-          {quantity(lines.length, 'línea', 'líneas')}
-          {companies > 0 && ` de ${companies} ${companies === 1 ? 'empresa' : 'empresas'}`}.
-        </p>
-        <a class='go' href={href.lines(region.path)}>
-          Todas las líneas, con su recorrido
-          <Icon svg={chevronRight} size={18} />
-        </a>
-        {groups.map((g) => (
-          <div class='group'>
-            <h3>{g.label}</h3>
-            {g.companies.map((c) => (
-              <div class='company'>
-                <h4>
-                  {c.name} <span class='count'>({quantity(c.lines.length, 'línea', 'líneas')})</span>
-                </h4>
-                <LineBadges lines={c.lines} />
-              </div>
+    <div class='body'>
+      {lines.length > 0 && (
+        <section aria-labelledby='lines-title'>
+          <div class='head'>
+            <h2 id='lines-title'>Líneas por empresa</h2>
+            <a href={href.lines(region.path)}>
+              Índice de líneas
+              <Icon svg={chevronRight} size={18} />
+            </a>
+          </div>
+          <div class='cards'>
+            {cards.map(({span, pair, ...card}) => (
+              <CompanyCard {...card} usual={usual} named={named} style={`--span: ${span}; --pair: ${pair}`} />
             ))}
           </div>
-        ))}
-      </section>
-    )}
-
-    <section aria-labelledby='stops-title'>
-      <h2 id='stops-title'>Paradas</h2>
-      <p class='note'>Cada parada tiene su página con las líneas que pasan y las próximas llegadas.</p>
-      <a class='go' href={href.stops(region.path)}>
-        Buscar una parada por número o calle
-        <Icon svg={chevronRight} size={18} />
-      </a>
-      {national.length > 0 && (
-        <>
-          <h3>Paradas interdepartamentales</h3>
-          <ul class='rows national'>
-            {national.map((s) => (
-              <li>
-                <a href={href.stop(region.path, s.id)}>{fullStopName(s.name, s.station)}</a>
-              </li>
-            ))}
-          </ul>
-        </>
+        </section>
       )}
-    </section>
+
+      <section aria-labelledby='stops-title'>
+        <h2 id='stops-title'>Paradas</h2>
+        <div class:list={['stops', {many: national.length > MAX_STACKED}]}>
+          <Panel title='Todas las paradas' heading='h3'>
+            <a class='go' href={href.stops(region.path)}>
+              Buscar una parada por número o calle
+              <Icon svg={chevronRight} size={18} />
+            </a>
+          </Panel>
+          {national.length > 0 && (
+            <Panel title='Interdepartamentales' heading='h3'>
+              <ul class:list={[panel.list, 'national']}>
+                {national.map((s) => (
+                  <li>
+                    <a href={href.stop(region.path, s.id)}>{fullStopName(s.name, s.station)}</a>
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+          )}
+        </div>
+      </section>
+    </div>
   </main>
   <Footer />
 </Base>
 
 <style>
-  main {
-    max-width: var(--content-max);
+  .top {
+    --overhang: 4rem;
+    display: grid;
+    grid-template: auto auto 1fr / minmax(0, 1fr);
+
+    & > :global(.banner) {
+      grid-area: 1 / 1 / 3 / 2;
+      margin-top: calc(var(--header-height) * -1);
+    }
+
+    @media (min-width: 1024px) {
+      --overhang: 6rem;
+      padding-bottom: var(--overhang);
+    }
+  }
+
+  .hero {
+    position: relative;
+    grid-area: 1 / 1 / 4 / 2;
+    display: grid;
+    grid-template-rows: subgrid;
+    width: 100%;
+    max-width: var(--landing-max);
     margin: 0 auto;
-    padding: var(--space-6) var(--gutter);
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-6);
+    padding: var(--space-6) var(--gutter) 0;
+
+    & > :global(nav) {
+      --text-primary: var(--brand-contrast);
+      --text-secondary: var(--brand-contrast);
+      color: var(--brand-contrast);
+    }
+
+    & > :global(.piece) {
+      margin-top: calc(var(--overhang) * -1);
+    }
+
+    :global(nav a:focus-visible) {
+      outline-color: var(--brand-contrast);
+    }
+
+    @media (min-width: 1024px) {
+      grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+      column-gap: calc(var(--space-8) * 1.5);
+
+      & > :global(nav) {
+        grid-column: 1 / -1;
+      }
+
+      & > :global(.piece) {
+        grid-area: 2 / 2;
+        align-self: end;
+        margin-block: 0 calc(var(--overhang) * -1);
+      }
+    }
   }
 
   .intro {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
+    --focus-ring: color-mix(in srgb, var(--brand-contrast) 45%, transparent);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    min-width: 0;
+    padding: var(--space-5) 0 calc(var(--overhang) + var(--space-6));
+
+    @media (min-width: 1024px) {
+      grid-area: 2 / 1;
+      align-self: center;
+      gap: var(--space-5);
+      padding: var(--space-8) 0 calc(var(--space-8) * 1.5);
+    }
+  }
+
+  .go-map {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-3);
+    color: var(--brand-contrast);
+    font-size: var(--text-sm);
+    text-wrap: balance;
+  }
+
+  .body {
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--space-8) * 1.5);
+    max-width: var(--landing-max);
+    margin: 0 auto;
+    padding: calc(var(--space-8) * 1.5) var(--gutter) var(--space-6);
+  }
+
+  h1 {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    font-size: clamp(var(--text-4xl), 5vw + 1rem, var(--text-5xl));
+    font-weight: 750;
+    letter-spacing: -0.03em;
+    line-height: 1.05;
+    color: var(--brand-contrast);
+
+    small {
+      font-size: var(--text-lg);
+      font-weight: 500;
+      letter-spacing: 0;
+      line-height: 1.3;
+    }
+  }
+
+  .facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-5);
+    --skeleton: var(--skeleton-on-header);
+    --skeleton-sheen: var(--skeleton-on-header-sheen);
+    color: var(--brand-contrast);
+    font-variant-numeric: tabular-nums;
+
+    :global(b) {
+      font-weight: 700;
+    }
+  }
+
+  .body > section {
+    display: flex;
+    flex-direction: column;
     gap: var(--space-4);
   }
 
-  .copy {
+  .head {
     display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-  }
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-1) var(--space-6);
 
-  .kind {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    color: var(--text-secondary);
-    font-size: var(--text-sm);
-  }
-
-  .swatch {
-    flex: none;
-    width: 0.75rem;
-    height: 0.75rem;
-    border-radius: var(--radius-full);
-    background: var(--fill);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-primary) 25%, transparent);
-  }
-
-  .stats {
-    display: flex;
-    gap: var(--space-6);
-    margin: var(--space-2) 0 0;
-
-    div {
-      display: flex;
-      flex-direction: column-reverse;
+    a {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-1);
+      min-height: var(--tap);
+      color: var(--brand-ink);
+      font-size: var(--text-sm);
+      font-weight: 600;
     }
-  }
-
-  dt {
-    color: var(--text-secondary);
-    font-size: var(--text-sm);
-  }
-
-  dd {
-    margin: 0;
-    font-size: var(--text-2xl);
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-    line-height: 1.1;
-  }
-
-  .shape {
-    width: 7.5rem;
-    aspect-ratio: 1;
-
-    @media (min-width: 560px) {
-      width: 11rem;
-    }
-  }
-
-  section {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
   }
 
   h2 {
-    font-size: var(--text-xl);
+    font-size: var(--text-2xl);
+    font-weight: 700;
+    letter-spacing: -0.02em;
   }
 
-  h3 {
-    font-size: var(--text-sm);
-    font-weight: 600;
-    color: var(--text-secondary);
-    text-transform: uppercase;
-    letter-spacing: var(--tracking-label);
-  }
-
-  h4 {
-    font-size: var(--text-sm);
-    font-weight: 600;
-
-    .count {
-      color: var(--text-secondary);
-      font-weight: 400;
-    }
-  }
-
-  .note {
-    color: var(--text-secondary);
-  }
-
-  .group,
-  .company {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-  }
-
-  .group {
+  .cards,
+  .stops {
+    display: grid;
     gap: var(--space-4);
   }
 
-  .national a,
-  .go {
+  @media (min-width: 700px) {
+    .cards {
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+
+      & > :global(*) {
+        grid-column: span var(--pair);
+      }
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .cards > :global(*) {
+      grid-column: span var(--span);
+    }
+  }
+
+  .go,
+  .national a {
     display: flex;
     align-items: center;
     min-height: var(--tap);
-    padding: var(--space-3) var(--space-4);
+    padding: var(--space-2) var(--gutter);
 
     @media (hover: hover) {
       &:hover {
         text-decoration: none;
-        background: var(--brand-wash);
+        background: var(--hover);
       }
     }
 
     &:active {
       text-decoration: none;
-      background: var(--brand-wash);
+      background: var(--press);
     }
   }
 
   .go {
     justify-content: space-between;
     gap: var(--space-3);
-    border: 1px solid var(--divider);
-    border-radius: var(--radius-md);
-    background: var(--surface);
     font-weight: 600;
+  }
+
+  @media (min-width: 600px) {
+    .many .national {
+      display: block;
+      columns: 16rem 4;
+      column-gap: 0;
+
+      li {
+        border: 0;
+        break-inside: avoid;
+      }
+    }
+  }
+
+  @media (min-width: 900px) {
+    .stops:not(.many) {
+      grid-template-columns: 1fr 1fr;
+      align-items: start;
+    }
   }
 </style>

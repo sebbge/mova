@@ -22,12 +22,19 @@ export interface ServiceInfo {
   label: string;
   only?: string; // single-service stop
   stopKind?: string;
+  lineKind?: string;
 }
 
 export const SERVICE_INFO: Record<Service, ServiceInfo> = {
-  urban: {letter: 'U', label: 'Urbanos', only: 'Solo urbano', stopKind: 'urbana'},
-  suburban: {letter: 'S', label: 'Suburbanos', only: 'Solo suburbano', stopKind: 'suburbana'},
-  inter: {letter: 'I', label: 'Interdepartamentales', only: 'Solo interdepartamental', stopKind: 'interdepartamental'},
+  urban: {letter: 'U', label: 'Urbanos', only: 'Solo urbano', stopKind: 'urbana', lineKind: 'urbanas'},
+  suburban: {letter: 'S', label: 'Suburbanos', only: 'Solo suburbano', stopKind: 'suburbana', lineKind: 'suburbanas'},
+  inter: {
+    letter: 'I',
+    label: 'Interdepartamentales',
+    only: 'Solo interdepartamental',
+    stopKind: 'interdepartamental',
+    lineKind: 'interdepartamentales',
+  },
   neutral: {letter: 'P', label: 'Paradas'},
 };
 
@@ -44,6 +51,10 @@ export function providerName(provider: string): string {
 export function hasLive(provider: string): boolean {
   const p = PROVIDERS.get(provider);
   return !!p && (p.fleet || p.arrivals);
+}
+
+export function fleetAreas(region: string): string[] {
+  return [...new Set(catalog.providers.filter((p) => p.fleet && p.regions.includes(region)).map((p) => p.authority))];
 }
 
 export function lastUpdate(providers: Iterable<string>): string | undefined {

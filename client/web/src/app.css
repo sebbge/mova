@@ -89,6 +89,14 @@ html {
   animation-timing-function: var(--ease-out);
 }
 
+:root[data-reveal] {
+  &::view-transition-old(root),
+  &::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+  }
+}
+
 body > :is(main, footer) {
   --tap: 2.75rem;
 }

@@ -11,7 +11,6 @@ export interface Region {
   name: string;
   bounds: Bounds;
   allBuses: boolean;
-  fleet: boolean;
 }
 
 const FIRST = ['uy-mo', 'uy-ca', 'uy-sj'];
@@ -23,13 +22,12 @@ function rank(r: CatalogRegion): number {
 
 export const REGIONS: readonly Region[] = [...catalog.regions]
   .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, 'es'))
-  .map(({id, slug, name, bounds, fleet, all_buses}) => ({
+  .map(({id, slug, name, bounds, all_buses}) => ({
     id,
     slug,
     path: placeSlug(name),
     name,
     bounds,
-    fleet,
     allBuses: all_buses,
   }));
 
@@ -50,8 +48,39 @@ export const COUNTRY_SLUG = catalog.country.slug;
 
 const BY_ID = new Map(REGIONS.map((r) => [r.id, r]));
 
+const FOCUS: Partial<Record<string, Bounds>> = {
+  'uy-co': [
+    [-57.86, -34.478],
+    [-57.785, -34.425],
+  ],
+  'uy-ma': [
+    [-54.99, -34.975],
+    [-54.88, -34.875],
+  ],
+  'uy-pa': [
+    [-58.1, -32.345],
+    [-58.04, -32.28],
+  ],
+  'uy-ro': [
+    [-54.36, -34.5],
+    [-54.31, -34.465],
+  ],
+  'uy-rv': [
+    [-55.58, -30.945],
+    [-55.5, -30.87],
+  ],
+  'uy-sa': [
+    [-58, -31.42],
+    [-57.9, -31.345],
+  ],
+  'uy-sj': [
+    [-56.475, -34.795],
+    [-56.345, -34.725],
+  ],
+};
+
 export function mapCameraFor(region: Region | undefined): MapCamera {
-  return region ? {...MAP_CAMERA, focus: region.bounds} : MAP_CAMERA;
+  return region ? {...MAP_CAMERA, focus: FOCUS[region.id] ?? region.bounds} : MAP_CAMERA;
 }
 
 export function regionById(id: string | undefined): Region | undefined {

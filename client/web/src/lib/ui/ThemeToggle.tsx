@@ -11,7 +11,7 @@ export default function ThemeToggle(props: {class?: string}) {
       class={`${styles.toggle} ${props.class ?? ''}`}
       type='button'
       aria-label={theme.dark ? 'Usar tema claro' : 'Usar tema oscuro'}
-      onClick={() => theme.toggle()}>
+      onClick={(e) => theme.toggle(e.currentTarget)}>
       <Icon svg={moon} size={20} class={styles.moon} />
       <Icon svg={sun} size={20} class={styles.sun} />
     </button>

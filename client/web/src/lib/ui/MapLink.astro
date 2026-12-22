@@ -3,10 +3,12 @@ import type {HTMLAttributes} from 'astro/types';
 import map from '~/lib/assets/map.svg?raw';
 import Icon from '~/lib/ui/icons/Icon';
 
-type Props = HTMLAttributes<'a'> & {href: string};
+type Props = Omit<HTMLAttributes<'a'>, 'class'> & {href: string; light?: boolean};
+
+const {light, ...attrs} = Astro.props;
 ---
 
-<a class='map-link' {...Astro.props}>
+<a class:list={['map-link', {light}]} {...attrs}>
   <Icon svg={map} size={18} />
   <slot />
 </a>
@@ -36,6 +38,21 @@ type Props = HTMLAttributes<'a'> & {href: string};
     &:active {
       scale: 0.97;
       text-decoration: none;
+    }
+  }
+
+  .light {
+    background: var(--brand-contrast);
+    color: var(--brand-deep);
+
+    @media (hover: hover) {
+      &:hover {
+        background: color-mix(in srgb, var(--brand-contrast) 88%, var(--brand-deep));
+      }
+    }
+
+    &:focus-visible {
+      outline-color: var(--brand-contrast);
     }
   }
 </style>

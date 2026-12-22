@@ -1,0 +1,171 @@
+---
+import BusDrawing from './BusDrawing';
+import {LIVERIES} from './liveries';
+
+interface Props {
+  company: string;
+  liveries: string[];
+  line: string;
+}
+
+const {company, liveries, line} = Astro.props;
+const units = liveries.map((livery) => ({livery, name: `Unidad ${LIVERIES[livery].kind} de ${company}`}));
+const several = units.length > 1;
+---
+
+<div class:list={['units', {several}]} data-units={several || undefined}>
+  <div class='track'>
+    {units.map(({livery, name}) => (
+      <figure>
+        <figcaption>{name}</figcaption>
+        <BusDrawing livery={livery} sign={line} />
+      </figure>
+    ))}
+  </div>
+  {several && (
+    <div class='dots' role='group' aria-label='Unidades'>
+      {units.map(({name}, i) => (
+        <button type='button' aria-label={name} aria-pressed={i === 0 ? 'true' : 'false'} />
+      ))}
+    </div>
+  )}
+</div>
+
+<script>
+  import {still} from '~/lib/ui/motion';
+
+  for (const units of document.querySelectorAll('[data-units]')) {
+    const [track, dots] = units.children;
+    const figures = [...track.children];
+    const buttons = [...dots.children];
+
+    const shown = new IntersectionObserver(
+      (entries) => {
+        const at = figures.indexOf(entries.find((e) => e.isIntersecting)?.target as Element);
+        if (at >= 0) buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(i === at)));
+      },
+      {root: track, threshold: 0.6}
+    );
+
+    figures.forEach((figure, i) => {
+      shown.observe(figure);
+      buttons[i].addEventListener('click', () => {
+        const left = figure.getBoundingClientRect().right - figures[0].getBoundingClientRect().right;
+        track.scrollTo({left, behavior: still() ? 'instant' : 'smooth'});
+      });
+    });
+  }
+</script>
+
+<style>
+  .units {
+    position: relative;
+    flex: none;
+    align-self: flex-end;
+    width: 260px;
+    margin-bottom: -6px;
+
+    @media (min-width: 700px) {
+      width: 320px;
+    }
+  }
+
+  figure {
+    margin: 0;
+
+    @media (hover: hover) {
+      &:hover {
+        --doors: 0.2;
+      }
+    }
+  }
+
+  figcaption {
+    margin-bottom: var(--space-1);
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+  }
+
+  .several {
+    .track,
+    .dots {
+      display: flex;
+      direction: rtl;
+    }
+
+    .track {
+      gap: calc(var(--gutter) * 2);
+      margin-inline: calc(var(--gutter) * -1);
+      padding-inline: var(--gutter);
+      overflow-x: auto;
+      overscroll-behavior-x: contain;
+      scroll-snap-type: x mandatory;
+      scrollbar-width: none;
+      mask-image: linear-gradient(
+        to right,
+        transparent,
+        #000 var(--gutter),
+        #000 calc(100% - var(--gutter)),
+        transparent
+      );
+    }
+
+    figure {
+      flex: none;
+      width: 100%;
+      direction: ltr;
+      scroll-snap-align: center;
+      view-timeline: --drive inline;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      :global([data-wheel]) {
+        animation: drive linear;
+        animation-timeline: --drive;
+      }
+    }
+  }
+
+  .dots {
+    position: absolute;
+    top: 0;
+    right: 0;
+
+    @media (scripting: none) {
+      display: none;
+    }
+  }
+
+  button {
+    display: grid;
+    place-items: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+
+    &::before {
+      content: '';
+      width: 0.5rem;
+      height: 0.5rem;
+      border-radius: 1rem;
+      background: var(--text-hint);
+      transition:
+        width 200ms var(--ease-out),
+        background 200ms var(--ease-out);
+    }
+
+    &[aria-pressed='true']::before {
+      width: 1.125rem;
+      background: var(--text-primary);
+    }
+  }
+
+  @keyframes drive {
+    to {
+      rotate: 3400deg;
+    }
+  }
+</style>

@@ -2,14 +2,14 @@
 import type {HTMLAttributes} from 'astro/types';
 import styles from './Panel.module.css';
 
-type Props = Omit<HTMLAttributes<'section'>, 'class' | 'title'> & {title: string};
+type Props = Omit<HTMLAttributes<'section'>, 'class' | 'title'> & {title: string; heading?: 'h2' | 'h3'};
 
-const {title, ...attrs} = Astro.props;
+const {title, heading: Heading = 'h2', ...attrs} = Astro.props;
 ---
 
 <section class={styles.panel} {...attrs}>
   <div class={styles.strip}>
-    <h2 class={styles.title}>{title}</h2>
+    <Heading class={styles.title}>{title}</Heading>
     <slot name='strip' />
   </div>
   <slot />

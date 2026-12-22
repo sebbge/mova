@@ -7,6 +7,7 @@ export interface LineEntry {
   name: string;
   names: string[];
   service: Service;
+  symbol?: string;
   company?: string;
   area?: string; // ISO 3166-2
   courses: number;
