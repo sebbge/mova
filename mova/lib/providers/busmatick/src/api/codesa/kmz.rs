@@ -1,5 +1,5 @@
-// <base>/Paradas/{line}_{subline}.kmz
-// <base>/Recorridos/{line}_{subline}.kmz
+// <base>/Paradas/{number}_{subline}.kmz
+// <base>/Recorridos/{number}_{subline}.kmz
 use crate::sdk::prelude::*;
 
 use std::io::{Cursor, Read};

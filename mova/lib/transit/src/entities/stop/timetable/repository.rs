@@ -1,6 +1,7 @@
 use super::{Line, LineTimetable, StopTimetable};
 use crate::cache::{Cache, Effort, Encoding, Packed};
 use crate::entities::line::{DayTimetable, DayType, Week};
+use crate::entities::service_day::ServiceDay;
 use crate::entities::stop::StopKey;
 
 use chrono::NaiveDate;
@@ -55,20 +56,7 @@ impl StopTimetable {
   }
 
   async fn trips(tx: &mut sqlx::PgConnection, dates: &[NaiveDate]) -> crate::Result<(Vec<Line>, Vec<Option<Trip>>)> {
-    let q = r#"
-    SELECT c.region, c.provider, c.service_id, bit_or(1 << (d.day - 1)::int)
-    FROM calendar c
-    JOIN unnest($1::date[]) WITH ORDINALITY AS d(date, day) ON c.start_date <= d.date AND c.end_date >= d.date
-      AND CASE EXTRACT(DOW FROM d.date)::int
-            WHEN 1 THEN c.monday    WHEN 2 THEN c.tuesday
-            WHEN 3 THEN c.wednesday WHEN 4 THEN c.thursday
-            WHEN 5 THEN c.friday    WHEN 6 THEN c.saturday
-            WHEN 0 THEN c.sunday
-          END
-    GROUP BY 1, 2, 3
-    "#;
-    let services: Vec<(String, String, String, i32)> = sqlx::query_as(q).bind(dates).fetch_all(&mut *tx).await?;
-    let services: HashMap<_, _> = services.into_iter().map(|(r, p, s, days)| ((r, p, s), days as u8)).collect();
+    let services = ServiceDay::services(tx, dates).await?;
 
     #[derive(sqlx::FromRow)]
     struct Row {
@@ -92,7 +80,7 @@ impl StopTimetable {
     let (mut lines, mut known, mut trips) = (Vec::new(), HashMap::new(), Vec::new());
     let mut rows = sqlx::query_as::<_, Row>(q).fetch(&mut *tx);
     while let Some(row) = rows.try_next().await? {
-      let days = services.get(&(row.region, row.provider.clone(), row.service_id)).copied().unwrap_or_default();
+      let days = services.get(&(row.region, row.provider.clone(), row.service_id)).copied().unwrap_or_default() as u8;
       let (Some(line), true) = (row.line, days != 0) else {
         trips.push(None);
         continue;

@@ -216,13 +216,7 @@ impl RouteTimes {
         JOIN trips t ON t.region = v.region AND t.provider = v.provider AND t.variant_id = v.variant_id
         JOIN calendar c ON c.region = t.region AND c.provider = t.provider AND c.service_id = t.service_id
         JOIN (VALUES ($5::date, 0), ($5::date - 1, 86400)) AS d(day, shift)
-          ON c.start_date <= d.day AND c.end_date >= d.day
-         AND CASE EXTRACT(DOW FROM d.day)::int
-               WHEN 1 THEN c.monday    WHEN 2 THEN c.tuesday
-               WHEN 3 THEN c.wednesday WHEN 4 THEN c.thursday
-               WHEN 5 THEN c.friday    WHEN 6 THEN c.saturday
-               WHEN 0 THEN c.sunday
-             END = true
+          ON runs_on(c, d.day)
       ),
       anchor_stop AS (
         SELECT v.trip_id, v.shift, EXTRACT(EPOCH FROM v.starts)::int - v.shift AS secs
@@ -286,13 +280,7 @@ impl DayType {
     let q = r#"
     SELECT d.date::date, count(*)
     FROM generate_series($1::date, $1::date + 13, interval '1 day') AS d(date)
-    JOIN calendar c ON c.start_date <= d.date AND c.end_date >= d.date
-      AND CASE EXTRACT(DOW FROM d.date)::int
-            WHEN 1 THEN c.monday    WHEN 2 THEN c.tuesday
-            WHEN 3 THEN c.wednesday WHEN 4 THEN c.thursday
-            WHEN 5 THEN c.friday    WHEN 6 THEN c.saturday
-            WHEN 0 THEN c.sunday
-          END
+    JOIN calendar c ON runs_on(c, d.date::date)
     JOIN trips t ON t.region = c.region AND t.provider = c.provider AND t.service_id = c.service_id
     GROUP BY 1
     "#;
@@ -332,13 +320,7 @@ impl RouteSchedule {
         WHERE v.region = $1 AND v.provider = $2 AND v.route_id = $3
           AND v.direction_id = $4
           AND st.stop_id = $5
-          AND c.start_date <= $6 AND c.end_date >= $6
-          AND CASE EXTRACT(DOW FROM $6::date)::int
-                WHEN 1 THEN c.monday    WHEN 2 THEN c.tuesday
-                WHEN 3 THEN c.wednesday WHEN 4 THEN c.thursday
-                WHEN 5 THEN c.friday    WHEN 6 THEN c.saturday
-                WHEN 0 THEN c.sunday
-              END = true
+          AND runs_on(c, $6::date)
           AND EXISTS (SELECT 1 FROM stop_times nx WHERE nx.region = st.region AND nx.provider = st.provider
                       AND nx.trip_id = st.trip_id AND nx.stop_sequence > st.stop_sequence)
       ) d
@@ -391,7 +373,7 @@ impl LineCourse {
                        AND s.variant_id = v.variant_id AND s.stop_id = $4) AS serves
         FROM routes r
         JOIN variants v ON v.region = r.region AND v.provider = r.provider AND v.route_id = r.route_id
-        LEFT JOIN line_company lc ON lc.region = r.region AND lc.provider = r.provider AND lc.line = r.route_short_name
+        LEFT JOIN learning.line_company lc ON lc.region = r.region AND lc.provider = r.provider AND lc.line = r.route_short_name
         WHERE r.region = $1 AND r.provider = $2 AND r.route_short_name = $3
       )
       SELECT provider || '-' || route_id AS route_id, route_long_name, company, direction_id, shape_id, destination,
@@ -434,13 +416,7 @@ impl LineCourse {
       JOIN variants v ON v.region = r.region AND v.provider = r.provider AND v.route_id = r.route_id
       JOIN trips t ON t.region = v.region AND t.provider = v.provider AND t.variant_id = v.variant_id
       JOIN calendar c ON c.region = t.region AND c.provider = t.provider AND c.service_id = t.service_id
-      JOIN unnest($4::date[]) WITH ORDINALITY AS d(date, day) ON c.start_date <= d.date AND c.end_date >= d.date
-        AND CASE EXTRACT(DOW FROM d.date)::int
-              WHEN 1 THEN c.monday    WHEN 2 THEN c.tuesday
-              WHEN 3 THEN c.wednesday WHEN 4 THEN c.thursday
-              WHEN 5 THEN c.friday    WHEN 6 THEN c.saturday
-              WHEN 0 THEN c.sunday
-            END
+      JOIN unnest($4::date[]) WITH ORDINALITY AS d(date, day) ON runs_on(c, d.date)
       WHERE r.region = $1 AND r.provider = $2 AND r.route_short_name = $3 AND t.starts IS NOT NULL
       GROUP BY t.region, t.provider, t.trip_id
     "#;

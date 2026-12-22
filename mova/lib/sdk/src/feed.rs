@@ -53,6 +53,9 @@ pub trait Feed: Send + Sync {
   fn line(&self, raw: &str) -> String {
     format::line_name(raw)
   }
+  fn company(&self, raw: &str) -> Option<String> {
+    Some(format::company_name(raw))
+  }
 
   fn stop(&self, raw: &str) -> StopName {
     StopName { name: self.place(raw), platform: None }

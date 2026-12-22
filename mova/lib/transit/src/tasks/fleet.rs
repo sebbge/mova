@@ -24,8 +24,9 @@ impl FleetPoller {
           let Some(fleet) = scope.fleet() else { return };
           let buses = fleet.fleet().await.map_err(crate::Error::from);
           state.health.observe_fleet(scope.provider, &buses);
-          if let Ok(buses) = buses {
-            Line::observe_fleet(&state, &scope, buses).await;
+          match buses {
+            Ok(buses) => Line::observe_fleet(&state, &scope, buses).await,
+            Err(_) => tracker.fail(scope.provider),
           }
           tokio::time::sleep(Self::INTERVAL).await;
         }

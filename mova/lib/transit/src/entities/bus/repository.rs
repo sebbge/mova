@@ -90,7 +90,7 @@ impl Line {
     let (lines, companies): (Vec<&str>, Vec<&str>) = pairs.into_iter().unzip();
 
     let q = r#"
-      INSERT INTO line_companies (region, provider, line, company)
+      INSERT INTO learning.line_companies (region, provider, line, company)
       SELECT $1, $2, t.line, t.company FROM UNNEST($3::text[], $4::text[]) AS t(line, company)
       ON CONFLICT (region, provider, line, company) DO UPDATE SET seen_at = now()
       WHERE line_companies.seen_at < now() - INTERVAL '1 hour'

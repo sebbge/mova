@@ -20,6 +20,7 @@ struct SavedToken {
 //# POST <MVD>/auth/realms/pci/protocol/openid-connect/token
 #[derive(Clone)]
 pub struct StmAuth {
+  http: reqwest::Client,
   auth_url: String,
   client_id: String,
   client_secret: String,
@@ -27,12 +28,12 @@ pub struct StmAuth {
 }
 
 impl StmAuth {
-  pub fn new(auth_url: String, client_id: String, client_secret: String) -> Self {
-    Self { auth_url, client_id, client_secret, saved: Arc::new(RwLock::new(None)) }
+  pub fn new(http: reqwest::Client, auth_url: String, client_id: String, client_secret: String) -> Self {
+    Self { http, auth_url, client_id, client_secret, saved: Arc::new(RwLock::new(None)) }
   }
 
   // auth
-  pub(super) async fn token(&self, client: &reqwest::Client) -> Result<String> {
+  pub(super) async fn token(&self) -> Result<String> {
     {
       let guard = self.saved.read().await;
       if let Some(cached) = guard.as_ref()
@@ -56,7 +57,7 @@ impl StmAuth {
       ("client_secret", self.client_secret.as_str()),
     ];
 
-    let res = http::fetch(client.post(&self.auth_url).form(&form), "[stm/auth]").await?;
+    let res = http::fetch(self.http.post(&self.auth_url).form(&form), "[stm/auth]").await?;
     let token: TokenRes = http::json(res, "[stm/auth]").await?;
 
     let expires_at = Utc::now() + chrono::Duration::seconds(token.expires_in - 30);

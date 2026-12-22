@@ -3,6 +3,8 @@ mod model;
 mod pbf;
 use model::Row;
 
+use super::Retry;
+
 use std::time::Duration;
 
 const SOURCE: &str = "https://download.geofabrik.de/south-america/uruguay-latest.osm.pbf";
@@ -13,13 +15,24 @@ const CHUNK: usize = 20_000;
 
 pub fn spawn_scheduler(state: crate::Transit) {
   tokio::spawn(async move {
+    let mut retry = Retry::default();
+
     loop {
-      match refresh(&state).await {
-        Ok(Some(places)) => tracing::info!(places, "[places] synced"),
-        Ok(None) => tracing::info!("[places] up to date"),
-        Err(e) => tracing::error!("[places] sync failed: {e:?}"),
-      }
-      tokio::time::sleep(CHECK).await;
+      let wait = match refresh(&state).await {
+        Ok(places) => {
+          match places {
+            Some(places) => tracing::info!(places, "[places] synced"),
+            None => tracing::info!("[places] up to date"),
+          }
+          retry = Retry::default();
+          CHECK
+        }
+        Err(e) => {
+          tracing::error!("[places] sync failed: {e:?}");
+          retry.before(CHECK).unwrap_or(CHECK)
+        }
+      };
+      tokio::time::sleep(wait).await;
     }
   });
 }

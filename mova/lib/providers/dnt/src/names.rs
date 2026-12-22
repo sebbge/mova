@@ -37,6 +37,13 @@ pub fn route_name(raw: &str) -> String {
   place_name(&parts.join(" - "))
 }
 
+pub fn company_name(raw: &str) -> String {
+  match format::company_name(raw).as_str() {
+    "TALA-PANDO-MONTEVIDEO" => "TALA-PANDO".into(),
+    name => name.into(),
+  }
+}
+
 pub fn place_name(raw: &str) -> String {
   let name = format::place_name(raw);
   let words = name.split(' ').map(|w| if w.trim_end_matches('.') == "Mdeo" { "Montevideo" } else { w });

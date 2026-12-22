@@ -56,14 +56,7 @@ impl StopLine {
         JOIN routes      r  ON r.region = st.region AND r.provider = st.provider AND r.route_id = st.route_id
         JOIN calendar    c  ON c.region = st.region AND c.provider = st.provider AND c.service_id = st.service_id
         WHERE st.departure_time > $1::interval
-          AND c.start_date <= $5::date
-          AND c.end_date   >= $5::date
-          AND CASE EXTRACT(DOW FROM $5::date)::int
-                WHEN 1 THEN c.monday    WHEN 2 THEN c.tuesday
-                WHEN 3 THEN c.wednesday WHEN 4 THEN c.thursday
-                WHEN 5 THEN c.friday    WHEN 6 THEN c.saturday
-                WHEN 0 THEN c.sunday
-              END = true
+          AND runs_on(c, $5::date)
 
         UNION ALL
 
@@ -78,14 +71,7 @@ impl StopLine {
         JOIN calendar    c  ON c.region = st.region AND c.provider = st.provider AND c.service_id = st.service_id
         WHERE st.departure_time > INTERVAL '1 day'
           AND st.departure_time - INTERVAL '1 day' > $1::interval
-          AND c.start_date <= $5::date - 1
-          AND c.end_date   >= $5::date - 1
-          AND CASE EXTRACT(DOW FROM $5::date - 1)::int
-                WHEN 1 THEN c.monday    WHEN 2 THEN c.tuesday
-                WHEN 3 THEN c.wednesday WHEN 4 THEN c.thursday
-                WHEN 5 THEN c.friday    WHEN 6 THEN c.saturday
-                WHEN 0 THEN c.sunday
-              END = true
+          AND runs_on(c, $5::date - 1)
 
         UNION ALL
 
@@ -98,14 +84,7 @@ impl StopLine {
         FROM here        st
         JOIN routes      r  ON r.region = st.region AND r.provider = st.provider AND r.route_id = st.route_id
         JOIN calendar    c  ON c.region = st.region AND c.provider = st.provider AND c.service_id = st.service_id
-        WHERE c.start_date <= $5::date + 1
-          AND c.end_date   >= $5::date + 1
-          AND CASE EXTRACT(DOW FROM $5::date + 1)::int
-                WHEN 1 THEN c.monday    WHEN 2 THEN c.tuesday
-                WHEN 3 THEN c.wednesday WHEN 4 THEN c.thursday
-                WHEN 5 THEN c.friday    WHEN 6 THEN c.saturday
-                WHEN 0 THEN c.sunday
-              END = true
+        WHERE runs_on(c, $5::date + 1)
     ),
     ranked AS (
         SELECT
@@ -174,7 +153,14 @@ impl StopLine {
     let mut ids: Vec<&str> = map.values().map(|l| l.line.as_str()).collect();
     ids.sort_unstable();
     ids.dedup();
-    let q = "SELECT line, company FROM line_company WHERE region = $1 AND provider = $2 AND line = ANY($3)";
+    let q = r#"
+    SELECT DISTINCT ON (l.line) l.line, COALESCE(r.company, lc.company)
+    FROM UNNEST($3::text[]) AS l(line)
+    LEFT JOIN routes r ON r.region = $1 AND r.provider = $2 AND r.route_short_name = l.line
+    LEFT JOIN learning.line_company lc ON lc.region = $1 AND lc.provider = $2 AND lc.line = l.line
+    WHERE COALESCE(r.company, lc.company) IS NOT NULL
+    ORDER BY l.line
+    "#;
     let companies: HashMap<String, String> = sqlx::query_as(q)
       .bind(scope.region.id())
       .bind(scope.provider)
@@ -281,61 +267,40 @@ impl StopSchedule {
     ),
     departures AS (
       -- today's, past 24:00 too
-      SELECT st.region, st.provider, r.route_short_name AS line, st.destination,
+      SELECT st.region, st.provider, r.route_short_name AS line, r.company, st.destination,
              EXTRACT(EPOCH FROM st.departure_time)::bigint AS secs, false AS tomorrow, st.zonal, st.interpolated
       FROM here st
       JOIN routes   r ON r.region = st.region AND r.provider = st.provider AND r.route_id = st.route_id
       JOIN calendar c ON c.region = st.region AND c.provider = st.provider AND c.service_id = st.service_id
-      WHERE true
-        AND c.start_date <= $3::date
-        AND c.end_date   >= $3::date
-        AND CASE EXTRACT(DOW FROM $3::date)::int
-              WHEN 1 THEN c.monday    WHEN 2 THEN c.tuesday
-              WHEN 3 THEN c.wednesday WHEN 4 THEN c.thursday
-              WHEN 5 THEN c.friday    WHEN 6 THEN c.saturday
-              WHEN 0 THEN c.sunday
-            END = true
+      WHERE runs_on(c, $3::date)
 
       UNION ALL
 
       -- yesterday's past 24:00
-      SELECT st.region, st.provider, r.route_short_name AS line, st.destination,
+      SELECT st.region, st.provider, r.route_short_name AS line, r.company, st.destination,
              EXTRACT(EPOCH FROM st.departure_time - INTERVAL '1 day')::bigint AS secs, false AS tomorrow,
              st.zonal, st.interpolated
       FROM here st
       JOIN routes   r ON r.region = st.region AND r.provider = st.provider AND r.route_id = st.route_id
       JOIN calendar c ON c.region = st.region AND c.provider = st.provider AND c.service_id = st.service_id
       WHERE st.departure_time > INTERVAL '1 day'
-        AND c.start_date <= $3::date - 1
-        AND c.end_date   >= $3::date - 1
-        AND CASE EXTRACT(DOW FROM $3::date - 1)::int
-              WHEN 1 THEN c.monday    WHEN 2 THEN c.tuesday
-              WHEN 3 THEN c.wednesday WHEN 4 THEN c.thursday
-              WHEN 5 THEN c.friday    WHEN 6 THEN c.saturday
-              WHEN 0 THEN c.sunday
-            END = true
+        AND runs_on(c, $3::date - 1)
 
       UNION ALL
 
-      SELECT st.region, st.provider, r.route_short_name AS line, st.destination,
+      SELECT st.region, st.provider, r.route_short_name AS line, r.company, st.destination,
              EXTRACT(EPOCH FROM st.departure_time + INTERVAL '1 day')::bigint AS secs, true AS tomorrow,
              st.zonal, st.interpolated
       FROM here st
       JOIN routes   r ON r.region = st.region AND r.provider = st.provider AND r.route_id = st.route_id
       JOIN calendar c ON c.region = st.region AND c.provider = st.provider AND c.service_id = st.service_id
       WHERE st.departure_time <= INTERVAL '1 day'
-        AND c.start_date <= $3::date + 1
-        AND c.end_date   >= $3::date + 1
-        AND CASE EXTRACT(DOW FROM $3::date + 1)::int
-              WHEN 1 THEN c.monday    WHEN 2 THEN c.tuesday
-              WHEN 3 THEN c.wednesday WHEN 4 THEN c.thursday
-              WHEN 5 THEN c.friday    WHEN 6 THEN c.saturday
-              WHEN 0 THEN c.sunday
-            END = true
+        AND runs_on(c, $3::date + 1)
     )
-    SELECT d.line, d.destination, lc.company, d.secs, d.tomorrow, d.zonal, d.interpolated
+    SELECT d.line, d.destination, COALESCE(d.company, lc.company) AS company,
+           d.secs, d.tomorrow, d.zonal, d.interpolated
     FROM departures d
-    LEFT JOIN line_company lc ON lc.region = d.region AND lc.provider = d.provider AND lc.line = d.line
+    LEFT JOIN learning.line_company lc ON lc.region = d.region AND lc.provider = d.provider AND lc.line = d.line
     "#;
     let now = Local::now();
     let rows: Vec<Row> =
@@ -1099,13 +1064,7 @@ impl StopArrival {
               EXISTS (
                   SELECT 1 FROM calendar k
                   WHERE k.region = tr.region AND k.provider = tr.provider AND k.service_id = tr.service_id
-                    AND $11::date BETWEEN k.start_date AND k.end_date
-                    AND CASE EXTRACT(DOW FROM $11::date)::int
-                          WHEN 1 THEN k.monday    WHEN 2 THEN k.tuesday
-                          WHEN 3 THEN k.wednesday WHEN 4 THEN k.thursday
-                          WHEN 5 THEN k.friday    WHEN 6 THEN k.saturday
-                          WHEN 0 THEN k.sunday
-                        END
+                    AND runs_on(k, $11::date)
               ) DESC,
               ($10::interval BETWEEN tr.starts AND tr.ends
                OR $10::interval + INTERVAL '1 day' BETWEEN tr.starts AND tr.ends) DESC,

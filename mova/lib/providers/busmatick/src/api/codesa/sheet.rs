@@ -31,7 +31,7 @@ pub enum Days {
 
 impl Days {
   fn from_reference(raw: &str) -> Self {
-    let raw = raw.to_uppercase();
+    let raw = raw.split('(').next().unwrap_or_default().to_uppercase();
     if raw.contains('S') {
       Self::Weekdays
     } else if raw.contains('D') {
@@ -128,4 +128,16 @@ fn minute(raw: &str) -> Option<u32> {
   let (h, m) = raw.split_once(':')?;
   let (h, m): (u32, u32) = (h.trim().parse().ok()?, m.trim().get(..2)?.parse().ok()?);
   (m < 60).then_some(h * 60 + m)
+}
+
+#[cfg(test)]
+mod tests {
+  use super::Days;
+
+  #[test]
+  fn notes_are_not_days() {
+    assert_eq!(Days::from_reference("S&"), Days::Weekdays);
+    assert_eq!(Days::from_reference("D (Directo)"), Days::MonToSat);
+    assert_eq!(Days::from_reference(" (Semi-Directo)"), Days::Daily);
+  }
 }

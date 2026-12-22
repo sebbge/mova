@@ -34,6 +34,10 @@ impl Feed for Dnt {
   fn route(&self, raw: &str) -> String {
     crate::names::route_name(raw)
   }
+
+  fn company(&self, raw: &str) -> Option<String> {
+    Some(crate::names::company_name(raw))
+  }
 }
 
 #[derive(Clone)]

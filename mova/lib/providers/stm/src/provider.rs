@@ -40,6 +40,10 @@ impl Feed for Stm {
     crate::names::route_name(raw)
   }
 
+  fn company(&self, _: &str) -> Option<String> {
+    None
+  }
+
   fn stop(&self, raw: &str) -> StopName {
     crate::names::stop_name(raw)
   }

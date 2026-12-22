@@ -11,7 +11,7 @@ impl Coverage {
       SELECT source AS provider, floor(ST_X(geom::geometry) / $1)::int AS x, floor(ST_Y(geom::geometry) / $1)::int AS y
       FROM stop_sources
       UNION
-      SELECT provider, x, y FROM fleet_cells WHERE days >= $2 AND seen_on > current_date - $3
+      SELECT provider, x, y FROM learning.fleet_cells WHERE days >= $2 AND seen_on > current_date - $3
     ),
     squares AS (
       SELECT provider, ST_MakeEnvelope(x * $1, y * $1, (x + 1) * $1, (y + 1) * $1, 4326) AS geom FROM cells

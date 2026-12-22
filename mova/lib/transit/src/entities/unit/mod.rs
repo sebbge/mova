@@ -54,7 +54,7 @@ pub struct Units {
 
 impl Units {
   pub async fn load(db: &crate::Db) -> Self {
-    let q = "SELECT register, bus, claimant, features FROM unit_claims";
+    let q = "SELECT register, bus, claimant, features FROM learning.unit_claims";
     let rows: Vec<(String, String, String, Json<Features>)> = match sqlx::query_as(q).fetch_all(db).await {
       Ok(rows) => rows,
       Err(e) => {
@@ -91,7 +91,7 @@ impl Units {
       changed.iter().map(|(bus, features)| (bus.as_str(), Json(features))).unzip();
 
     let q = r#"
-      INSERT INTO unit_claims (register, bus, claimant, features)
+      INSERT INTO learning.unit_claims (register, bus, claimant, features)
       SELECT $1, t.bus, $2, t.features FROM UNNEST($3::text[], $4::jsonb[]) AS t(bus, features)
       ON CONFLICT (register, bus, claimant) DO UPDATE SET features = EXCLUDED.features, updated_at = now()
       "#;

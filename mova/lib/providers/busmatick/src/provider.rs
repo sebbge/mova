@@ -40,15 +40,17 @@ impl Fleet for Busmatick {
 }
 
 //
+#[derive(Clone)]
 pub struct Codesa {
   http: reqwest::Client,
-  base: String,
+  avl: Busmatick,
 }
 impl Codesa {
   const AGENCY: gtfs::Agency<'static> = gtfs::Agency { id: "codesa", name: "CODESA", url: "https://www.codesa.com.uy" };
 
   pub fn new(config: &BusmatickConfig) -> Result<Self> {
-    Ok(Self { http: http::client(Duration::from_secs(60))?, base: config.base.clone() })
+    let avl = Busmatick::new("codesa", "CODESA", Source::Xml, config)?;
+    Ok(Self { http: http::client(Duration::from_secs(60))?, avl })
   }
 }
 #[async_trait::async_trait]
@@ -59,12 +61,18 @@ impl Feed for Codesa {
 
   async fn download(&self) -> Result<Static> {
     let trips = codesa::parse_sheet(&codesa::sheet(&self.http).await?)?;
-    let variants = codesa::variants(&self.http, &self.base, &trips).await;
+    let variants = codesa::variants(&self.http, &self.avl.base, &trips).await;
 
     let gtfs = tokio::task::spawn_blocking(move || codesa::synthesize(&trips, &variants, Self::AGENCY))
       .await
       .map_err(|e| Error::External(format!("feed synthesis panicked: {e}")))??;
     Ok(Static { gtfs, variants: vec![], lines_by_stop: None, ends: None })
+  }
+}
+#[async_trait::async_trait]
+impl Fleet for Codesa {
+  async fn fleet(&self) -> Result<Vec<BusEntry>> {
+    Ok(self.avl.markers().await?.into_iter().map(|m| m.with_line(codesa::Numbering::line).into()).collect())
   }
 }
 
@@ -114,6 +122,10 @@ impl Feed for Solantigua {
       Err(e) => tracing::warn!(error = ?e, "[solantigua/gtfs] no shape index, buses go unbound"),
     }
     Ok(Static { gtfs, variants: vec![], lines_by_stop: None, ends: None })
+  }
+
+  fn company(&self, _: &str) -> Option<String> {
+    Some(self.avl.company.into())
   }
 }
 

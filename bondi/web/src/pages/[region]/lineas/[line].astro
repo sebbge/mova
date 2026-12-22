@@ -104,7 +104,7 @@ const summary = variants
 ---
 
 <Base
-  title={`Línea ${line} de ${company} en ${region.name}`}
+  title={`Línea ${line}${company ? ` de ${company}` : ''} en ${region.name}`}
   description={`Recorrido, paradas${timed ? ' y horarios' : ''} de la línea ${line} de ${region.name}${name ? `: ${name}` : ''}.${summary ? ` ${summary}` : ''}`}
   crumbs={trail}>
   <Header back={{name: `Líneas de ${region.name}`, href: href.lines(region.path)}} map={href.map({linea: line})} />

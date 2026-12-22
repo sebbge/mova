@@ -62,6 +62,7 @@ pub struct BusTracker {
   buses: RwLock<HashMap<String, Tracked>>,
   stops: RwLock<HashMap<String, HashMap<String, StopGhost>>>,
   views: RwLock<HashMap<String, Arc<FleetView>>>,
+  failures: Mutex<HashMap<String, Instant>>,
   trails: RwLock<HashMap<String, Trail>>,
   demand: Mutex<HashMap<String, Instant>>,
   demanded: Notify,
@@ -255,6 +256,9 @@ impl BusTracker {
       if let Some(view) = self.view(provider, max_age).await {
         return Some(view);
       }
+      if self.failed(provider, max_age) {
+        return None;
+      }
       if tokio::time::timeout_at(deadline, notified).await.is_err() {
         return None;
       }
@@ -264,6 +268,37 @@ impl BusTracker {
   pub async fn publish(&self, provider: &str, by_line: HashMap<String, Vec<Bus>>) {
     let view = Arc::new(FleetView { at: Instant::now(), by_line });
     self.views.write().await.insert(provider.to_string(), view);
+    if let Ok(mut failures) = self.failures.lock() {
+      failures.remove(provider);
+    }
     self.published.notify_waiters();
+  }
+
+  pub fn fail(&self, provider: &str) {
+    if let Ok(mut failures) = self.failures.lock() {
+      failures.insert(provider.to_string(), Instant::now());
+    }
+    self.published.notify_waiters();
+  }
+
+  fn failed(&self, provider: &str, max_age: Duration) -> bool {
+    self.failures.lock().is_ok_and(|failures| failures.get(provider).is_some_and(|at| at.elapsed() < max_age))
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[tokio::test]
+  async fn failed_fleet_is_not_awaited() {
+    let tracker = BusTracker::default();
+    let wait = || tracker.wait_view("stm", Duration::from_secs(60), Duration::from_secs(60));
+
+    let (view, ()) = tokio::join!(wait(), async { tracker.fail("stm") });
+    assert!(view.is_none());
+
+    tracker.publish("stm", HashMap::new()).await;
+    assert!(wait().await.is_some());
   }
 }

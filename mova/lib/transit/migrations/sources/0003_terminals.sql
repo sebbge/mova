@@ -1,5 +1,5 @@
 -- bus terminal outlines, OpenStreetMap (ODbL)
--- by .project/sources/osm/scripts/terminales.py
+-- by mova/tools/gen/terminals.py
 
 INSERT INTO terminals (osm_id, name, geom) VALUES
   ('way/38742656', 'Terminal Baltasar Brum', ST_GeomFromText('POLYGON((-56.198777 -34.900746,-56.199145 -34.900858,-56.19922 -34.900671,-56.196662 -34.899809,-56.196604 -34.900537,-56.196629 -34.90054,-56.19823 -34.900661,-56.198595 -34.900698,-56.198777 -34.900746))', 4326)),

@@ -5,6 +5,10 @@ pub fn line_name(raw: &str) -> String {
   raw.trim().to_uppercase()
 }
 
+pub fn company_name(raw: &str) -> String {
+  raw.trim().to_uppercase()
+}
+
 pub fn place_name(raw: &str) -> String {
   raw.split_whitespace().enumerate().map(|(i, word)| normalize_word(word, i == 0)).collect::<Vec<_>>().join(" ")
 }

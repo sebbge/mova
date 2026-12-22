@@ -40,7 +40,7 @@ impl StopPass {
       return;
     }
     let q = r#"
-      INSERT INTO stop_passes (region, provider, stop_id, stop_name, line, geom, speed, seen_at)
+      INSERT INTO learning.stop_passes (region, provider, stop_id, stop_name, line, geom, speed, seen_at)
       SELECT $1, $2, t.stop_id, t.stop_name, t.line, ST_SetSRID(ST_MakePoint(t.lng, t.lat), 4326)::geography,
              t.speed, t.seen_at
       FROM UNNEST($3::text[], $4::text[], $5::text[], $6::float8[], $7::float8[], $8::float4[], $9::timestamptz[])

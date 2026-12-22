@@ -1,4 +1,4 @@
-// data/lugares.csv, by .project/sources/inter/scripts/lugares.py
+// data/lugares.csv, by mova/tools/gen/dnt_places.py
 use crate::sdk::prelude::*;
 
 use std::collections::HashMap;

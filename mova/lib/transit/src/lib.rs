@@ -1,6 +1,7 @@
 use mova_sdk as sdk;
 
 mod cache;
+mod db;
 pub mod entities;
 mod error;
 mod health;
@@ -9,6 +10,8 @@ mod tasks;
 
 use self::cache::Cache;
 pub use self::cache::Encoding;
+use self::db::Database;
+pub use self::db::Db;
 use self::entities::coverage::Footprint;
 use self::entities::stop::Timetables;
 use self::entities::unit::Units;
@@ -20,8 +23,6 @@ use self::sdk::provider::Provider;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
-
-pub type Db = sqlx::PgPool;
 
 pub type GtfsVersions = Arc<tokio::sync::RwLock<BTreeMap<String, String>>>;
 
@@ -56,21 +57,12 @@ impl Transit {
     let TransitConfig { database_url, redis_url, providers, rebuild_webhook, infer_stops } = config;
     let sync = 2 * 3600;
 
-    let postgres = sqlx::postgres::PgPoolOptions::new().max_connections(10).connect(&database_url).await?;
-    sqlx::migrate!().run(&postgres).await.map_err(|e| Error::Config(format!("migrations: {e}")))?;
-
-    let tasks_db = {
-      use sqlx::ConnectOptions;
-      let options = (*postgres.connect_options())
-        .clone()
-        .log_slow_statements(tracing::log::LevelFilter::Warn, std::time::Duration::from_secs(30));
-      sqlx::postgres::PgPoolOptions::new().max_connections(4).connect_lazy_with(options)
-    };
+    let Database { db, tasks_db } = Database::connect(&database_url).await?;
 
     let versions: Vec<(String, String)> =
-      sqlx::query_as("SELECT provider, version FROM gtfs_metadata").fetch_all(&postgres).await?;
+      sqlx::query_as("SELECT provider, version FROM gtfs_metadata").fetch_all(&db).await?;
     let gtfs_versions = Arc::new(tokio::sync::RwLock::new(versions.into_iter().collect()));
-    let units = Units::load(&postgres).await;
+    let units = Units::load(&db).await;
 
     let redis = redis::Client::open(redis_url)
       .map_err(|e| Error::Config(format!("invalid REDIS_URL: {e}")))?
@@ -98,7 +90,7 @@ impl Transit {
     let (synced, _) = tokio::sync::watch::channel(0);
     Ok(Self(Arc::new(Network {
       providers,
-      db: postgres,
+      db,
       tasks_db,
       cache,
       gtfs_versions,

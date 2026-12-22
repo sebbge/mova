@@ -21,7 +21,7 @@ impl Footprint {
     let (xs, ys): (Vec<i32>, Vec<i32>) = cells.iter().copied().unzip();
 
     let q = r#"
-      INSERT INTO fleet_cells AS f (provider, x, y, seen_on)
+      INSERT INTO learning.fleet_cells AS f (provider, x, y, seen_on)
       SELECT $1, t.x, t.y, $4 FROM UNNEST($2::int[], $3::int[]) AS t(x, y)
       ON CONFLICT (provider, x, y) DO UPDATE
       SET days = CASE WHEN f.seen_on > EXCLUDED.seen_on - $5 THEN f.days + 1 ELSE 1 END, seen_on = EXCLUDED.seen_on

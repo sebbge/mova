@@ -78,23 +78,22 @@ impl ServiceDay {
     )
   }
 
-  async fn trips(tx: &mut sqlx::PgConnection, date: NaiveDate) -> crate::Result<(Vec<DayTrip>, Vec<Runs>)> {
-    let dates = [date - Days::new(1), date, date + Days::new(1)];
+  pub(crate) async fn services(
+    tx: &mut sqlx::PgConnection,
+    dates: &[NaiveDate],
+  ) -> crate::Result<HashMap<(String, String, String), i32>> {
     let q = r#"
     SELECT c.region, c.provider, c.service_id, bit_or(1 << (d.i - 1)::int)
     FROM calendar c
-    JOIN unnest($1::date[]) WITH ORDINALITY AS d(date, i) ON c.start_date <= d.date AND c.end_date >= d.date
-      AND CASE EXTRACT(DOW FROM d.date)::int
-            WHEN 1 THEN c.monday    WHEN 2 THEN c.tuesday
-            WHEN 3 THEN c.wednesday WHEN 4 THEN c.thursday
-            WHEN 5 THEN c.friday    WHEN 6 THEN c.saturday
-            WHEN 0 THEN c.sunday
-          END
+    JOIN unnest($1::date[]) WITH ORDINALITY AS d(date, i) ON runs_on(c, d.date)
     GROUP BY 1, 2, 3
     "#;
-    let services: Vec<(String, String, String, i32)> =
-      sqlx::query_as(q).bind(dates.as_slice()).fetch_all(&mut *tx).await?;
-    let services: HashMap<_, _> = services.into_iter().map(|(r, p, s, shifts)| ((r, p, s), shifts)).collect();
+    let services: Vec<(String, String, String, i32)> = sqlx::query_as(q).bind(dates).fetch_all(tx).await?;
+    Ok(services.into_iter().map(|(region, provider, id, days)| ((region, provider, id), days)).collect())
+  }
+
+  async fn trips(tx: &mut sqlx::PgConnection, date: NaiveDate) -> crate::Result<(Vec<DayTrip>, Vec<Runs>)> {
+    let services = Self::services(tx, &[date - Days::new(1), date, date + Days::new(1)]).await?;
 
     #[derive(sqlx::FromRow)]
     struct Row {
@@ -120,7 +119,7 @@ impl ServiceDay {
       FROM trip t
       LEFT JOIN variants v ON v.region = t.region AND v.provider = t.provider AND v.variant_id = t.variant_id
       LEFT JOIN routes r ON r.region = v.region AND r.provider = v.provider AND r.route_id = v.route_id
-      LEFT JOIN line_company lc ON lc.region = r.region AND lc.provider = r.provider AND lc.line = r.route_short_name
+      LEFT JOIN learning.line_company lc ON lc.region = r.region AND lc.provider = r.provider AND lc.line = r.route_short_name
       ORDER BY t.idx"#
     );
     let (mut trips, mut runs) = (Vec::new(), Vec::new());

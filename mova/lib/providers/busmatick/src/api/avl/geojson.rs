@@ -4,11 +4,23 @@ use crate::sdk::prelude::*;
 use chrono::{DateTime, Utc};
 use serde_json::{Map, Value};
 use std::borrow::Cow;
+use std::time::Duration;
+
+const REREADS: usize = 3;
+const REREAD_PAUSE: Duration = Duration::from_secs(1);
 
 //# GET <base>/json/avl.geojson (rocha)
 pub async fn markers(client: &reqwest::Client, base: &str, company: &'static str, tag: &str) -> Result<Vec<Marker>> {
-  let res = http::fetch(client.get(format!("{base}/json/avl.geojson")), tag).await?;
-  parse(&http::bytes(res, tag).await?, company, Utc::now()).inspect_err(unreadable(tag))
+  let url = format!("{base}/json/avl.geojson");
+  let mut body = http::bytes(http::fetch(client.get(&url), tag).await?, tag).await?;
+  for _ in 0..REREADS {
+    if !body.is_empty() {
+      break;
+    }
+    tokio::time::sleep(REREAD_PAUSE).await;
+    body = http::bytes(http::fetch(client.get(&url), tag).await?, tag).await?;
+  }
+  parse(&body, company, Utc::now()).inspect_err(unreadable(tag))
 }
 
 // empty body between polls, not "no buses"

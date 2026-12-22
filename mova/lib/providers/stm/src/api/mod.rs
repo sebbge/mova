@@ -10,7 +10,7 @@ use crate::sdk::limiter::{Limiter, Priority};
 use crate::sdk::vehicles::BusEntry;
 use crate::sdk::{Error, Result, http};
 
-use reqwest::{RequestBuilder, Response, StatusCode};
+use reqwest::{RequestBuilder, Response, StatusCode, Url};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -76,6 +76,11 @@ impl StmApi {
   const REFILL: Duration = Duration::from_secs(2);
   const RETRY_AFTER: Duration = Duration::from_secs(30);
 
+  const TIMEOUT: Duration = Duration::from_secs(12);
+  const CONNECT_TIMEOUT: Duration = Duration::from_secs(2);
+  const CONNECT_RETRIES: u32 = 4;
+  const IDLE_TIMEOUT: Duration = Duration::from_secs(290);
+
   pub fn new(config: StmConfig) -> Result<Self> {
     for (key, value) in [
       ("IM_API_URL", &config.api_url),
@@ -89,8 +94,8 @@ impl StmApi {
     }
 
     let StmConfig { api_url: url, auth_url, client_id, client_secret } = config;
-    let http = http::client(Duration::from_secs(12))?;
-    let auth = StmAuth::new(auth_url, client_id, client_secret);
+    let http = Self::client(&url)?;
+    let auth = StmAuth::new(Self::client(&auth_url)?, auth_url, client_id, client_secret);
     let limiter = Limiter::new(Self::CAPACITY, Self::REFILL);
     Ok(Self {
       http,
@@ -101,6 +106,17 @@ impl StmApi {
       rejected: Mutex::default(),
       fleet: Mutex::default(),
     })
+  }
+
+  fn client(url: &str) -> Result<reqwest::Client> {
+    let host = Url::parse(url).ok().and_then(|url| url.host_str().map(str::to_owned));
+    let host = host.ok_or_else(|| Error::Config(format!("stm: invalid url {url}")))?;
+    let retry = reqwest::retry::for_host(host).max_retries_per_request(Self::CONNECT_RETRIES).classify_fn(|attempt| {
+      let error = attempt.error().and_then(|e| e.downcast_ref::<reqwest::Error>());
+      if error.is_some_and(reqwest::Error::is_connect) { attempt.retryable() } else { attempt.success() }
+    });
+    let builder = http::builder(Self::TIMEOUT).connect_timeout(Self::CONNECT_TIMEOUT);
+    http::build(builder.pool_idle_timeout(Self::IDLE_TIMEOUT).retry(retry))
   }
 
   async fn send(&self, req: RequestBuilder, tag: &str, priority: Priority) -> Result<Response> {
@@ -118,7 +134,7 @@ impl StmApi {
   }
 
   async fn get(&self, url: &str, tag: &str, priority: Priority) -> Result<Response> {
-    let token = self.auth.token(&self.http).await?;
+    let token = self.auth.token().await?;
     self.send(self.http.get(url).bearer_auth(&token), tag, priority).await
   }
 }

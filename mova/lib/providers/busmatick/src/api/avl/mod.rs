@@ -114,6 +114,11 @@ impl Marker {
     Some(local.and_local_timezone(offset).single()?.with_timezone(&Utc))
   }
 
+  pub fn with_line(mut self, line: impl for<'a> FnOnce(&'a str, &str) -> &'a str) -> Self {
+    self.line = line(&self.line, &self.subline).to_string();
+    self
+  }
+
   pub fn into_bus(self, shape: impl FnOnce(&str, &str) -> Option<String>) -> BusEntry {
     let m = self;
     BusEntry {

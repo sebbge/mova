@@ -1,5 +1,5 @@
-CREATE EXTENSION IF NOT EXISTS postgis;
-CREATE EXTENSION IF NOT EXISTS pg_trgm;
+CREATE EXTENSION IF NOT EXISTS postgis SCHEMA public;
+CREATE EXTENSION IF NOT EXISTS pg_trgm SCHEMA public;
 
 -- `region` issues the id, `area` is where the point lies
 CREATE TABLE areas (
@@ -140,6 +140,17 @@ CREATE TABLE calendar (
 
 CREATE INDEX idx_calendar_provider ON calendar (provider);
 
+CREATE FUNCTION runs_on(service calendar, date DATE) RETURNS BOOLEAN
+LANGUAGE sql IMMUTABLE AS $$
+    SELECT service.start_date <= date AND service.end_date >= date
+        AND CASE EXTRACT(DOW FROM date)::int
+              WHEN 1 THEN service.monday    WHEN 2 THEN service.tuesday
+              WHEN 3 THEN service.wednesday WHEN 4 THEN service.thursday
+              WHEN 5 THEN service.friday    WHEN 6 THEN service.saturday
+              WHEN 0 THEN service.sunday
+            END
+$$;
+
 CREATE TABLE variants (
     region       TEXT     NOT NULL,
     provider     TEXT     NOT NULL,
@@ -168,13 +179,14 @@ CREATE TABLE variant_stops (
 CREATE INDEX idx_variant_stops_stop ON variant_stops (region, stop_id, provider);
 
 CREATE TABLE trips (
-    region     TEXT     NOT NULL,
-    provider   TEXT     NOT NULL,
-    trip_id    TEXT     NOT NULL,
-    variant_id TEXT     NOT NULL,
-    service_id TEXT     NOT NULL,
-    starts     INTERVAL,
-    ends       INTERVAL,
+    region      TEXT     NOT NULL,
+    provider    TEXT     NOT NULL,
+    trip_id     TEXT     NOT NULL,
+    variant_id  TEXT     NOT NULL,
+    service_id  TEXT     NOT NULL,
+    starts      INTERVAL,
+    ends        INTERVAL,
+    fingerprint BIGINT   NOT NULL,
     PRIMARY KEY (region, provider, trip_id)
 );
 

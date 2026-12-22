@@ -1,5 +1,5 @@
 -- line company, learned from buses in service
-CREATE TABLE line_companies (
+CREATE TABLE learning.line_companies (
     region   TEXT NOT NULL,
     provider TEXT NOT NULL,
     line     TEXT NOT NULL,
@@ -9,17 +9,17 @@ CREATE TABLE line_companies (
 );
 
 -- none for shared lines (CE1)
-CREATE VIEW line_company AS
+CREATE VIEW learning.line_company AS
 SELECT region, provider, line, min(company) AS company FROM (
     SELECT region, provider, line, company, seen_at,
            max(seen_at) OVER (PARTITION BY region, provider, line) AS newest
-    FROM line_companies
+    FROM learning.line_companies
 ) c
 WHERE seen_at > newest - INTERVAL '1 day'
 GROUP BY region, provider, line
 HAVING count(*) = 1;
 
-CREATE TABLE stop_passes (
+CREATE TABLE learning.stop_passes (
     region    TEXT NOT NULL,
     provider  TEXT NOT NULL,
     stop_id   TEXT NOT NULL,
@@ -29,10 +29,10 @@ CREATE TABLE stop_passes (
     speed     REAL,
     seen_at   TIMESTAMPTZ NOT NULL
 );
-CREATE INDEX idx_stop_passes_stop ON stop_passes (region, provider, stop_id, seen_at DESC);
+CREATE INDEX idx_stop_passes_stop ON learning.stop_passes (region, provider, stop_id, seen_at DESC);
 
 -- x, y in Coverage::CELL_DEG
-CREATE TABLE fleet_cells (
+CREATE TABLE learning.fleet_cells (
     provider TEXT     NOT NULL,
     x        INT      NOT NULL,
     y        INT      NOT NULL,
@@ -42,7 +42,7 @@ CREATE TABLE fleet_cells (
 );
 
 -- per physical bus, by claimant
-CREATE TABLE unit_claims (
+CREATE TABLE learning.unit_claims (
     register   TEXT  NOT NULL,
     bus        TEXT  NOT NULL,
     claimant   TEXT  NOT NULL,

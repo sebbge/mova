@@ -1,32 +1,40 @@
 use crate::{Error, Result};
 
-use reqwest::{RequestBuilder, Response, StatusCode};
+use reqwest::{ClientBuilder, RequestBuilder, Response, StatusCode};
 use std::time::Duration;
 
-pub fn client(timeout: Duration) -> Result<reqwest::Client> {
+pub fn builder(timeout: Duration) -> ClientBuilder {
   let _ = rustls::crypto::ring::default_provider().install_default();
-  let builder = reqwest::Client::builder().tls_backend_rustls().timeout(timeout);
+  reqwest::Client::builder().tls_backend_rustls().timeout(timeout)
+}
+
+pub fn build(builder: ClientBuilder) -> Result<reqwest::Client> {
   builder.build().map_err(|e| Error::Config(format!("http client: {e}")))
+}
+
+pub fn client(timeout: Duration) -> Result<reqwest::Client> {
+  build(builder(timeout))
 }
 
 pub fn client_trusting(timeout: Duration, pem: &[u8]) -> Result<reqwest::Client> {
-  let _ = rustls::crypto::ring::default_provider().install_default();
   let certs = reqwest::Certificate::from_pem_bundle(pem).map_err(|e| Error::Config(format!("certificates: {e}")))?;
-  let builder = reqwest::Client::builder().tls_backend_rustls().tls_certs_merge(certs).timeout(timeout);
-  builder.build().map_err(|e| Error::Config(format!("http client: {e}")))
+  build(builder(timeout).tls_certs_merge(certs))
 }
 
 pub fn legacy_tls_client(timeout: Duration) -> Result<reqwest::Client> {
-  let builder = reqwest::Client::builder().tls_backend_native().timeout(timeout);
-  builder.build().map_err(|e| Error::Config(format!("http client: {e}")))
+  build(reqwest::Client::builder().tls_backend_native().timeout(timeout))
 }
 
 pub async fn send(req: RequestBuilder, tag: &str) -> Result<Response> {
   req.send().await.map_err(|e| {
     let url = e.url().map(|u| u.as_str()).unwrap_or("unknown");
-    tracing::warn!(url = %url, error = %e, "{tag} request failed");
+    tracing::warn!(url = %url, error = %cause(&e), "{tag} request failed");
     Error::from(e)
   })
+}
+
+fn cause<'e>(error: &'e (dyn std::error::Error + 'static)) -> &'e (dyn std::error::Error + 'static) {
+  std::iter::successors(Some(error), |e| e.source()).last().unwrap_or(error)
 }
 
 pub async fn ok(res: Response, tag: &str) -> Result<Response> {
@@ -57,7 +65,7 @@ pub async fn fetch(req: RequestBuilder, tag: &str) -> Result<Response> {
 
 pub async fn bytes(res: Response, tag: &str) -> Result<Vec<u8>> {
   res.bytes().await.map(|b| b.to_vec()).map_err(|e| {
-    tracing::warn!(error = %e, "{tag} body read failed");
+    tracing::warn!(error = %cause(&e), "{tag} body read failed");
     Error::from(e)
   })
 }

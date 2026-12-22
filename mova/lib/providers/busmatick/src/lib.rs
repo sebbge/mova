@@ -13,9 +13,8 @@ pub struct BusmatickConfig {
 
 // maldonado, uruguay
 pub fn codesa(config: BusmatickConfig) -> Result<Provider> {
-  let feed = provider::Codesa::new(&config)?;
-  let avl = provider::Busmatick::new("codesa", "CODESA", Source::Xml, &config)?;
-  Ok(Provider::new("codesa", "CODESA", Region::UyMa, &[Region::UyMa]).own_units().feed(feed).fleet(avl))
+  let codesa = provider::Codesa::new(&config)?;
+  Ok(Provider::new("codesa", "CODESA", Region::UyMa, &[Region::UyMa]).own_units().feed(codesa.clone()).fleet(codesa))
 }
 
 pub fn mdoturismo(config: BusmatickConfig) -> Result<Provider> {

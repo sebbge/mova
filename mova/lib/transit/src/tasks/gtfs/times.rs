@@ -2,6 +2,7 @@ use crate::sdk::geo::Point;
 
 use gtfs_structures::StopTime;
 
+#[derive(Hash)]
 pub(super) struct Timing {
   pub arrival: Option<u32>,
   pub departure: Option<u32>,
