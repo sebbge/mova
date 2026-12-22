@@ -1,0 +1,133 @@
+---
+import type {DayType} from '~/lib/api/types';
+import {HOURS_FROM} from '~/lib/domain/timetable';
+
+interface Props {
+  counts: number[];
+  max: number;
+  days: DayType[];
+  axis?: boolean;
+}
+
+const {counts, max, days, axis} = Astro.props;
+const clock = (i: number) => String((i + HOURS_FROM) % 24).padStart(2, '0');
+const tip = (n: number) => (n === 0 ? 'sin ómnibus' : `${n} ómnibus`);
+---
+
+<div class='hours' aria-hidden='true'>
+  <div class='bars' data-days={days.join(' ')}>
+    {counts.map((n, i) => (
+      <span
+        data-hour={(i + HOURS_FROM) % 24}
+        data-tip={`${clock(i)} a ${clock(i + 1)} h: ${tip(n)}`}
+        style={n ? `--h: ${(n / max).toFixed(3)}` : undefined}
+      />
+    ))}
+  </div>
+  {axis && (
+    <div class='axis'>
+      {counts.map((_, i) =>
+        (i + HOURS_FROM) % 3 === 0 ? <span style={`grid-column: ${i + 1}`}>{clock(i)}</span> : null
+      )}
+    </div>
+  )}
+</div>
+
+<script>
+  import {dayToday, HOURS_FROM} from '~/lib/domain/timetable';
+
+  const now = new Date();
+  const day = dayToday(new Date(now.getTime() - HOURS_FROM * 3_600_000));
+  for (const bars of document.querySelectorAll(`.bars[data-days~='${day}']`))
+    bars.querySelector(`[data-hour='${now.getHours()}']`)?.setAttribute('data-now', '');
+</script>
+
+<style>
+  .hours {
+    grid-column: 1 / -1;
+  }
+
+  .bars,
+  .axis {
+    display: grid;
+    grid-template-columns: repeat(24, minmax(0, 1fr));
+    gap: 2px;
+  }
+
+  .bars {
+    --bar: oklch(from var(--route) max(l, var(--chart-bar-lightness-min)) c h);
+    height: 3rem;
+    border-bottom: 1px solid var(--divider);
+
+    span {
+      position: relative;
+      display: flex;
+      justify-content: center;
+      align-items: flex-end;
+
+      &::before {
+        content: '';
+        width: min(100%, 24px);
+        height: calc(var(--h, 0) * 100%);
+        border-radius: 4px 4px 0 0;
+        background: color-mix(in oklab, var(--bar) var(--chart-bar-mix), var(--surface));
+      }
+
+      &[style]::before {
+        min-height: 2px;
+      }
+
+      &[data-now]::before {
+        background: var(--bar);
+      }
+    }
+  }
+
+  @media (hover: hover) {
+    .bars span:hover {
+      &::before {
+        background: color-mix(in oklab, var(--bar) 75%, var(--surface));
+      }
+
+      &::after {
+        content: attr(data-tip);
+        position: absolute;
+        bottom: calc(100% + var(--space-1));
+        left: 50%;
+        z-index: 1;
+        padding: 2px var(--space-2);
+        border-radius: var(--radius-sm);
+        background: var(--text-primary);
+        color: var(--surface);
+        font-size: var(--text-xs);
+        font-weight: 600;
+        white-space: nowrap;
+        translate: -50% 0;
+        pointer-events: none;
+      }
+
+      &:nth-child(-n + 4)::after {
+        left: 0;
+        translate: none;
+      }
+
+      &:nth-last-child(-n + 4)::after {
+        right: 0;
+        left: auto;
+        translate: none;
+      }
+    }
+  }
+
+  .axis {
+    margin-top: var(--space-1);
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+
+    span {
+      justify-self: center;
+      grid-row: 1;
+    }
+  }
+</style>

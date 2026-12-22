@@ -13,7 +13,7 @@ import {
   TERMINAL_SIZE,
 } from '~/lib/map/images/stopPin';
 import {mapText, outline, tripColor} from '~/lib/map/paint';
-import {underLabels} from '~/lib/map/style';
+import {FONTS, underLabels} from '~/lib/map/style';
 import {sheetPadding} from '~/lib/map/viewport';
 import type {TripMark} from '~/lib/trip/geometry';
 import {Fader} from './fade';
@@ -126,7 +126,7 @@ export const tripLayer = {
           ['format', ...ride('down')],
           ['format', ...ride('up')],
         ] as ExpressionSpecification,
-        'text-font': ['Noto Sans Medium'],
+        'text-font': [FONTS.bold],
         'text-size': LABEL_SIZE,
         'text-anchor': 'top',
         'text-offset': belowTerminal(LABEL_SIZE, LABEL_GAP),
@@ -158,7 +158,7 @@ export const tripLayer = {
       filter: ENDPOINTS,
       layout: {
         'text-field': ['get', 'label'],
-        'text-font': ['Noto Sans Medium'],
+        'text-font': [FONTS.bold],
         'text-size': 13,
         'text-allow-overlap': true,
         'text-ignore-placement': true,

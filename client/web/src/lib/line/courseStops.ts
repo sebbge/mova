@@ -4,8 +4,8 @@ import {polyline} from '~/lib/map/polyline';
 import type {RouteMap} from '~/lib/map/RouteMap';
 import {href} from '~/lib/ui/href';
 import {still} from '~/lib/ui/motion';
+import {whenNear} from '~/lib/ui/near';
 
-const NEAR = '200px';
 export const DENSE_STOPS = 40;
 
 export class CourseStops {
@@ -47,16 +47,7 @@ export class CourseStops {
     });
 
     const frame = this.#frame;
-    if (!frame) return;
-    const near = new IntersectionObserver(
-      (entries) => {
-        if (!entries.some((e) => e.isIntersecting)) return;
-        near.disconnect();
-        void this.#load(frame);
-      },
-      {rootMargin: NEAR}
-    );
-    near.observe(frame);
+    if (frame) whenNear(frame, () => void this.#load(frame));
   }
 
   show(rail: HTMLElement, stop?: HTMLElement) {

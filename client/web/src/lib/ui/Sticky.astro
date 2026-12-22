@@ -1,0 +1,22 @@
+<div class='sticky' data-sticky>
+  <slot />
+</div>
+
+<script>
+  const sizes = new ResizeObserver((entries) => {
+    for (const {target} of entries) {
+      const element = target as HTMLElement;
+      element.style.setProperty('--height', `${element.offsetHeight}px`);
+    }
+  });
+  for (const element of document.querySelectorAll<HTMLElement>('[data-sticky]')) sizes.observe(element);
+</script>
+
+<style>
+  @media (min-width: 1024px) {
+    .sticky {
+      position: sticky;
+      top: min(var(--header-height) + var(--space-4), 100dvh - var(--height, 0px) - var(--space-4));
+    }
+  }
+</style>

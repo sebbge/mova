@@ -1,0 +1,203 @@
+---
+import type {HTMLAttributes} from 'astro/types';
+import type {LineTimetable} from '~/lib/api/types';
+import chevronDown from '~/lib/assets/chevron-down.svg?raw';
+import {dayOf, fullyListed, packTimes} from '~/lib/domain/timetable';
+import {folded, quantity} from '~/lib/format';
+import LineBadge from '~/lib/line/LineBadge';
+import Filter from '~/lib/ui/Filter.astro';
+import Icon from '~/lib/ui/icons/Icon';
+import MoreButton from '~/lib/ui/MoreButton.astro';
+import Panel from '~/lib/ui/Panel.astro';
+import panel from '~/lib/ui/Panel.module.css';
+import FullTimetable from './FullTimetable';
+import Timetable from './Timetable.astro';
+
+type Props = Omit<HTMLAttributes<'section'>, 'class' | 'title'> & {
+  lines: LineTimetable[];
+  companies: Map<string, string>;
+  stop: string;
+};
+
+const LIMIT = 6;
+
+const {lines, companies, stop, ...attrs} = Astro.props;
+const workdayTrips = (t: LineTimetable) => dayOf(t, 'habil')?.times.length ?? 0;
+const cards = [...Map.groupBy(lines, (t) => `${t.provider}:${t.line}`).values()].map((all) =>
+  all.toSorted((a, b) => workdayTrips(b) - workdayTrips(a))
+);
+---
+
+<Panel title='Horarios por línea' data-timetables {...attrs}>
+  {cards.length > LIMIT && <Filter panel placeholder='Filtrá por línea o destino' aria-label='Filtrar horarios' />}
+  <div class='cards' data-limit={LIMIT}>
+    {cards.map((all) => (
+      <article data-text={folded(all.map((t) => `${t.line} ${t.destination ?? ''}`).join(' '))}>
+        {all.map((t, i) => (
+          <div class='destination' data-text={folded(`${t.line} ${t.destination ?? ''}`)} hidden={i > 0}>
+            <div class='top'>
+              <div class='choose'>
+                <h3>
+                  <LineBadge line={t.line} company={companies.get(`${t.provider}:${t.line}`)} size='sm' />{' '}
+                  {all.length > 1 ? (
+                    <span>
+                      hacia{' '}
+                      <span class='current'>
+                        {t.destination ?? `línea ${t.line}`}
+                        <Icon svg={chevronDown} size={16} />
+                      </span>
+                    </span>
+                  ) : (
+                    t.destination && <span>hacia {t.destination}</span>
+                  )}
+                </h3>
+                {all.length > 1 && (
+                  <select data-pick aria-label={`Destino de la línea ${t.line}`}>
+                    {all.map((other, j) => (
+                      <option value={j} selected={j === i}>
+                        {other.destination ?? `línea ${other.line}`}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+              {all.length > 1 && <span class='count'>{all.length} destinos</span>}
+            </div>
+            <Timetable timetable={t} />
+            {!fullyListed(t) && (
+              <FullTimetable
+                client:visible
+                line={t.line}
+                provider={t.provider}
+                company={companies.get(`${t.provider}:${t.line}`)}
+                destination={t.destination}
+                stop={stop}
+                times={packTimes(t)}
+              />
+            )}
+          </div>
+        ))}
+      </article>
+    ))}
+  </div>
+  {cards.length > LIMIT && [
+    <p class={panel.note} data-none hidden>
+      Ninguna línea coincide.
+    </p>,
+    <MoreButton panel>Ver todas ({quantity(cards.length, 'línea', 'líneas')})</MoreButton>,
+  ]}
+</Panel>
+
+<script>
+  import {searchWords} from '~/lib/format';
+  import {Fold} from '~/lib/ui/fold';
+
+  function pick(card: HTMLElement, index: number) {
+    const panels = [...card.querySelectorAll<HTMLElement>(':scope > [data-text]')];
+    panels.forEach((p, i) => (p.hidden = i !== index));
+    for (const select of card.querySelectorAll<HTMLSelectElement>('[data-pick]')) select.value = String(index);
+  }
+
+  for (const select of document.querySelectorAll<HTMLSelectElement>('[data-pick]')) {
+    select.addEventListener('change', () => {
+      const card = select.closest('article');
+      if (!card) return;
+      pick(card, Number(select.value));
+      card.querySelector<HTMLSelectElement>(':scope > :not([hidden]) [data-pick]')?.focus();
+    });
+  }
+
+  for (const timetables of document.querySelectorAll<HTMLElement>('[data-timetables]')) {
+    const cards = timetables.querySelector<HTMLElement>('[data-limit]');
+    if (!cards) continue;
+    const fold = new Fold(cards);
+    fold.apply();
+    const input = timetables.querySelector<HTMLInputElement>('input');
+    const none = timetables.querySelector<HTMLElement>('[data-none]');
+    input?.addEventListener('input', () => {
+      const words = searchWords(input.value);
+      const shown = fold.apply(words);
+      if (none) none.hidden = shown > 0;
+      if (!words.length) return;
+      for (const card of cards.querySelectorAll<HTMLElement>(':scope > article')) {
+        const panels = [...card.querySelectorAll<HTMLElement>(':scope > [data-text]')];
+        const hit = panels.findIndex((p) => words.every((w) => p.dataset.text?.includes(w)));
+        if (hit >= 0) pick(card, hit);
+      }
+    });
+  }
+</script>
+
+<style>
+  .cards {
+    display: flex;
+    flex-direction: column;
+
+    &[data-folded] {
+      mask-image: linear-gradient(to bottom, #000 calc(100% - 3rem), transparent);
+    }
+
+    article:not([hidden]) {
+      padding: var(--space-3) var(--gutter);
+
+      & ~ article:not([hidden]) {
+        border-top: 1px solid var(--divider-soft);
+      }
+    }
+
+    .destination:not([hidden]) {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-2);
+    }
+
+    .top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-2);
+    }
+
+    h3 {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      font-size: var(--text-base);
+      font-weight: 500;
+    }
+  }
+
+  .choose {
+    position: relative;
+    min-width: 0;
+
+    select {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      opacity: 0;
+      cursor: pointer;
+    }
+
+    &:has(select:focus-visible) .current {
+      outline: 2px solid var(--brand);
+      outline-offset: 2px;
+    }
+  }
+
+  .current {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    padding: var(--space-1) var(--space-1) var(--space-1) var(--space-2);
+    border: 1px solid var(--control-border);
+    border-radius: max(calc(var(--radius-md) - var(--space-3)), 4px);
+  }
+
+  .count {
+    margin-left: auto;
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+  }
+</style>

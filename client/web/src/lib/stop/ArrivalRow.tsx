@@ -1,17 +1,23 @@
-import {For, Show} from 'solid-js';
+import {createEffect, createMemo, Index, on, Show} from 'solid-js';
 import type {StopArrival, StopLine} from '~/lib/api/types';
-import radio from '~/lib/assets/radio.svg?raw';
 import {arrivalLabel, arrivalSpoken, arrivalTitle, splitCompanyLine} from '~/lib/format';
-import Icon from '~/lib/ui/icons/Icon';
 import MetaIcons from '~/lib/ui/icons/MetaIcons';
+import {roll} from '~/lib/ui/motion';
 import ScrollText from '~/lib/ui/ScrollText';
 import {companyVar, freshnessVar} from '~/lib/ui/palette';
 import styles from './ArrivalRow.module.css';
+import LiveIcon from './LiveIcon';
 
 function When(props: {arrival: StopArrival | undefined}) {
+  const label = createMemo(() => arrivalLabel(props.arrival));
+  let text!: HTMLSpanElement;
+  createEffect(on(label, () => roll(text), {defer: true}));
+
   return (
     <>
-      <span aria-hidden='true'>{arrivalLabel(props.arrival)}</span>
+      <span class={styles.when} aria-hidden='true' ref={text}>
+        {label()}
+      </span>
       <span class='sr-only'>{arrivalSpoken(props.arrival)}</span>
     </>
   );
@@ -60,7 +66,7 @@ export default function ArrivalRow(props: {
           style={{color: freshnessVar(first()?.live ?? false, first()?.bus?.freshness)}}
           title={arrivalTitle(first())}>
           <Show when={first()?.live}>
-            <Icon svg={radio} size={14} />
+            <LiveIcon />
           </Show>
           <span classList={{[styles.estimated]: Boolean(first()?.zonal || first()?.interpolated)}}>
             <When arrival={first()} />
@@ -68,15 +74,15 @@ export default function ArrivalRow(props: {
         </span>
         <Show when={next().length > 0}>
           <span class={styles.next}>
-            <For each={next()}>
+            <Index each={next()}>
               {(arrival) => (
                 <span
-                  classList={{[styles.scheduled]: !arrival.live, [styles.now]: (arrival.eta ?? 1) <= 0}}
-                  style={{color: freshnessVar(arrival.live, arrival.bus?.freshness)}}>
-                  <When arrival={arrival} />
+                  classList={{[styles.scheduled]: !arrival().live, [styles.now]: (arrival().eta ?? 1) <= 0}}
+                  style={{color: freshnessVar(arrival().live, arrival().bus?.freshness)}}>
+                  <When arrival={arrival()} />
                 </span>
               )}
-            </For>
+            </Index>
           </span>
         </Show>
       </span>

@@ -1,3 +1,19 @@
+.strip {
+  flex-wrap: wrap;
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  min-height: calc(var(--text-sm) * 1.5);
+}
+
+.source {
+  flex: none;
+}
+
 .status {
   min-width: 0;
   overflow: hidden;
@@ -30,14 +46,4 @@
 
 .estimated {
   border-bottom: 1px dotted currentColor;
-}
-
-.waiting {
-  animation: waiting 1.4s ease-in-out infinite;
-}
-
-@keyframes waiting {
-  50% {
-    opacity: 0.55;
-  }
 }

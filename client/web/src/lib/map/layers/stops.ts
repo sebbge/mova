@@ -4,7 +4,7 @@ import type {StopItem} from '~/lib/api/types';
 import {comboKey, SERVICE_COMBOS, type Service} from '~/lib/domain/providers';
 import {STOP_PIN_PIXEL_RATIO, stopDotImage, stopPinImage} from '~/lib/map/images/stopPin';
 import {mapText} from '~/lib/map/paint';
-import {underLabels} from '~/lib/map/style';
+import {FONTS, underLabels} from '~/lib/map/style';
 import type {Faded} from './fade';
 
 const SOURCE = 'stops';
@@ -98,7 +98,7 @@ function addPair(map: MapLibreMap, source: string) {
         'icon-allow-overlap': true,
         'icon-ignore-placement': true,
         'text-field': ['get', 'platform'],
-        'text-font': ['Noto Sans Medium'],
+        'text-font': [FONTS.bold],
         'text-size': 12,
         'text-anchor': 'top',
         'text-offset': [0, 1.6],

@@ -88,10 +88,10 @@ export default function StopSheet(props: {
             refreshing={props.refreshing}>
             {(line) => (
               <ArrivalRow
-                line={line}
+                line={line()}
                 split={service() === 'inter'}
-                onClick={() => props.onSelectLine?.(line.line, line.destination ?? undefined, line.company)}
-                onHover={() => props.onHoverLine?.(line.line, line.destination ?? undefined)}
+                onClick={() => props.onSelectLine?.(line().line, line().destination ?? undefined, line().company)}
+                onHover={() => props.onHoverLine?.(line().line, line().destination ?? undefined)}
               />
             )}
           </ArrivalList>

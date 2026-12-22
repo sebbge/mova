@@ -25,6 +25,25 @@ function framesOf(frames: Frames, el: HTMLElement): Keyframe[] {
   return typeof frames === 'function' ? frames(el) : frames;
 }
 
+export function fade(el: HTMLElement, ms: number) {
+  el.animate(FADE, {duration: ms, easing: EASE_OUT});
+}
+
+export function roll(el: HTMLElement) {
+  if (!still()) el.animate(fly('-0.4em'), {duration: 240, easing: EASE_OUT});
+}
+
+export function moveBy(el: HTMLElement, by: number) {
+  const over = {background: 'var(--sheet)', zIndex: by > 0 ? 1 : 0};
+  el.animate(
+    [
+      {translate: `0 ${by}px`, ...over},
+      {translate: '0 0', ...over},
+    ],
+    {duration: 360, easing: EASE_OUT}
+  );
+}
+
 // call from a ref, a frozen copy plays the exit
 export function transition(el: HTMLElement, frames: Frames, ms: {enter: number; leave: number}) {
   queueMicrotask(() => {

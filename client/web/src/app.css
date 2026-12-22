@@ -4,6 +4,7 @@
 @import './palettes/companies.css';
 @import './palettes/status.css';
 @import './palettes/landing.css';
+@import './palettes/basemap.css';
 
 @font-face {
   font-family: 'Instrument Sans';
@@ -61,7 +62,7 @@
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   --gutter: 1rem;
   --content-max: 720px;
-  --landing-max: 1080px;
+  --landing-max: 1200px;
 }
 
 *,
@@ -74,6 +75,18 @@ html {
   -webkit-text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
   scroll-padding-top: 5rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+}
+
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation-duration: 200ms;
+  animation-timing-function: var(--ease-out);
 }
 
 body > :is(main, footer) {

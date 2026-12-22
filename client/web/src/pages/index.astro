@@ -76,13 +76,17 @@ const jsonLd = [
   <main>
     <section class='hero' aria-labelledby='hero-title'>
       <div class='intro'>
-        <h1 id='hero-title'>¿Qué bondi te lleva?</h1>
+        <h1 id='hero-title'>
+          ¿Qué <span class='brand'>bondi</span> te lleva?
+        </h1>
         <p class='lede'>Horarios, paradas, recorridos y llegadas en vivo del transporte público de Uruguay.</p>
         <div class='search'>
           <Search client:idle />
         </div>
       </div>
-      <LiveStop client:visible stops={stops} />
+      <div class='demo'>
+        <LiveStop client:visible stops={stops} />
+      </div>
     </section>
 
     <div class='band surface'>
@@ -177,6 +181,10 @@ const jsonLd = [
     text-wrap: balance;
   }
 
+  .brand {
+    color: var(--brand-deep);
+  }
+
   .lede {
     max-width: 30rem;
     color: var(--text-secondary);
@@ -184,9 +192,35 @@ const jsonLd = [
     text-wrap: balance;
   }
 
-  .search {
+  .search,
+  .demo {
     width: 100%;
+  }
+
+  .search {
     text-align: left;
+  }
+
+  @media (min-width: 1024px) {
+    .hero {
+      display: grid;
+      grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+      align-items: center;
+      gap: calc(var(--space-8) * 2);
+      position: relative;
+      z-index: 1;
+      padding-bottom: 0;
+    }
+
+    .intro {
+      align-items: flex-start;
+      max-width: none;
+      text-align: left;
+    }
+
+    .demo {
+      margin-bottom: -6rem;
+    }
   }
 
   .band {

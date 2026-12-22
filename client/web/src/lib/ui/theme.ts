@@ -40,8 +40,8 @@ class Theme {
   }
 
   #apply(dark: boolean) {
-    this.#dark[1](dark);
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    this.#dark[1](dark);
     const bar = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
     if (bar) bar.content = bar.dataset[dark ? 'dark' : 'light'] ?? bar.content;
   }

@@ -14,7 +14,7 @@ interface Props {
 
 const {title, description, noindex, jsonLd = [], crumbs, surfaceBar} = Astro.props;
 // must match --brand-deep and --surface
-const [barLight, barDark] = surfaceBar ? ['#ffffff', '#1c1c1c'] : ['#1c7a94', '#1c7a94'];
+const [barLight, barDark] = surfaceBar ? ['#ffffff', '#1c1c1c'] : ['#007696', '#007696'];
 const path = Astro.url.pathname.replace(/\.html$/, '').replace(/^\/index$/, '/');
 const canonical = noindex ? undefined : `${PUBLIC_SITE_URL}${path}`;
 const trail = crumbs && {

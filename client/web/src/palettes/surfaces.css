@@ -19,6 +19,8 @@
 
   --map-control: var(--surface);
   --map-control-hover-mix: 6%;
+  --chart-bar-mix: 45%;
+  --chart-bar-lightness-min: 0;
   --shadow: 0 1px 3px oklch(0 0 0 / 0.1);
   --shadow-float: 0 4px 16px oklch(0 0 0 / 0.18);
   --shadow-raised: 0 1px 2px oklch(0 0 0 / 0.05), 0 4px 10px oklch(0 0 0 / 0.06), 0 12px 32px oklch(0 0 0 / 0.1);
@@ -46,6 +48,7 @@
   --sheet: oklch(0.2264 0 0);
   --map-control: oklch(0.26 0 0);
   --map-control-hover-mix: 3%;
+  --chart-bar-lightness-min: 0.62;
   --shadow: none;
   --shadow-raised: 0 8px 32px oklch(0 0 0 / 0.6);
 

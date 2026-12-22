@@ -1,0 +1,89 @@
+---
+import type {StopItem} from '~/lib/api/types';
+import map from '~/lib/assets/map.svg?raw';
+import Icon from '~/lib/ui/icons/Icon';
+
+interface Props {
+  stop: StopItem;
+  href: string;
+}
+
+const {stop, href} = Astro.props;
+---
+
+<div class='stop-map'>
+  <div class='frame' data-stop-map={JSON.stringify(stop)}></div>
+  <a class='open' href={href}>
+    <Icon svg={map} size={16} />
+    Abrir mapa
+  </a>
+</div>
+
+<script>
+  import type {StopItem} from '~/lib/api/types';
+  import {afterArrivals} from '~/lib/stop/firstArrivals';
+  import {whenNear} from '~/lib/ui/near';
+
+  for (const frame of document.querySelectorAll<HTMLElement>('[data-stop-map]')) {
+    whenNear(frame, async () => {
+      await afterArrivals();
+      const {openStopMap} = await import('~/lib/map/StopMap');
+      openStopMap(frame, JSON.parse(frame.dataset.stopMap ?? '') as StopItem);
+    });
+  }
+</script>
+
+<style>
+  .stop-map {
+    position: relative;
+    display: grid;
+    height: 10rem;
+    overflow: hidden;
+    border: 1px solid var(--divider);
+    border-radius: var(--radius-md);
+    background: var(--basemap-earth);
+
+    @media (min-width: 640px) {
+      height: 14rem;
+    }
+
+    > * {
+      grid-area: 1 / 1;
+    }
+  }
+
+  .open {
+    z-index: 1;
+    align-self: end;
+    justify-self: start;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin: var(--space-2);
+    padding: var(--space-1) var(--space-3);
+    border-radius: var(--radius);
+    background: var(--map-control);
+    box-shadow: var(--shadow-float);
+    color: var(--text-primary);
+    font-size: var(--text-xs);
+    font-weight: 500;
+
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+    }
+
+    @media (hover: hover) {
+      &:hover {
+        text-decoration: none;
+        background: var(--map-control-hover);
+      }
+    }
+  }
+
+  .frame {
+    position: relative;
+    pointer-events: none;
+  }
+</style>

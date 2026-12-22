@@ -22,6 +22,7 @@ import Panel from '~/lib/ui/Panel.astro';
 import panel from '~/lib/ui/Panel.module.css';
 import {companyPillVar} from '~/lib/ui/palette';
 import SourceCredit from '~/lib/ui/SourceCredit';
+import Sticky from '~/lib/ui/Sticky.astro';
 import FullTimetable from '~/lib/stop/FullTimetable';
 import Timetable from '~/lib/stop/Timetable.astro';
 import {lineHomes, linePaths, regionLines, stopServices} from '../../_paths';
@@ -114,97 +115,103 @@ const summary = variants
       {company && <p class='lead'>Línea de {company}.</p>}
     </div>
 
-    {variants.length === 0 ? (
-      <p class='note'>No encontramos recorridos para la línea {line}.</p>
-    ) : (
-      <>
-        <Panel title='Recorrido'>
-          {options.length > 1 ? (
-            <Dropdown
-              slot='strip'
-              id='courses'
-              label='Recorrido'
-              value={String(first.course)}
-              options={options.map((o) => ({value: String(o.i), name: o.name, note: o.note}))}
-            />
-          ) : (
-            <span slot='strip' class='course'>
-              {options[0]?.name}
-            </span>
-          )}
-          {twoWays && (
-            <div class='directions' role='group' aria-label='Sentido'>
-              {DIRECTIONS.map((label, d) => (
-                <button
-                  type='button'
-                  data-direction={d}
-                  aria-pressed={d === first.direction ? 'true' : 'false'}
-                  disabled={!variants.some((v) => v.course === first.course && v.direction === d)}>
-                  {label}
-                </button>
-              ))}
-            </div>
-          )}
-          {!timed && <p class={panel.note}>Los horarios de esta línea no están disponibles.</p>}
-          {variants.map(({main: v, from, to}, i) => {
-            const timetable = timetables[i];
-            return timetable ? (
-              <div class='departures' data-variant={v.variant_id} hidden={i > 0}>
-                <h3>
-                  Salidas desde <StopLink stop={v.stops[0]} region={region} service={from} />
-                  {timetable.destination && (
-                    <>
-                      {' '}
-                      hacia{' '}
-                      <StopLink
-                        stop={v.stops[v.stops.length - 1]}
-                        region={region}
-                        service={to}
-                        name={timetable.destination}
-                      />
-                    </>
-                  )}
-                </h3>
-                <Timetable timetable={timetable} />
-                {peakNote([timetable]) && <p class='note'>{peakNote([timetable])}</p>}
-                {!fullyListed(timetable) && (
-                  <FullTimetable
-                    client:visible
-                    line={line}
-                    provider={timetable.provider}
-                    company={company}
-                    destination={timetable.destination}
-                    stop={v.stops[0].stop_name}
-                    station={v.stops[0].station}
-                    times={packTimes(timetable)}
-                  />
-                )}
-              </div>
+    <div class='columns'>
+      {variants.length === 0 ? (
+        <p class='note'>No encontramos recorridos para la línea {line}.</p>
+      ) : (
+        <>
+          <Panel title='Recorrido'>
+            {options.length > 1 ? (
+              <Dropdown
+                slot='strip'
+                id='courses'
+                label='Recorrido'
+                value={String(first.course)}
+                options={options.map((o) => ({value: String(o.i), name: o.name, note: o.note}))}
+              />
             ) : (
-              timed && (
-                <p class={panel.note} data-variant={v.variant_id} hidden={i > 0}>
-                  No hay salidas registradas.
-                </p>
-              )
-            );
-          })}
-        </Panel>
+              <span slot='strip' class='course'>
+                {options[0]?.name}
+              </span>
+            )}
+            {twoWays && (
+              <div class='directions' role='group' aria-label='Sentido'>
+                {DIRECTIONS.map((label, d) => (
+                  <button
+                    type='button'
+                    data-direction={d}
+                    aria-pressed={d === first.direction ? 'true' : 'false'}
+                    disabled={!variants.some((v) => v.course === first.course && v.direction === d)}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+            {!timed && <p class={panel.note}>Los horarios de esta línea no están disponibles.</p>}
+            {variants.map(({main: v, from, to}, i) => {
+              const timetable = timetables[i];
+              return timetable ? (
+                <div class='departures' data-variant={v.variant_id} hidden={i > 0}>
+                  <h3>
+                    Salidas desde <StopLink stop={v.stops[0]} region={region} service={from} />
+                    {timetable.destination && (
+                      <>
+                        {' '}
+                        hacia{' '}
+                        <StopLink
+                          stop={v.stops[v.stops.length - 1]}
+                          region={region}
+                          service={to}
+                          name={timetable.destination}
+                        />
+                      </>
+                    )}
+                  </h3>
+                  <Timetable timetable={timetable} hours />
+                  {peakNote([timetable]) && <p class='note'>{peakNote([timetable])}</p>}
+                  {!fullyListed(timetable) && (
+                    <FullTimetable
+                      client:visible
+                      line={line}
+                      provider={timetable.provider}
+                      company={company}
+                      destination={timetable.destination}
+                      stop={v.stops[0].stop_name}
+                      station={v.stops[0].station}
+                      times={packTimes(timetable)}
+                    />
+                  )}
+                </div>
+              ) : (
+                timed && (
+                  <p class={panel.note} data-variant={v.variant_id} hidden={i > 0}>
+                    No hay salidas registradas.
+                  </p>
+                )
+              );
+            })}
+          </Panel>
 
-        <CourseStops
-          line={line}
-          region={region}
-          company={company}
-          variants={variants.map(({course, direction, main}) => ({course, direction, variant: main}))}
+          <div class='route'>
+            <Sticky>
+              <CourseStops
+                line={line}
+                region={region}
+                company={company}
+                variants={variants.map(({course, direction, main}) => ({course, direction, variant: main}))}
+              />
+            </Sticky>
+          </div>
+        </>
+      )}
+
+      {siblings.length > 0 && (
+        <LineList
+          title={`Otras líneas de ${company}`}
+          lines={siblings.map((l) => ({line: l.line, company: l.company, href: l.href, names: l.name ? [l.name] : []}))}
         />
-      </>
-    )}
-
-    {siblings.length > 0 && (
-      <LineList
-        title={`Otras líneas de ${company}`}
-        lines={siblings.map((l) => ({line: l.line, company: l.company, href: l.href, names: l.name ? [l.name] : []}))}
-      />
-    )}
+      )}
+    </div>
 
     <SourceCredit provider={variants[0] ? providerOf(variants[0].main.variant_id) : undefined} flush />
   </main>
@@ -214,6 +221,9 @@ const summary = variants
 <script>
   import {CourseStops} from '~/lib/line/courseStops';
   import {Dropdown} from '~/lib/ui/dropdown';
+  import {fade} from '~/lib/ui/motion';
+
+  const FADE_MS = 150;
 
   const views = [...document.querySelectorAll<HTMLElement>('[data-variant]')];
   const variants = [...document.querySelectorAll<HTMLElement>('[data-variant][data-course]')];
@@ -241,6 +251,7 @@ const summary = variants
   function choose(variant: HTMLElement | undefined) {
     if (!variant) return;
     show(variant);
+    for (const view of views) if (!view.hidden) fade(view, FADE_MS);
     const url = new URL(location.href);
     url.searchParams.set('v', variant.dataset.variant ?? '');
     history.replaceState(null, '', url);
@@ -282,6 +293,26 @@ const summary = variants
     display: flex;
     flex-direction: column;
     gap: var(--space-6);
+
+    @media (min-width: 1024px) {
+      max-width: var(--landing-max);
+    }
+  }
+
+  .columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-6);
+
+    @media (min-width: 1024px) {
+      &:has(> .route) {
+        grid-template: auto 1fr / minmax(0, 5fr) minmax(0, 6fr);
+      }
+
+      > .route {
+        grid-area: 1 / 2 / span 2;
+      }
+    }
   }
 
   .title {

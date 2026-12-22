@@ -64,6 +64,11 @@
   }
 }
 
+.top,
+.top > * {
+  transition: background-color 240ms var(--ease-out);
+}
+
 .arrivals {
   position: relative;
   flex: 1;

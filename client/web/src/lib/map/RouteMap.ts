@@ -1,12 +1,8 @@
-import {LngLatBounds, Map as MapLibreMap, type LngLatLike} from 'maplibre-gl';
-import 'maplibre-gl/dist/maplibre-gl.css';
-import {createEffect, createRoot, on} from 'solid-js';
-import {theme} from '~/lib/ui/theme';
+import {LngLatBounds, type LngLatLike, type Map as MapLibreMap} from 'maplibre-gl';
 import {still} from '~/lib/ui/motion';
 import {RouteLayer, type RouteShape, type RouteView} from './layers/route';
-import styles from './MapCanvas.module.css';
 import {RouteTrack} from './RouteTrack';
-import {basemapStyle, creditControl, prepareMaps} from './style';
+import {followTheme, stillMap} from './still';
 
 const STOP_ZOOM = 15.5;
 const MOVE_MS = 400;
@@ -24,31 +20,13 @@ export class RouteMap {
   #zoomStep = 0;
 
   static open(frame: HTMLElement, company: string | undefined): RouteMap | null {
-    prepareMaps();
-    const container = document.createElement('div');
-    container.className = styles.map;
-    frame.append(container);
-    try {
-      return new RouteMap(container, company);
-    } catch (e) {
-      console.error('[mova/map]', e); // no webgl
-      container.remove();
-      banner(frame, 'Este navegador no puede mostrar el mapa.');
-      return null;
-    }
+    const map = stillMap(frame);
+    return map && new RouteMap(map, company);
   }
 
-  private constructor(container: HTMLElement, company: string | undefined) {
-    this.#company = company;
-    const map = new MapLibreMap({
-      container,
-      style: basemapStyle(theme.dark),
-      interactive: false,
-      fadeDuration: 0,
-      attributionControl: false,
-    });
+  private constructor(map: MapLibreMap, company: string | undefined) {
     this.#map = map;
-    map.addControl(creditControl(styles.credit), 'bottom-right');
+    this.#company = company;
 
     map.on('load', () => {
       this.#addLayers();
@@ -62,34 +40,16 @@ export class RouteMap {
       this.#zoomStep = step;
       if (this.#loaded) this.#layer.cut(map, this.#view, step);
     });
-    let failed = false;
-    map.on('error', (e) => {
-      console.error('[mova/map]', e.error ?? e);
-      if (!failed && container.parentElement) banner(container.parentElement, 'No pudimos cargar parte del mapa.');
-      failed = true;
-    });
 
     new ResizeObserver(() => {
       map.resize();
       this.#aim(true);
-    }).observe(container);
+    }).observe(map.getContainer());
 
-    // setStyle drops custom layers
-    createRoot(() =>
-      createEffect(
-        on(
-          () => theme.dark,
-          (dark) => {
-            map.setStyle(basemapStyle(dark));
-            map.once('idle', () => {
-              this.#addLayers();
-              this.#draw();
-            });
-          },
-          {defer: true}
-        )
-      )
-    );
+    followTheme(map, () => {
+      this.#addLayers();
+      this.#draw();
+    });
   }
 
   show(shape: RouteShape, stop: number, near: boolean) {
@@ -140,11 +100,4 @@ export class RouteMap {
     const camera = this.#map.cameraForBounds(bounds, {padding: PADDING});
     if (camera) this.#map.easeTo({...camera, duration});
   }
-}
-
-function banner(frame: HTMLElement, text: string) {
-  const note = document.createElement('p');
-  note.className = `${styles.banner} ${styles.error}`;
-  note.textContent = text;
-  frame.append(note);
 }

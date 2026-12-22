@@ -1,8 +1,7 @@
 ---
 import Base from '~/layouts/Base.astro';
 import {api} from '~/lib/api/client';
-import type {LineTimetable, Sibling} from '~/lib/api/types';
-import chevronDown from '~/lib/assets/chevron-down.svg?raw';
+import type {Sibling} from '~/lib/api/types';
 import {
   hasLines,
   isNumbered,
@@ -13,26 +12,25 @@ import {
   stopKicker,
   stopNumber,
 } from '~/lib/domain/providers';
-import {dayOf, fullyListed, packTimes, peakNote, spanSentences} from '~/lib/domain/timetable';
-import {folded, fullStopName, quantity, rawId} from '~/lib/format';
-import LineBadge from '~/lib/line/LineBadge';
+import {peakNote, spanSentences} from '~/lib/domain/timetable';
+import {fullStopName, rawId} from '~/lib/format';
 import LineList from '~/lib/line/LineList.astro';
 import Arrivals from '~/lib/stop/Arrivals';
-import FullTimetable from '~/lib/stop/FullTimetable';
-import Timetable from '~/lib/stop/Timetable.astro';
+import DayHours from '~/lib/stop/DayHours.astro';
+import StopMap from '~/lib/stop/StopMap.astro';
+import StopTimetables from '~/lib/stop/StopTimetables.astro';
 import {crumbs} from '~/lib/ui/crumbs';
 import Crumbs from '~/lib/ui/Crumbs.astro';
 import Footer from '~/lib/ui/Footer.astro';
 import Header from '~/lib/ui/Header.astro';
 import {href} from '~/lib/ui/href';
-import MapLink from '~/lib/ui/MapLink.astro';
-import MoreButton from '~/lib/ui/MoreButton.astro';
 import {serviceVar} from '~/lib/ui/palette';
+import Panel from '~/lib/ui/Panel.astro';
 import panel from '~/lib/ui/Panel.module.css';
-import Icon from '~/lib/ui/icons/Icon';
 import ServiceIcon from '~/lib/ui/icons/ServiceIcon';
 import StopIcon from '~/lib/ui/icons/StopIcon';
 import SourceCredit from '~/lib/ui/SourceCredit';
+import Sticky from '~/lib/ui/Sticky.astro';
 import {lineCompanies, lineHomes, lineHref, stopPaths, stopTimetables, type StopRef} from '../../_paths';
 
 export const getStaticPaths = stopPaths;
@@ -56,11 +54,6 @@ const timetableOf = (s: Sibling) =>
     (a, b) =>
       a.line.localeCompare(b.line, 'es', {numeric: true}) || (a.destination ?? '').localeCompare(b.destination ?? '')
   );
-const workdayTrips = (t: LineTimetable) => dayOf(t, 'habil')?.times.length ?? 0;
-const cardsOf = (s: Sibling) => {
-  const cards = Map.groupBy(timetableOf(s), (t) => `${t.provider}:${t.line}`);
-  return [...cards.values()].map((all) => all.toSorted((a, b) => workdayTrips(b) - workdayTrips(a)));
-};
 const name = stop.stop_name;
 const number = rawId(stop.siblings[0]?.id ?? stop.stop_id);
 const siblings = orderedSiblings(stop.siblings);
@@ -95,9 +88,12 @@ const trail = crumbs(
   {name: numbered ? `Parada ${number}` : place, href: href.stop(region.path, shelter)}
 );
 
-const LIMITS = {arrivals: 8, timetables: 6};
+const ARRIVALS = 8;
 const services = (s: Sibling) => s.lines.reduce((n, l) => n + Math.max(1, l.destinations.length), 0);
 const timetablesId = (s: Sibling) => `horarios-${href.stopSegment(s.id)}`;
+
+const {stop_id, sources, lat, lng, platform, terminal} = stop;
+const pin = {id: stop_id, name, sources, services: stop.services, lat, lng, platform, terminal};
 
 const busStop = {
   '@type': 'BusStop',
@@ -117,154 +113,121 @@ const busStop = {
   <main>
     <Crumbs crumbs={trail} />
     <div class='head' style={`--service: ${serviceVar(service)}`}>
-      <div class='heading'>
-        <span class='tile'>
-          <StopIcon size={24} />
-        </span>
-        <div class='names'>
-          <span class='kicker'>{kickerOf(stop.stop_id)}</span>
-          <h1>{name}</h1>
-        </div>
-      </div>
-      <div class='actions'>
-        <MapLink href={href.map({parada: stop.stop_id})}>
-          Ver {stop.terminal ? 'terminal' : 'parada'} en el mapa
-        </MapLink>
+      <span class='tile'>
+        <StopIcon size={24} />
+      </span>
+      <div class='names'>
+        <span class='kicker'>{kickerOf(stop.stop_id)}</span>
+        <h1>{name}</h1>
       </div>
     </div>
 
-    <div class='live'>
-      {siblings.length > 1 ? (
-        <div class='services' role='group' aria-label='Tipo de servicio'>
-          {siblings.map((s) => {
-            const info = SERVICE_INFO[mainService(s.services)];
-            return (
-              <button
-                type='button'
-                class='pill'
-                style={`--service: ${serviceVar(mainService(s.services))}`}
-                data-sibling-tab={s.id}
-                data-segment={href.stopSegment(s.id)}
-                data-kicker={kickerOf(s.id)}
-                aria-pressed={s.id === stop.stop_id ? 'true' : 'false'}>
-                <ServiceIcon letter={info.letter} size={20} />
-                {info.label}
-              </button>
-            );
-          })}
-        </div>
-      ) : (
-        only && (
-          <p class='services'>
-            <span class='pill' style={`--service: ${serviceVar(service)}`}>
-              <ServiceIcon letter={SERVICE_INFO[service].letter} size={20} />
-              {only}
-            </span>
-          </p>
-        )
-      )}
-
-      {siblings.map((s) => (
-        <div class={panel.panel} data-sibling={s.id} hidden={s.id !== stop.stop_id}>
-          <Arrivals
-            client:visible
-            stopId={s.id}
-            split={mainService(s.services) === 'inter'}
-            wrap
-            limit={LIMITS.arrivals}
-            skeleton={Math.max(1, Math.min(services(s), LIMITS.arrivals))}
-            timetables={timetableOf(s).length > 0 ? `#${timetablesId(s)}` : undefined}
-          />
-        </div>
-      ))}
-    </div>
-
-    {siblings.map((s) => (
-      <LineList
-        title='Líneas que paran acá'
-        lines={linesOf(s)}
-        label='Filtrar líneas y horarios'
-        empty='Ninguna línea registrada en esta parada.'
-        data-sibling={s.id}
-        hidden={s.id !== stop.stop_id}
-      />
-    ))}
-
-    {siblings.map(
-      (s) =>
-        timetableOf(s).length === 0 &&
-        s.lines.length > 0 && (
-          <section class='timetables' data-sibling={s.id} hidden={s.id !== stop.stop_id}>
-            <h2>Horarios</h2>
-            <p class='note'>Los horarios de esta parada no están disponibles.</p>
-          </section>
-        )
-    )}
-
-    {siblings.map(
-      (s) =>
-        timetableOf(s).length > 0 && (
-          <section class='timetables' id={timetablesId(s)} data-sibling={s.id} hidden={s.id !== stop.stop_id}>
-            <h2>Horarios de un día típico</h2>
-            {[...spanSentences(timetableOf(s)), peakNote(timetableOf(s))].filter(Boolean).map((sentence) => (
-              <p class='note'>{sentence}</p>
-            ))}
-            <div class='cards' data-group={s.id} data-limit={LIMITS.timetables}>
-              {cardsOf(s).map((all) => (
-                <article data-text={folded(all.map((t) => `${t.line} ${t.destination ?? ''}`).join(' '))}>
-                  {all.map((t, i) => (
-                    <div class='destination' data-text={folded(`${t.line} ${t.destination ?? ''}`)} hidden={i > 0}>
-                      <div class='top'>
-                        <div class='choose'>
-                          <h3>
-                            <LineBadge line={t.line} company={companies.get(`${t.provider}:${t.line}`)} size='sm' />{' '}
-                            {all.length > 1 ? (
-                              <span>
-                                hacia{' '}
-                                <span class='current'>
-                                  {t.destination ?? `línea ${t.line}`}
-                                  <Icon svg={chevronDown} size={16} />
-                                </span>
-                              </span>
-                            ) : (
-                              t.destination && <span>hacia {t.destination}</span>
-                            )}
-                          </h3>
-                          {all.length > 1 && (
-                            <select data-pick aria-label={`Destino de la línea ${t.line}`}>
-                              {all.map((other, j) => (
-                                <option value={j} selected={j === i}>
-                                  {other.destination ?? `línea ${other.line}`}
-                                </option>
-                              ))}
-                            </select>
-                          )}
-                        </div>
-                        {all.length > 1 && <span class='count'>{all.length} destinos</span>}
-                      </div>
-                      <Timetable timetable={t} />
-                      {!fullyListed(t) && (
-                        <FullTimetable
-                          client:visible
-                          line={t.line}
-                          provider={t.provider}
-                          company={companies.get(`${t.provider}:${t.line}`)}
-                          destination={t.destination}
-                          stop={name}
-                          times={packTimes(t)}
-                        />
-                      )}
-                    </div>
-                  ))}
-                </article>
-              ))}
-            </div>
-            {cardsOf(s).length > LIMITS.timetables && (
-              <MoreButton>Ver todas ({quantity(cardsOf(s).length, 'línea', 'líneas')})</MoreButton>
+    <div class='columns'>
+      <div class='column'>
+        <StopMap stop={pin} href={href.map({parada: stop.stop_id})} />
+        <Sticky>
+          <div class='live'>
+            {siblings.length > 1 ? (
+              <div class='services' role='group' aria-label='Tipo de servicio'>
+                {siblings.map((s) => {
+                  const info = SERVICE_INFO[mainService(s.services)];
+                  return (
+                    <button
+                      type='button'
+                      class='pill'
+                      style={`--service: ${serviceVar(mainService(s.services))}`}
+                      data-sibling-tab={s.id}
+                      data-segment={href.stopSegment(s.id)}
+                      data-kicker={kickerOf(s.id)}
+                      aria-pressed={s.id === stop.stop_id ? 'true' : 'false'}>
+                      <ServiceIcon letter={info.letter} size={20} />
+                      {info.label}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              only && (
+                <p class='services'>
+                  <span class='pill' style={`--service: ${serviceVar(service)}`}>
+                    <ServiceIcon letter={SERVICE_INFO[service].letter} size={20} />
+                    {only}
+                  </span>
+                </p>
+              )
             )}
-          </section>
-        )
-    )}
+
+            {siblings.map((s) => (
+              <div class={panel.panel} data-sibling={s.id} hidden={s.id !== stop.stop_id}>
+                <Arrivals
+                  client:visible
+                  stopId={s.id}
+                  split={mainService(s.services) === 'inter'}
+                  wrap
+                  limit={ARRIVALS}
+                  skeleton={Math.max(1, Math.min(services(s), ARRIVALS))}
+                  timetables={timetableOf(s).length > 0 ? `#${timetablesId(s)}` : undefined}
+                />
+              </div>
+            ))}
+          </div>
+        </Sticky>
+      </div>
+
+      <div class='column'>
+        {siblings.map((s) => (
+          <LineList
+            title='Líneas que paran acá'
+            lines={linesOf(s)}
+            empty='Ninguna línea registrada en esta parada.'
+            data-sibling={s.id}
+            hidden={s.id !== stop.stop_id}
+          />
+        ))}
+
+        {siblings.map(
+          (s) =>
+            timetableOf(s).length === 0 &&
+            s.lines.length > 0 && (
+              <Panel title='Horarios' data-sibling={s.id} hidden={s.id !== stop.stop_id}>
+                <p class={panel.note}>Los horarios de esta parada no están disponibles.</p>
+              </Panel>
+            )
+        )}
+
+        {siblings.map(
+          (s) =>
+            timetableOf(s).length > 0 && (
+              <Panel
+                title='Frecuencia de la parada'
+                id={timetablesId(s)}
+                data-sibling={s.id}
+                hidden={s.id !== stop.stop_id}
+                style={`--route: ${serviceVar(mainService(s.services))}`}>
+                <div class='frequency'>
+                  <DayHours lines={timetableOf(s)} />
+                  {[...spanSentences(timetableOf(s)), peakNote(timetableOf(s))].filter(Boolean).map((sentence) => (
+                    <p class='note'>{sentence}</p>
+                  ))}
+                </div>
+              </Panel>
+            )
+        )}
+
+        {siblings.map(
+          (s) =>
+            timetableOf(s).length > 0 && (
+              <StopTimetables
+                lines={timetableOf(s)}
+                companies={companies}
+                stop={name}
+                data-sibling={s.id}
+                hidden={s.id !== stop.stop_id}
+              />
+            )
+        )}
+      </div>
+    </div>
 
     <SourceCredit provider={stop.sources[0]} flush />
   </main>
@@ -272,9 +235,6 @@ const busStop = {
 </Base>
 
 <script>
-  import {searchWords} from '~/lib/format';
-  import {Fold} from '~/lib/ui/fold';
-
   const head = document.querySelector<HTMLElement>('.head');
   const kicker = document.querySelector<HTMLElement>('.kicker');
   const tabs = [...document.querySelectorAll<HTMLButtonElement>('[data-sibling-tab]')];
@@ -298,38 +258,6 @@ const busStop = {
 
   const linked = tabs.find((t) => `#${t.dataset.segment}` === location.hash);
   if (linked) select(linked);
-
-  const folds = [...document.querySelectorAll<HTMLElement>('[data-group]')].map((list) => new Fold(list));
-  for (const f of folds) f.apply();
-
-  function pick(card: HTMLElement, index: number) {
-    const panels = [...card.querySelectorAll<HTMLElement>(':scope > [data-text]')];
-    panels.forEach((p, i) => (p.hidden = i !== index));
-    for (const select of card.querySelectorAll<HTMLSelectElement>('[data-pick]')) select.value = String(index);
-  }
-
-  for (const select of document.querySelectorAll<HTMLSelectElement>('[data-pick]')) {
-    select.addEventListener('change', () => {
-      const card = select.closest('article');
-      if (!card) return;
-      pick(card, Number(select.value));
-      card.querySelector<HTMLSelectElement>(':scope > :not([hidden]) [data-pick]')?.focus();
-    });
-  }
-
-  for (const lines of document.querySelectorAll<HTMLElement>('[data-lines][data-sibling]')) {
-    const group = lines.dataset.sibling;
-    lines.addEventListener('input', (e) => {
-      const words = searchWords((e.target as HTMLInputElement).value);
-      for (const f of folds) if (f.list.dataset.group === group) f.apply(words);
-      if (!words.length) return;
-      for (const card of document.querySelectorAll<HTMLElement>(`[data-group='${group}'] > article`)) {
-        const panels = [...card.querySelectorAll<HTMLElement>(':scope > [data-text]')];
-        const hit = panels.findIndex((p) => words.every((w) => p.dataset.text?.includes(w)));
-        if (hit >= 0) pick(card, hit);
-      }
-    });
-  }
 </script>
 
 <style>
@@ -337,18 +265,30 @@ const busStop = {
     max-width: var(--content-max);
     margin: 0 auto;
     padding: var(--space-6) var(--gutter);
+
+    @media (min-width: 1024px) {
+      max-width: var(--landing-max);
+    }
+  }
+
+  main,
+  .column {
     display: flex;
     flex-direction: column;
-    gap: var(--space-8);
+    gap: var(--space-6);
+  }
+
+  .columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-6);
+
+    @media (min-width: 1024px) {
+      grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    }
   }
 
   .head {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-4);
-  }
-
-  .heading {
     display: flex;
     align-items: center;
     gap: var(--space-3);
@@ -382,12 +322,6 @@ const busStop = {
     font-variant-numeric: tabular-nums;
     text-transform: uppercase;
     letter-spacing: var(--tracking-label);
-  }
-
-  .actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
   }
 
   .live {
@@ -441,84 +375,19 @@ const busStop = {
     }
   }
 
-  .timetables:not([hidden]) {
+  .frequency {
     display: flex;
     flex-direction: column;
-    gap: var(--space-3);
+    gap: var(--space-2);
+    padding: var(--space-3) var(--gutter) var(--gutter);
   }
 
   .note {
     color: var(--text-secondary);
-    font-size: var(--text-base);
-  }
+    font-size: var(--text-sm);
 
-  .cards {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-  }
-
-  .timetables {
-    article:not([hidden]) {
-      padding: var(--space-3) var(--space-4);
-      border: 1px solid var(--divider);
-      border-radius: var(--radius-md);
-      background: var(--surface);
+    :global(dl) + & {
+      margin-top: var(--space-2);
     }
-
-    .destination:not([hidden]) {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-2);
-    }
-
-    .top {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: var(--space-2);
-    }
-
-    h3 {
-      display: flex;
-      align-items: center;
-      gap: var(--space-2);
-      font-size: var(--text-base);
-      font-weight: 500;
-    }
-  }
-
-  .choose {
-    position: relative;
-    min-width: 0;
-
-    select {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      opacity: 0;
-      cursor: pointer;
-    }
-
-    &:has(select:focus-visible) .current {
-      outline: 2px solid var(--brand);
-      outline-offset: 2px;
-    }
-  }
-
-  .current {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-1);
-    padding: var(--space-1) var(--space-1) var(--space-1) var(--space-2);
-    border: 1px solid var(--control-border);
-    border-radius: max(calc(var(--radius-md) - var(--space-3)), 4px);
-  }
-
-  .count {
-    margin-left: auto;
-    color: var(--text-secondary);
-    font-size: var(--text-xs);
   }
 </style>

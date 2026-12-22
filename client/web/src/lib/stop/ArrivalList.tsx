@@ -1,11 +1,24 @@
-import {createSignal, For, Match, Show, Switch, type JSX} from 'solid-js';
+import {createMemo, createSignal, For, Match, Show, Switch, type Accessor, type JSX} from 'solid-js';
 import type {StopLine} from '~/lib/api/types';
+import planilla from '~/lib/assets/notepad-text.svg?raw';
 import radio from '~/lib/assets/radio.svg?raw';
 import {foldFrom} from '~/lib/ui/fold';
 import Icon from '~/lib/ui/icons/Icon';
+import {keepFocus} from '~/lib/ui/keepFocus';
+import {moveRows} from '~/lib/ui/moveRows';
 import panel from '~/lib/ui/Panel.module.css';
 import styles from './ArrivalList.module.css';
 import ArrivalsSkeleton from './ArrivalsSkeleton';
+import DishIcon from './DishIcon';
+
+function keyed(lines: StopLine[]): Map<string, StopLine> {
+  const rows = new Map<string, StopLine>();
+  for (const line of lines) {
+    const key = `${line.company}|${line.line}|${line.destination ?? ''}`;
+    rows.set(rows.has(key) ? `${key}|${rows.size}` : key, line);
+  }
+  return rows;
+}
 
 export default function ArrivalList(props: {
   lines: StopLine[];
@@ -16,40 +29,49 @@ export default function ArrivalList(props: {
   skeleton?: number;
   limit?: number;
   timetables?: string; // href
-  children: (line: StopLine) => JSX.Element;
+  children: (line: Accessor<StopLine>) => JSX.Element;
 }) {
   const [all, setAll] = createSignal(false);
   const shown = () => props.lines.length > 0;
-  const rows = () => (props.limit && !all() ? props.lines.slice(0, props.limit) : props.lines);
+  const rows = createMemo(() => keyed(props.limit && !all() ? props.lines.slice(0, props.limit) : props.lines));
+  const row = (key: string) => createMemo<StopLine>((last) => rows().get(key) ?? last!);
+  let list: HTMLUListElement | undefined;
+  // eslint-disable-next-line solid/reactivity
+  keepFocus(() => list, rows);
+  // eslint-disable-next-line solid/reactivity
+  moveRows(() => list, rows);
+  const live = () => props.lines.some((l) => l.arrivals.some((a) => a.live));
+  const searching = createMemo(() => Boolean(props.loading || props.waitingLive || props.refreshing));
   const status = () => {
     if (!shown()) return undefined;
     if (props.waitingLive) return {text: 'Cargando tiempo real…'};
     if (props.refreshing) return {text: 'Actualizando…'};
     if (!props.failed) return undefined;
-    const live = props.lines.some((l) => l.arrivals.some((a) => a.live));
     return {
-      text: live ? 'No se pudo actualizar el tiempo real' : 'Sin tiempo real: mostramos la planilla',
+      text: live() ? 'No se pudo actualizar el tiempo real' : 'Sin tiempo real: mostramos la planilla',
       failed: true,
     };
   };
-  const estimated = () => rows().some((l) => l.arrivals[0]?.zonal || l.arrivals[0]?.interpolated);
+  const estimated = () => [...rows().values()].some((l) => l.arrivals[0]?.zonal || l.arrivals[0]?.interpolated);
 
   return (
     <>
-      <div class={panel.strip}>
-        <h2 class={panel.title} classList={{'sr-only': !!status()}}>
-          Próximas llegadas
-        </h2>
-        <Show when={status()}>
-          {(status) => (
-            <span
-              class={styles.status}
-              classList={{[styles.waiting]: !status().failed, [styles.failed]: !!status().failed}}
-              role='status'>
-              {status().text}
-            </span>
-          )}
-        </Show>
+      <div class={`${panel.strip} ${styles.strip}`}>
+        <div class={styles.heading}>
+          <Show when={searching() || live()} fallback={<Icon svg={planilla} size={16} class={styles.source} />}>
+            <DishIcon searching={searching()} class={styles.source} />
+          </Show>
+          <h2 class={panel.title} classList={{'sr-only': !!status()}}>
+            Próximas llegadas
+          </h2>
+          <Show when={status()}>
+            {(status) => (
+              <span class={styles.status} classList={{[styles.failed]: !!status().failed}} role='status'>
+                {status().text}
+              </span>
+            )}
+          </Show>
+        </div>
         <Show when={!status()?.failed}>
           <span class={styles.legend}>
             <span class={styles.live}>
@@ -68,8 +90,8 @@ export default function ArrivalList(props: {
       <Switch
         fallback={
           <>
-            <ul class={panel.list}>
-              <For each={rows()}>{(line) => <li>{props.children(line)}</li>}</For>
+            <ul class={panel.list} ref={list}>
+              <For each={[...rows().keys()]}>{(key) => <li>{props.children(row(key))}</li>}</For>
             </ul>
             <Show when={props.limit && props.lines.length > props.limit}>
               <button

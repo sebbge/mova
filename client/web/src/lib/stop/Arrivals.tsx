@@ -1,9 +1,10 @@
-import {onCleanup} from 'solid-js';
+import {createEffect, onCleanup} from 'solid-js';
 import type {StopLine} from '~/lib/api/types';
 import {href} from '~/lib/ui/href';
 import ArrivalList from './ArrivalList';
 import ArrivalRow from './ArrivalRow';
 import {ArrivalsSource} from './ArrivalsSource';
+import {arrivalsSettled} from './firstArrivals';
 
 export default function Arrivals(props: {
   stopId: string;
@@ -16,6 +17,7 @@ export default function Arrivals(props: {
   // eslint-disable-next-line solid/reactivity
   const source = new ArrivalsSource(props.stopId);
   onCleanup(() => source.close());
+  createEffect(() => !source.loading && !source.waitingLive && arrivalsSettled());
 
   // live -> bus, scheduled -> line
   const mapHref = (line: StopLine) => {
@@ -34,7 +36,7 @@ export default function Arrivals(props: {
         skeleton={props.skeleton ?? 6}
         limit={props.limit}
         timetables={props.timetables}>
-        {(line) => <ArrivalRow line={line} split={props.split} wrap={props.wrap} href={mapHref(line)} />}
+        {(line) => <ArrivalRow line={line()} split={props.split} wrap={props.wrap} href={mapHref(line())} />}
       </ArrivalList>
     </section>
   );

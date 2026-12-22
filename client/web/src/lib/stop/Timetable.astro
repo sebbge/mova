@@ -1,20 +1,33 @@
 ---
 import type {LineTimetable} from '~/lib/api/types';
-import {dayLabel, dayOf, frequency, groupDays, span, trips} from '~/lib/domain/timetable';
+import {dayLabel, dayOf, frequency, groupDays, hourly, span, trips} from '~/lib/domain/timetable';
+import Hours from './Hours.astro';
 
-const {timetable} = Astro.props as {timetable: LineTimetable};
+const {timetable, hours} = Astro.props as {timetable: LineTimetable; hours?: boolean};
 
 const rows = groupDays((day) => {
   const d = dayOf(timetable, day);
-  return d && JSON.stringify([span(d), trips(timetable, d), frequency(d)]);
+  return (
+    d &&
+    JSON.stringify([span(d), trips(timetable, d), frequency(d), hours && trips(timetable, d) ? hourly(d.times) : []])
+  );
 }).map(({days, key}) => {
-  const [when, count, often] = key ? (JSON.parse(key) as string[]) : [];
-  return {label: dayLabel(days), when, count, often};
+  const [when, count, often, counts] = key ? (JSON.parse(key) as [string, string, string, number[]]) : [];
+  return {
+    label: dayLabel(days),
+    days: days.map((d) => d.id),
+    when,
+    count,
+    often,
+    counts: counts?.length ? counts : undefined,
+  };
 });
+const max = Math.max(1, ...rows.flatMap((r) => r.counts ?? []));
+const axis = rows.findLastIndex((r) => r.counts);
 ---
 
-<dl>
-  {rows.map(({label, when, count, often}) => (
+<dl class:list={{charted: hours}}>
+  {rows.map(({label, days, when, count, often, counts}, i) => (
     <div>
       <dt>{label}</dt>
       {when ? (
@@ -27,6 +40,7 @@ const rows = groupDays((day) => {
       ) : (
         <dd class='often'>Sin servicio</dd>
       )}
+      {counts && <Hours counts={counts} max={max} days={days} axis={i === axis} />}
     </div>
   ))}
 </dl>
@@ -46,6 +60,14 @@ const rows = groupDays((day) => {
 
     & + div {
       border-top: 1px solid var(--divider);
+    }
+  }
+
+  .charted div {
+    padding-block: var(--space-3);
+
+    & + div {
+      border-top: 0;
     }
   }
 

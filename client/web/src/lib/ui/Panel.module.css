@@ -11,7 +11,7 @@
   flex: none;
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-1) var(--space-3);
   padding: var(--strip-block) var(--strip-inline);
   border-bottom: 1px solid var(--divider-soft);
   background: var(--hover);

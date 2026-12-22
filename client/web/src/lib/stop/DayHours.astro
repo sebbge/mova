@@ -1,0 +1,57 @@
+---
+import type {LineTimetable} from '~/lib/api/types';
+import {dayLabel, dayOf, groupDays, hourly, LISTED} from '~/lib/domain/timetable';
+import {count} from '~/lib/format';
+import Hours from './Hours.astro';
+
+const {lines} = Astro.props as {lines: LineTimetable[]};
+
+const rows = groupDays((day) => {
+  const times = lines.flatMap((t) => dayOf(t, day)?.times ?? []);
+  return times.length ? JSON.stringify([times.length, times.length > LISTED ? hourly(times) : []]) : undefined;
+}).map(({days, key}) => {
+  const [total, counts] = key ? (JSON.parse(key) as [number, number[]]) : [0, []];
+  return {label: dayLabel(days), days: days.map((d) => d.id), total, counts: counts.length ? counts : undefined};
+});
+const max = Math.max(1, ...rows.flatMap((r) => r.counts ?? []));
+const axis = rows.findLastIndex((r) => r.counts);
+---
+
+{rows.some((r) => r.counts) && (
+  <dl>
+    {rows.map(({label, days, counts, total}, i) => (
+      <div>
+        <dt>{label}</dt>
+        <dd>{total ? `pasan ${count(total)} ómnibus` : 'Sin servicio'}</dd>
+        {counts && <Hours counts={counts} max={max} days={days} axis={i === axis} />}
+      </div>
+    ))}
+  </dl>
+)}
+
+<style>
+  dl {
+    margin: 0;
+    font-size: var(--text-sm);
+  }
+
+  div {
+    display: grid;
+    grid-template-columns: 7rem 1fr;
+    gap: var(--space-2);
+    padding-block: var(--space-3);
+
+    &:first-child {
+      padding-top: 0;
+    }
+  }
+
+  dt {
+    font-weight: 600;
+  }
+
+  dd {
+    margin: 0;
+    color: var(--text-secondary);
+  }
+</style>

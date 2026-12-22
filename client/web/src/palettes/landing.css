@@ -15,7 +15,7 @@
 
 :root[data-theme='dark'] {
   --device-frame: oklch(0.34 0 0);
-  --device-shadow: none;
+  --device-shadow: 0 40px 72px -24px oklch(0 0 0 / 0.7), 0 12px 24px -12px oklch(0 0 0 / 0.5);
 
   --coverage-urban-base: oklch(0.62 0.12 263.05);
   --coverage-suburban-base: oklch(0.6 0.09 169.79);

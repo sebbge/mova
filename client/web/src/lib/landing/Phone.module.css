@@ -31,6 +31,7 @@
   height: var(--tap);
   margin: 0 calc(var(--gutter) * -1);
   background: var(--top);
+  transition: background-color 240ms var(--ease-out);
 }
 
 .island {

@@ -99,6 +99,10 @@
   line-height: 1.3;
 }
 
+.when {
+  display: inline-block;
+}
+
 /* schedule in text color */
 .scheduled {
   font-weight: 400;

@@ -8,11 +8,13 @@ export const DAYS: {id: DayType; label: string; plural: string}[] = [
 ];
 
 const MIN_DEPARTURES = 4;
-const LISTED = 3;
+export const LISTED = 3;
 const NIGHT_GAP = 2 * 3600;
 const DAY = 24 * 3600;
 const NOON = 12 * 3600;
 const PEAK = 'en hora pico';
+
+export const HOURS_FROM = 4;
 
 // bands: 3-6, 6-9, 9-17, 17-20, 20-3
 const PARTS: {bands: number[]; label: string; workday?: boolean}[] = [
@@ -76,13 +78,20 @@ export function trips(t: LineTimetable, d: DayTimetable): string | undefined {
   return times(d) ? undefined : `${t.origin ? 'salen' : 'pasan'} ${d.times.length}`;
 }
 
-export function dayToday(): DayType {
-  const weekday = new Date().getDay();
+export function dayToday(at = new Date()): DayType {
+  const weekday = at.getDay();
   return weekday === 0 ? 'domingo' : weekday === 6 ? 'sabado' : 'habil';
 }
 
 export function fullyListed(timetable: LineTimetable): boolean {
   return timetable.days.every((d) => d.times.length <= LISTED);
+}
+
+// by hour, from HOURS_FROM
+export function hourly(times: number[]): number[] {
+  const counts = new Array<number>(24).fill(0);
+  for (const secs of times) counts[(Math.floor(secs / 3600) - HOURS_FROM + 24) % 24]++;
+  return counts;
 }
 
 // min, comma-separated, by DAYS
@@ -173,14 +182,12 @@ function daySentence(lines: LineTimetable[], day: DayType): string | undefined {
   const late = nocturnal.length ? `, y hay servicio nocturno${which(nocturnal)}` : '';
   if (daytime.length === 1 && first.d.times.length === 1)
     return `pasa un solo ómnibus, a las ${clockOf(first.d.first)}${late}`;
-  const between = (a: Departure, b: Departure) =>
-    `el primer ómnibus pasa a las ${clockOf(a.secs)}${of(a.line)} y el último a las ${clockOf(b.secs)}${of(b.line)}${late}`;
-  const overlaps = closes(last.d) - first.d.first >= DAY;
-  if (overlaps) {
+  if (closes(last.d) >= DAY) {
     const widest = widestGap(served);
-    return widest.gap < NIGHT_GAP ? 'hay ómnibus toda la noche' : between(widest.first, widest.last);
+    if (widest.gap < NIGHT_GAP) return 'hay ómnibus toda la noche';
+    return `no pasa ningún ómnibus desde las ${clockOf(widest.last.secs)} hasta las ${clockOf(widest.first.secs)}${late}`;
   }
-  return between({line: first.line, secs: first.d.first}, {line: last.line, secs: last.d.last});
+  return `el primer ómnibus pasa a las ${clockOf(first.d.first)}${of(first.line)} y el último a las ${clockOf(last.d.last)}${of(last.line)}${late}`;
 }
 
 export function spanSentences(lines: LineTimetable[]): string[] {

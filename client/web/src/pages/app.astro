@@ -19,3 +19,10 @@ import Icon from '~/lib/ui/icons/Icon';
     </div>
   </Explore>
 </Base>
+
+<script>
+  addEventListener('pageswap', ({viewTransition}) => {
+    viewTransition?.ready.catch(() => {});
+    viewTransition?.skipTransition();
+  });
+</script>

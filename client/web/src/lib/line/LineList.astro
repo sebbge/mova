@@ -10,19 +10,18 @@ import LineBadge from './LineBadge';
 type Props = Omit<HTMLAttributes<'section'>, 'class' | 'title'> & {
   title: string;
   lines: {line: string; company?: string; href?: string; names: string[]}[];
-  label?: string;
   empty?: string;
 };
 
 const FILTERED = 12;
 const LIMIT = 10;
 
-const {title, lines, label = 'Filtrar líneas', empty, ...attrs} = Astro.props;
+const {title, lines, empty, ...attrs} = Astro.props;
 const filtered = lines.length > FILTERED;
 ---
 
 <Panel title={title} data-lines {...attrs}>
-  {filtered && <Filter panel placeholder='Filtrá por línea o destino' aria-label={label} hidden />}
+  {filtered && <Filter panel placeholder='Filtrá por línea o destino' aria-label='Filtrar líneas' />}
   {lines.length === 0 ? (
     <p class={panel.note}>{empty}</p>
   ) : (
@@ -63,7 +62,6 @@ const filtered = lines.length > FILTERED;
     fold.apply();
     const input = panel.querySelector<HTMLInputElement>('input');
     const none = panel.querySelector<HTMLElement>('[data-none]');
-    if (input?.parentElement) input.parentElement.hidden = false;
     input?.addEventListener('input', () => {
       const shown = fold.apply(searchWords(input.value));
       if (none) none.hidden = shown > 0;

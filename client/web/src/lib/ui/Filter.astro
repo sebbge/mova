@@ -5,20 +5,17 @@ import Icon from '~/lib/ui/icons/Icon';
 
 type Props = Omit<HTMLAttributes<'input'>, 'type' | 'class'> & {panel?: boolean};
 
-const {hidden, panel, ...attrs} = Astro.props;
+const {panel, ...attrs} = Astro.props;
 ---
 
-<label class:list={['filter', {panel}]} hidden={hidden}>
+<label class:list={['filter', {panel}]}>
   <Icon svg={search} size={18} />
   <input type='search' {...attrs} />
 </label>
 
 <style>
-  .filter:not([hidden]) {
-    display: flex;
-  }
-
   .filter {
+    display: flex;
     align-items: center;
     gap: var(--space-3);
     padding: 0 var(--space-4);

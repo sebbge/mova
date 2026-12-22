@@ -1,7 +1,14 @@
 ---
+import {api} from '~/lib/api/client';
 import {REGIONS} from '~/lib/domain/regions';
 import {href} from './href';
 import Wordmark from './Wordmark.astro';
+
+const served = new Set((await api.routes()).map((r) => r.area));
+const groups = [
+  {title: 'Líneas por departamento', regions: REGIONS.filter((r) => served.has(r.id))},
+  {title: 'Otros departamentos', regions: REGIONS.filter((r) => !served.has(r.id))},
+];
 ---
 
 <footer>
@@ -11,18 +18,23 @@ import Wordmark from './Wordmark.astro';
       <p>El transporte público de Uruguay, en vivo.</p>
       <div class='go'>
         <a href={href.map()}>Mapa</a>
-        <a href={href.trip()}>Cómo llegar</a>
+        <a href={href.trip()}>Planificar un viaje</a>
       </div>
+      <p>Datos del MTOP, las intendencias y las empresas de transporte.</p>
     </div>
-    <nav aria-labelledby='footer-regions'>
-      <h2 id='footer-regions'>Departamentos</h2>
-      <ul>
-        {REGIONS.map((region) => (
-          <li>
-            <a href={href.region(region.path)}>{region.name}</a>
-          </li>
-        ))}
-      </ul>
+    <nav aria-label='Departamentos'>
+      {groups.map(({title, regions}) => (
+        <section>
+          <h2>{title}</h2>
+          <ul>
+            {regions.map((region) => (
+              <li>
+                <a href={href.region(region.path)}>{region.name}</a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
     </nav>
   </div>
 </footer>
@@ -63,9 +75,14 @@ import Wordmark from './Wordmark.astro';
     gap: 0 var(--space-4);
 
     a {
-      color: var(--brand-ink);
+      color: var(--brand-deep);
       font-weight: 600;
     }
+  }
+
+  nav {
+    display: grid;
+    gap: var(--space-6);
   }
 
   h2 {

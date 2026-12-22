@@ -29,7 +29,7 @@ export class SelectedStops {
 
   constructor(
     private readonly map: MapLibreMap,
-    private readonly onSelect: (stopId: string, stopName: string) => void
+    private readonly onSelect?: (stopId: string, stopName: string) => void
   ) {
     map.on('zoom', this.#scale);
     this.#scale();
@@ -76,7 +76,7 @@ export class SelectedStops {
     element.append(body);
     element.addEventListener('click', (e) => {
       e.stopPropagation();
-      this.onSelect(stop.id, stop.name);
+      this.onSelect?.(stop.id, stop.name);
     });
     const marker = new Marker({element}).setLngLat(stopPoint(stop)).addTo(this.map);
     const pin = {marker, body, canvas, label, removal: null};
