@@ -27,7 +27,7 @@ axum = "0.8.9"
 chrono = { version = "0.4.45", features = ["serde"] }
 dotenvy = "0.15.7"
 futures-util = { version = "0.3.34", default-features = false }
-gtfs-structures = { version = "0.50.1", default-features = false }
+gtfs-structures = { git = "https://github.com/sebbge/gtfs-structure", branch = "writer", default-features = false }
 rustc-hash = "2.1"
 redis = { version = "1.7.0", features = ["tokio-comp"] }
 reqwest = { version = "0.13.5", default-features = false, features = [

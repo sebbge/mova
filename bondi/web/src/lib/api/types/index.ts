@@ -1,4 +1,4 @@
-// must match the server entities (lib/transit/src/entities)
+// must match the server entities (mova/lib/transit/src/entities)
 export type * from './bus';
 export type * from './catalog';
 export type * from './coverage';

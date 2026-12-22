@@ -1,4 +1,4 @@
-import symbols from '../../../../../lib/providers/stm/data/symbols.json';
+import symbols from '../../../../../mova/lib/providers/stm/data/symbols.json';
 
 const ACTIVE = new Map(symbols.filter((s) => s.active).map((s) => [s.symbol, s]));
 

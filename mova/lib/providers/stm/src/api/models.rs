@@ -197,7 +197,7 @@ pub struct StmUpcomingBus {
 }
 
 impl StmUpcomingBus {
-  /// Overestimates past the first minutes (`tools/benchmark/eta`)
+  /// Overestimates past the first minutes (`mova/tools/benchmark/eta`)
   const CALIBRATION: Calibration = Calibration { exact_s: 120, factor: 0.75 };
 }
 

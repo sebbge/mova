@@ -3,8 +3,8 @@
 Captura lo mismo que ve la web (llegadas y posiciones) y, al terminar, cruza cada ETA
 anunciado con el momento en que ese bus pasó de verdad por la parada.
 
-    python tools/benchmark/eta/monitor.py --stop mo/3663 --minutes 30
-    python tools/benchmark/eta/monitor.py --analyze tools/benchmark/eta/runs/<corrida>
+    python mova/tools/benchmark/eta/monitor.py --stop mo/3663 --minutes 30
+    python mova/tools/benchmark/eta/monitor.py --analyze mova/tools/benchmark/eta/runs/<corrida>
 """
 
 import argparse

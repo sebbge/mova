@@ -15,7 +15,7 @@ docker compose up -d --wait
 
 curl -s -o nul http://localhost:3000/health
 if errorlevel 1 (
-  start "mova server" cmd /k "cd lib\server && cargo watch -x run"
+  start "mova server" cmd /k "cd mova\lib\server && cargo watch -x run"
   echo waiting for server...
 ) else (
   echo server already running
@@ -33,5 +33,5 @@ timeout /t 2 /nobreak >nul
 goto wait_server
 :server_up
 
-cd client\web
+cd bondi\web
 pnpm run dev

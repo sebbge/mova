@@ -11,7 +11,7 @@ import urllib.request
 from pathlib import Path
 
 WEB = Path(__file__).resolve().parents[1]
-SQL = WEB.parents[1] / "lib/transit/migrations/0002_areas.sql"
+SQL = WEB.parents[1] / "mova/lib/transit/migrations/0002_areas.sql"
 SVG_OUT = WEB / "src/lib/landing/departments.ts"
 RINGS_OUT = WEB / "src/lib/domain/areas.ts"
 

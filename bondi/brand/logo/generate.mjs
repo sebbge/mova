@@ -43,7 +43,7 @@ const OUTPUTS = [
 const OG = {width: 1200, height: 630, tile: 168, gap: 44, name: 176, tagline: 48, line: 'Transporte público de Uruguay'};
 
 const logo = parse(readFileSync(resolve(here, args.src), 'utf8'));
-const font = fontkit.openSync(resolve(here, '../../client/web/public/fonts/instrument-sans.woff2'));
+const font = fontkit.openSync(resolve(here, '../../web/public/fonts/instrument-sans.woff2'));
 const out = resolve(here, args.out);
 rmSync(out, {recursive: true, force: true});
 
