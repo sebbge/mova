@@ -31,7 +31,9 @@ import ServiceIcon from '~/lib/ui/icons/ServiceIcon';
 import StopIcon from '~/lib/ui/icons/StopIcon';
 import SourceCredit from '~/lib/ui/SourceCredit';
 import Sticky from '~/lib/ui/Sticky.astro';
-import {lineCompanies, lineHomes, lineHref, stopPaths, stopTimetables, type StopRef} from '../../_paths';
+import {lineCompanies, lineHomes, lineHref} from '../../_lines';
+import {stopPaths} from '../../_paths';
+import {stopTimetables, type StopRef} from '../../_stops';
 
 export const getStaticPaths = stopPaths;
 

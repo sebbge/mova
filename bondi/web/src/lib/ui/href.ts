@@ -1,4 +1,4 @@
-import {COUNTRY_SLUG, regionById} from '~/lib/domain/regions';
+import {COUNTRY_SLUG, regionById, type Region} from '~/lib/domain/regions';
 import {lineSlug, rawId} from '~/lib/format';
 
 function stopSegment(ref: string): string {
@@ -19,10 +19,12 @@ export const href = {
   stopAnchor: (ref: string) => `parada-${stopSegment(ref)}`,
   lines: (path: string) => `/${path}/lineas`,
   line: (path: string, line: string) => `/${path}/lineas/${lineSlug(line)}`,
+  lineMap: (provider: string, line: string, region?: Region) =>
+    href.map({...(region && {region: region.slug}), linea: line, p: provider}),
   // no region -> map
-  lineOrMap: (area: string | undefined, line: string, stop?: string) => {
+  lineOrMap: (area: string | undefined, provider: string, line: string, stop?: string) => {
     const region = regionById(area);
-    if (!region) return href.map({linea: line});
+    if (!region) return href.lineMap(provider, line);
     return `${href.line(region.path, line)}${stop ? `#${href.stopAnchor(stop)}` : ''}`;
   },
 };

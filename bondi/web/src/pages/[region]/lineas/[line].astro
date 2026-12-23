@@ -27,7 +27,9 @@ import SourceCredit from '~/lib/ui/SourceCredit';
 import Sticky from '~/lib/ui/Sticky.astro';
 import FullTimetable from '~/lib/stop/FullTimetable';
 import Timetable from '~/lib/stop/Timetable.astro';
-import {lineHomes, linePaths, regionLines, stopServices} from '../../_paths';
+import {lineHomes, regionLines} from '../../_lines';
+import {linePaths} from '../../_paths';
+import {stopServices} from '../../_stops';
 
 export const getStaticPaths = linePaths;
 
@@ -85,7 +87,9 @@ const timetables = variants.map(({side}) => sideTimetable(line, side));
 const company = sides.find((s) => s.company)?.company;
 const liveries = liveriesOf(companySlug(company), line);
 const symbol = providers.map((p) => lineSymbol(p, line)).find(Boolean);
-const siblings = company ? (await regionLines(region)).filter((l) => l.company === company && l.line !== line) : [];
+const siblings = company
+  ? (await regionLines(region)).filter((l) => l.company === company && l.line !== line && !l.liveOnly)
+  : [];
 const trail = crumbs(
   region,
   {name: 'Líneas', href: href.lines(region.path)},
@@ -107,7 +111,10 @@ const summary = variants
   title={`Línea ${line}${company ? ` de ${company}` : ''} en ${region.name}`}
   description={`Recorrido, paradas${timed ? ' y horarios' : ''} de la línea ${line} de ${region.name}${name ? `: ${name}` : ''}.${summary ? ` ${summary}` : ''}`}
   crumbs={trail}>
-  <Header back={{name: `Líneas de ${region.name}`, href: href.lines(region.path)}} map={href.map({linea: line})} />
+  <Header
+    back={{name: `Líneas de ${region.name}`, href: href.lines(region.path)}}
+    map={href.lineMap(providers[0], line)}
+  />
 
   <main style={`--route: ${companyPillVar(company)}`}>
     <Crumbs crumbs={trail} />

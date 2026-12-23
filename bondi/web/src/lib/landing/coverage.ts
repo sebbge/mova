@@ -7,7 +7,7 @@ export interface Department {
   name: string;
   local: boolean;
   liveOnly: boolean;
-  lines: number; // anchored here only
+  lines: number;
   stops: number;
   stopsLabel: string;
   place?: string; // unset: whole department

@@ -6,59 +6,53 @@ use super::{
 };
 use crate::scope::Scope;
 use crate::sdk::Ref;
+use crate::sdk::provider::Service;
+use crate::sdk::region::Region;
 
 use chrono::{Datelike, NaiveDate, Timelike, Weekday};
 use std::collections::{HashMap, VecDeque};
 
 //- sql
 impl Route {
-  pub async fn search(db: &crate::Db, q: &str) -> crate::Result<Vec<Self>> {
-    let pattern = format!("%{}%", q);
+  const LIVE_DAYS: i32 = 60;
 
-    let routes = sqlx::query_as::<_, Route>(
-      r#"
-    SELECT provider || '-' || route_id AS route_id, route_short_name, route_long_name, agency_id, region, area,
-           to_jsonb(service) AS service
-    FROM routes r
-    WHERE (route_short_name ILIKE $1 OR route_long_name ILIKE $1)
-      AND EXISTS (SELECT 1 FROM variants v WHERE v.region = r.region AND v.provider = r.provider AND v.route_id = r.route_id)
-    ORDER BY
-      CASE WHEN UPPER(route_short_name) = UPPER($2) THEN 0 ELSE 1 END,
-      route_short_name
-    LIMIT 20
-    "#,
-    )
-    .bind(&pattern)
-    .bind(q)
-    .fetch_all(db)
-    .await?;
-
-    Ok(routes)
-  }
-}
-
-impl Route {
-  pub async fn list(db: &crate::Db) -> crate::Result<Vec<Self>> {
+  async fn list(db: &crate::Db) -> crate::Result<Vec<Self>> {
     let q = r#"
-    SELECT provider || '-' || route_id AS route_id, route_short_name, route_long_name, agency_id, region, area,
-           to_jsonb(service) AS service
-    FROM routes r
-    WHERE EXISTS (SELECT 1 FROM variants v WHERE v.region = r.region AND v.provider = r.provider AND v.route_id = r.route_id)
-    ORDER BY NULLIF(regexp_replace(route_short_name, '\D', '', 'g'), '')::bigint NULLS LAST,
-             route_short_name, route_id
+    WITH served AS (
+      SELECT v.region, v.provider, v.route_id,
+             COALESCE(array_agg(DISTINCT s.area) FILTER (WHERE s.area IS NOT NULL), '{}') AS areas
+      FROM variants v
+      LEFT JOIN variant_stops vs ON vs.region = v.region AND vs.provider = v.provider AND vs.variant_id = v.variant_id
+      LEFT JOIN stops s ON s.region = vs.region AND s.stop_id = vs.stop_id
+      GROUP BY v.region, v.provider, v.route_id
+    ), published AS (
+      SELECT r.*, s.areas FROM routes r JOIN served s USING (region, provider, route_id)
+    ), listed AS (
+      SELECT region, provider, route_id, route_short_name, route_long_name, agency_id, area, areas, company, service,
+             FALSE AS live_only
+      FROM published
+      UNION ALL
+      SELECT DISTINCT region, provider, line, line, NULL, NULL, NULLIF(region, $2), array_remove(ARRAY[region], $2),
+             NULL, $3, TRUE
+      FROM learning.line_companies l
+      WHERE seen_at > now() - make_interval(days => $1)
+        AND NOT EXISTS (SELECT 1 FROM published p WHERE p.region = l.region AND p.provider = l.provider
+                        AND p.route_short_name = l.line)
+    )
+    SELECT l.provider || '-' || l.route_id AS route_id, l.route_short_name, l.route_long_name, l.agency_id, l.region,
+           l.area, l.areas, COALESCE(l.company, lc.company) AS company, to_jsonb(l.service) AS service, l.live_only
+    FROM listed l
+    LEFT JOIN learning.line_company lc ON lc.region = l.region AND lc.provider = l.provider AND lc.line = l.route_short_name
+    ORDER BY NULLIF(regexp_replace(l.route_short_name, '\D', '', 'g'), '')::bigint NULLS LAST,
+             l.route_short_name, l.live_only, l.route_id
     "#;
-    Ok(sqlx::query_as::<_, Route>(q).fetch_all(db).await?)
-  }
-
-  pub async fn load_list(state: &crate::Transit) -> crate::Result<Vec<Self>> {
-    let cache = &state.cache;
-    cache
-      .get_or_load(
-        &crate::cache::Cache::key(crate::cache::Cache::SHARED, "routes:all"),
-        cache.until_sync(),
-        Self::list(&state.db),
-      )
-      .await
+    let routes = sqlx::query_as::<_, Route>(q)
+      .bind(Self::LIVE_DAYS)
+      .bind(Region::Uy.id())
+      .bind(Service::default().id())
+      .fetch_all(db)
+      .await?;
+    Ok(routes)
   }
 }
 
@@ -438,13 +432,19 @@ impl LineCourse {
 
 //- cache
 impl Route {
-  fn search_key(q: &str) -> String {
-    crate::cache::Cache::key(crate::cache::Cache::SHARED, &format!("routes:search:{}", q.to_lowercase()))
+  fn list_key() -> String {
+    crate::cache::Cache::key(crate::cache::Cache::SHARED, "routes:all")
   }
 
-  pub async fn load_search(state: &crate::Transit, q: &str) -> crate::Result<Vec<Self>> {
+  pub async fn load_list(state: &crate::Transit) -> crate::Result<Vec<Self>> {
     let cache = &state.cache;
-    cache.get_or_load(&Self::search_key(q), cache.until_sync(), Self::search(&state.db, q)).await
+    cache.get_or_load(&Self::list_key(), cache.until_sync(), Self::list(&state.db)).await
+  }
+
+  pub(crate) async fn warm_list(db: &crate::Db, cache: &crate::Cache) -> crate::Result<Vec<Self>> {
+    let routes = Self::list(db).await?;
+    cache.set(&Self::list_key(), &routes, cache.until_sync()).await;
+    Ok(routes)
   }
 }
 

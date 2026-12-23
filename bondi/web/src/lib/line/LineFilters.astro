@@ -1,0 +1,251 @@
+---
+import Filter from '~/lib/ui/Filter.astro';
+import {companyPillVar} from '~/lib/ui/palette';
+import type {LineBox} from './lineBoxes';
+
+interface Props {
+  boxes: LineBox[];
+}
+
+const MIN_KIND = 5; // lines
+
+const {boxes} = Astro.props;
+const lines = boxes.flatMap((b) => b.lines);
+const kinds = boxes
+  .flatMap((b) => b.kinds)
+  .filter((k) => k.lines.length >= MIN_KIND)
+  .map((k) => ({value: k.id, name: k.name, lines: k.lines.length, color: undefined}));
+const companies = [...Map.groupBy(lines, (l) => l.company)].flatMap(([name, own]) =>
+  name ? [{value: name, name, lines: own.length, color: companyPillVar(name)}] : []
+);
+const picks = [
+  {pick: 'kind', label: 'Tipo', options: kinds},
+  {pick: 'company', label: 'Empresa', options: companies},
+]
+  .filter((p) => p.options.length > 1)
+  .map((p) => ({...p, options: p.options.sort((a, b) => b.lines - a.lines)}));
+---
+
+<div class='find'>
+  <Filter placeholder='Filtrá por número, destino o empresa' aria-label='Filtrar líneas' data-line-search />
+</div>
+<div class='picks'>
+  {picks.map(({pick, label, options}) => (
+    <div class='pick' role='group' aria-label={label}>
+      <span class='label' aria-hidden='true'>
+        {label}
+      </span>
+      {options.map((o) => (
+        <button type='button' class='chip' data-pick={pick} data-value={o.value} aria-pressed='false'>
+          {o.color && <span class='color' style={`background: ${o.color}`} />}
+          {o.name}
+          <span class='count' data-count>
+            {o.lines}
+          </span>
+        </button>
+      ))}
+    </div>
+  ))}
+</div>
+<p class='result'>
+  <span role='status' data-result></span>
+  <button type='button' data-clear hidden>
+    Quitar filtros
+  </button>
+</p>
+
+<script>
+  import {quantity, searchWords} from '~/lib/format';
+  import {matches} from '~/lib/line/lineIndex';
+
+  type Pick = 'kind' | 'company';
+
+  class LineFilters {
+    readonly #input = document.querySelector<HTMLInputElement>('[data-line-search]')!;
+    readonly #chips = [...document.querySelectorAll<HTMLButtonElement>('[data-pick]')];
+    readonly #result = document.querySelector<HTMLElement>('[data-result]')!;
+    readonly #clear = document.querySelector<HTMLButtonElement>('[data-clear]')!;
+    readonly #rows = [...document.querySelectorAll<HTMLElement>('[data-text]')];
+    readonly #groups = [...document.querySelectorAll<HTMLDetailsElement>('details[data-group]')];
+    readonly #picked = new Map<Pick, string>();
+    #folds?: boolean[];
+
+    constructor() {
+      this.#input.addEventListener('input', () => this.#apply());
+      for (const chip of this.#chips) chip.addEventListener('click', () => this.#toggle(chip));
+      this.#clear.addEventListener('click', () => {
+        this.#input.value = '';
+        this.#picked.clear();
+        this.#apply();
+        this.#input.focus();
+      });
+      if (this.#input.value) this.#apply();
+    }
+
+    #toggle({dataset}: HTMLButtonElement) {
+      const pick = dataset.pick as Pick;
+      if (this.#picked.get(pick) === dataset.value) this.#picked.delete(pick);
+      else this.#picked.set(pick, dataset.value!);
+      this.#apply();
+    }
+
+    #apply() {
+      const words = searchWords(this.#input.value);
+      const fits = ({dataset}: HTMLElement, except?: Pick) =>
+        [...this.#picked].every(([pick, value]) => pick === except || dataset[pick] === value) &&
+        matches(dataset.text ?? '', words);
+
+      for (const row of this.#rows) row.hidden = !fits(row);
+      for (const group of this.#groups) {
+        const shown = group.querySelectorAll('[data-text]:not([hidden])').length;
+        group.hidden = shown === 0;
+        group.querySelector('[data-count]')!.textContent = quantity(shown, 'línea', 'líneas');
+      }
+      for (const chip of this.#chips) {
+        const pick = chip.dataset.pick as Pick;
+        const {value} = chip.dataset;
+        const on = this.#picked.get(pick) === value;
+        const found = this.#rows.filter((row) => row.dataset[pick] === value && fits(row, pick)).length;
+        chip.querySelector('[data-count]')!.textContent = String(found);
+        chip.setAttribute('aria-pressed', String(on));
+        chip.disabled = found === 0 && !on;
+      }
+
+      const active = words.length > 0 || this.#picked.size > 0;
+      this.#unfold(active);
+      this.#clear.hidden = !active;
+      const shown = this.#rows.filter((row) => !row.hidden).length;
+      const found =
+        shown > 0 ? `${shown} de ${quantity(this.#rows.length, 'línea', 'líneas')}` : 'Ninguna línea coincide.';
+      this.#result.textContent = active ? found : '';
+    }
+
+    #unfold(active: boolean) {
+      if (active === Boolean(this.#folds)) return;
+      const before = this.#folds;
+      this.#folds = active ? this.#groups.map((g) => g.open) : undefined;
+      this.#groups.forEach((group, i) => (group.open = before?.[i] ?? true));
+    }
+  }
+
+  new LineFilters();
+</script>
+
+<style>
+  .find {
+    position: sticky;
+    top: var(--header-height);
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    margin: calc(var(--space-2) * -1) 0;
+    padding: var(--space-2) 0;
+    background: var(--scaffold);
+  }
+
+  .picks {
+    display: flex;
+    flex-direction: column;
+
+    &:empty {
+      display: none;
+    }
+  }
+
+  .pick {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin: 0 calc(var(--gutter) * -1);
+    padding: var(--space-1) var(--gutter);
+    overflow-x: auto;
+    scrollbar-width: none;
+
+    @media (min-width: 900px) {
+      flex-wrap: wrap;
+    }
+  }
+
+  .label {
+    display: none;
+    flex: none;
+    width: 4.25rem;
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+
+    @media (min-width: 900px) {
+      display: block;
+    }
+  }
+
+  .chip {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: var(--tap);
+    padding: 0 var(--space-3);
+    border: 1px solid var(--control-border);
+    border-radius: var(--radius-full);
+    background: var(--surface);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+
+    @media (hover: hover) {
+      &:hover {
+        border-color: var(--brand);
+      }
+    }
+
+    &[aria-pressed='true'] {
+      --text-secondary: var(--brand-contrast);
+      border-color: var(--brand-deep);
+      background: var(--brand-deep);
+      color: var(--brand-contrast);
+    }
+
+    &:disabled {
+      opacity: 0.45;
+      cursor: default;
+      border-color: var(--divider);
+    }
+  }
+
+  .color {
+    width: 0.625rem;
+    height: 0.625rem;
+    border-radius: 3px;
+  }
+
+  .count {
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .result {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-3);
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+
+    &:has([data-clear][hidden]) {
+      margin-top: calc(var(--space-4) * -1);
+    }
+
+    button {
+      padding: 0;
+      border: 0;
+      background: none;
+      color: var(--brand-ink);
+      font-size: inherit;
+      font-weight: 600;
+      cursor: pointer;
+    }
+  }
+</style>

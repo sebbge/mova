@@ -1,5 +1,5 @@
 import {createEffect, createMemo, createSignal, onCleanup, untrack, type Accessor, type Setter} from 'solid-js';
-import type {Bus, CourseSide, DayType, LineChoice, RouteStop} from '~/lib/api/types';
+import type {Bus, BusRoute, CourseSide, DayType, LineChoice, RouteStop} from '~/lib/api/types';
 import {follows} from '~/lib/domain/buses';
 import {courseSides, mainSide, sideTo} from '~/lib/domain/courses';
 import {hasLines, providerOf} from '~/lib/domain/providers';
@@ -12,12 +12,13 @@ import {TripPlanner} from './TripPlanner';
 const P = {
   stop: 'parada',
   line: 'linea',
+  provider: 'p',
   variant: 'v',
   shape: 's',
   bus: 'bus',
   schedule: 'planilla',
 } as const;
-const LINE_CLEARED = {[P.line]: null, [P.variant]: null, [P.shape]: null, [P.schedule]: null};
+const LINE_CLEARED = {[P.line]: null, [P.provider]: null, [P.variant]: null, [P.shape]: null, [P.schedule]: null};
 const DAY_TYPES: readonly string[] = ['habil', 'sabado', 'domingo'];
 
 // back returns to it before the line
@@ -117,6 +118,7 @@ export class MapSelection {
 
     const lineId = createMemo(() => this.lineId);
     const lineProvider = createMemo(() => this.#lineProvider());
+    const courseProvider = createMemo(() => (this.liveOnly ? null : lineProvider()));
     const lineStopId = createMemo(() => this.#lineStopId());
     const shapeRef = createMemo(() => this.shapeRef);
     const variantRef = createMemo(() => this.variantRef);
@@ -147,7 +149,7 @@ export class MapSelection {
     });
 
     createEffect(() => {
-      const [provider, line] = [lineProvider(), lineId()];
+      const [provider, line] = [courseProvider(), lineId()];
       const stop = untrack(() => this.stopId);
       onCleanup(this.line.followCourses(provider, line, stop) ?? (() => {}));
     });
@@ -226,11 +228,21 @@ export class MapSelection {
       this.#lineCompany() ??
       bus?.line_company ??
       bus?.company ??
-      this.line.courses?.flatMap(courseSides).find((s) => s.company)?.company
+      this.line.courses?.flatMap(courseSides).find((s) => s.company)?.company ??
+      this.#route()?.company
     );
   }
 
+  get liveOnly(): boolean {
+    return this.#route()?.live_only ?? false;
+  }
+
+  get unrouted(): Bus[] | null {
+    return this.liveOnly ? this.line.buses.filter((b) => b.line === this.lineId) : null;
+  }
+
   get settlingLine(): boolean {
+    if (this.liveOnly) return false;
     const shape = this.line.shape;
     if (!shape || this.#directionHint() !== null) return true;
     const shapeRef = this.shapeRef;
@@ -346,6 +358,11 @@ export class MapSelection {
 
   // brings its line
   openBus(bus: Bus) {
+    if (this.liveOnly && bus.line === this.lineId) {
+      this.#setBusFromStop(false);
+      this.url.select({[P.bus]: bus.id});
+      return;
+    }
     // fb line's provider, or the bus list empties
     const provider = this.fleet.providerOf(bus.id) ?? this.#lineProvider() ?? this.#stopLineProvider(bus.line);
     if (!bus.line || (provider && !hasLines(provider))) {
@@ -417,7 +434,7 @@ export class MapSelection {
   }
 
   selectSide(side: CourseSide, replace = false) {
-    this.url.select({[P.variant]: side.variant, [P.shape]: null}, replace);
+    this.url.select({[P.provider]: null, [P.variant]: side.variant, [P.shape]: null}, replace);
   }
 
   openChoice(choice: LineChoice) {
@@ -516,10 +533,14 @@ export class MapSelection {
     if (ref) return providerOf(ref);
     const bus = this.busId ? this.fleet.providerOf(this.busId) : undefined;
     if (bus) return bus;
-    const routes = this.line.routes;
-    const stopProvider = this.#stopLineProvider(this.lineId);
-    const route = routes.find((r) => providerOf(r.route_id) === stopProvider) ?? routes[0];
-    return route ? providerOf(route.route_id) : null;
+    const providers = this.line.routes.map((r) => providerOf(r.route_id));
+    const wanted = this.url.get(P.provider) ?? this.#stopLineProvider(this.lineId);
+    return providers.find((p) => p === wanted) ?? providers[0] ?? null;
+  }
+
+  #route(): BusRoute | undefined {
+    const provider = this.#lineProvider();
+    return this.line.routes.find((r) => r.route_short_name === this.lineId && providerOf(r.route_id) === provider);
   }
 
   #stopLineProvider(line: string | null): string | undefined {

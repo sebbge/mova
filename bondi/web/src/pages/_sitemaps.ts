@@ -3,7 +3,8 @@ import catalog from 'virtual:catalog';
 import {lastUpdate} from '~/lib/domain/providers';
 import {REGIONS} from '~/lib/domain/regions';
 import {href} from '~/lib/ui/href';
-import {lineAreas, stopRefs} from './_paths';
+import {lineAreas} from './_lines';
+import {stopRefs} from './_stops';
 
 export interface Entry {
   loc: string;

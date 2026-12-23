@@ -3,9 +3,9 @@ import type {Bus, CourseSide, LineCourse, Variant, StopLine} from '~/lib/api/typ
 import chevronDown from '~/lib/assets/chevron-down.svg?raw';
 import notepad from '~/lib/assets/notepad-text.svg?raw';
 import {courseName, DIRECTIONS, sideOf} from '~/lib/domain/courses';
-import {providerOf} from '~/lib/domain/providers';
+import {LIVE_ONLY_LABEL, providerOf} from '~/lib/domain/providers';
 import {isSelected, type StopSelection} from '~/lib/domain/selection';
-import {fullStopName, splitCompanyLine} from '~/lib/format';
+import {count, fullStopName, splitCompanyLine} from '~/lib/format';
 import Icon from '~/lib/ui/icons/Icon';
 import {companyPillVar} from '~/lib/ui/palette';
 import parts from '~/lib/ui/sheet/parts.module.css';
@@ -27,6 +27,7 @@ export default function LineSheet(props: {
   origin: string | null;
   company?: string; // from where the user entered
   loading?: boolean; // skeletons until the direction is known
+  liveOnly?: boolean;
   selected?: StopSelection;
   times?: (number | null)[]; // aligned with shape.stops
   buses?: Bus[];
@@ -69,7 +70,19 @@ export default function LineSheet(props: {
       </div>
 
       <div class={styles.content} style={{'--route': route()}}>
-        <Show when={courses().length !== 1}>
+        <Show when={props.liveOnly}>
+          <section class={styles.live}>
+            <h3>{LIVE_ONLY_LABEL}</h3>
+            <p>El recorrido y los horarios de esta línea no están disponibles.</p>
+            <p>
+              {props.buses?.length
+                ? `Ahora hay ${count(props.buses.length)} ómnibus en servicio en el mapa.`
+                : 'Sus ómnibus aparecen en el mapa cuando están en servicio.'}
+            </p>
+          </section>
+        </Show>
+
+        <Show when={!props.liveOnly && courses().length !== 1}>
           <section class={styles.variants}>
             <button
               class={styles.picker}
@@ -101,63 +114,65 @@ export default function LineSheet(props: {
           </section>
         </Show>
 
-        <section class={styles.stops} classList={{[styles.scheduled]: Boolean(scheduleStop())}}>
-          <div class={styles.tabs}>
-            {/* no tab until a direction resolves */}
-            <SheetTabs
-              label='Sentido'
-              tabs={directions()}
-              active={props.loading ? '' : String(props.direction)}
-              onSelect={(id) => {
-                const side = sideOf(props.course, Number(id));
-                if (side) props.onSelectSide?.(side);
-              }}
-              tab={(d) => d.label}
-            />
-          </div>
-
-          <Show
-            when={!props.loading && props.shape}
-            fallback={
-              <>
-                <p class='sr-only' role='status'>
-                  Cargando el recorrido
-                </p>
-                <div class='sheet-scroll'>
-                  <RouteSkeleton />
-                </div>
-              </>
-            }>
-            {(shape) => (
-              <StopTrack
-                shape={shape()}
-                line={props.line}
-                here={here()}
-                times={props.times ?? []}
-                buses={props.buses ?? []}
-                arrivals={props.arrivals ?? []}
-                arrivalsLoading={props.arrivalsLoading ?? false}
-                onSelectStop={props.onSelectStop}
-                onOpenStop={props.onOpenStop}
+        <Show when={!props.liveOnly}>
+          <section class={styles.stops} classList={{[styles.scheduled]: Boolean(scheduleStop())}}>
+            <div class={styles.tabs}>
+              {/* no tab until a direction resolves */}
+              <SheetTabs
+                label='Sentido'
+                tabs={directions()}
+                active={props.loading ? '' : String(props.direction)}
+                onSelect={(id) => {
+                  const side = sideOf(props.course, Number(id));
+                  if (side) props.onSelectSide?.(side);
+                }}
+                tab={(d) => d.label}
               />
-            )}
-          </Show>
+            </div>
 
-          <Show when={scheduleStop()}>
-            {(stop) => (
-              <button class={styles.schedule} onClick={() => props.onSchedule?.(stop().stop_id)}>
-                <Icon svg={notepad} size={20} />
-                <span class={styles.scheduleText}>
-                  Ver planilla completa{' '}
-                  <span class={styles.scheduleFor}>
-                    <span class='sr-only'>para </span>
-                    {fullStopName(stop().stop_name, stop().station)}
+            <Show
+              when={!props.loading && props.shape}
+              fallback={
+                <>
+                  <p class='sr-only' role='status'>
+                    Cargando el recorrido
+                  </p>
+                  <div class='sheet-scroll'>
+                    <RouteSkeleton />
+                  </div>
+                </>
+              }>
+              {(shape) => (
+                <StopTrack
+                  shape={shape()}
+                  line={props.line}
+                  here={here()}
+                  times={props.times ?? []}
+                  buses={props.buses ?? []}
+                  arrivals={props.arrivals ?? []}
+                  arrivalsLoading={props.arrivalsLoading ?? false}
+                  onSelectStop={props.onSelectStop}
+                  onOpenStop={props.onOpenStop}
+                />
+              )}
+            </Show>
+
+            <Show when={scheduleStop()}>
+              {(stop) => (
+                <button class={styles.schedule} onClick={() => props.onSchedule?.(stop().stop_id)}>
+                  <Icon svg={notepad} size={20} />
+                  <span class={styles.scheduleText}>
+                    Ver planilla completa{' '}
+                    <span class={styles.scheduleFor}>
+                      <span class='sr-only'>para </span>
+                      {fullStopName(stop().stop_name, stop().station)}
+                    </span>
                   </span>
-                </span>
-              </button>
-            )}
-          </Show>
-        </section>
+                </button>
+              )}
+            </Show>
+          </section>
+        </Show>
 
         <SourceCredit provider={props.variantRef ? providerOf(props.variantRef) : undefined} />
       </div>

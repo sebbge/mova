@@ -1,5 +1,5 @@
 import catalog from 'virtual:catalog';
-import type {Bounds, CatalogRegion} from '~/lib/api/types';
+import type {Bounds, BusRoute, CatalogRegion} from '~/lib/api/types';
 import {placeSlug} from '~/lib/format';
 import {contains, near} from './geo';
 
@@ -81,6 +81,14 @@ const FOCUS: Partial<Record<string, Bounds>> = {
 
 export function mapCameraFor(region: Region | undefined): MapCamera {
   return region ? {...MAP_CAMERA, focus: FOCUS[region.id] ?? region.bounds} : MAP_CAMERA;
+}
+
+export function isAway(areas: readonly string[], region: string | undefined): boolean {
+  return region !== undefined && !areas.includes(region);
+}
+
+export function localAreas(route: BusRoute): string[] {
+  return route.area ? route.areas : [];
 }
 
 export function regionById(id: string | undefined): Region | undefined {

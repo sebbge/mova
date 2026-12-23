@@ -1,8 +1,8 @@
 ---
 import BusDrawing from '~/lib/bus/drawing/BusDrawing';
 import {liveriesOf} from '~/lib/bus/drawing/liveries';
-import {SERVICE_INFO, SERVICES, type Service} from '~/lib/domain/providers';
-import {SYMBOL_KINDS} from '~/lib/domain/symbols';
+import {LIVE_ONLY_LABEL, SERVICE_INFO, SERVICES, type Service} from '~/lib/domain/providers';
+import {bySymbol, SYMBOL_KINDS} from '~/lib/domain/symbols';
 import {quantity} from '~/lib/format';
 import MoreButton from '~/lib/ui/MoreButton.astro';
 import LineBadge from './LineBadge';
@@ -21,16 +21,16 @@ interface Props {
 const FOLDED = 20;
 
 const {name, slug, lines, usual, named, wide, style} = Astro.props;
-const groups = SERVICES.flatMap((service) => {
-  const own = Map.groupBy(
-    lines.filter((l) => l.service === service),
-    (l) => l.symbol ?? ''
-  );
-  return ['', ...Object.keys(SYMBOL_KINDS)].map((symbol) => ({
-    kind: SYMBOL_KINDS[symbol] ?? SERVICE_INFO[service].lineKind,
-    lines: own.get(symbol) ?? [],
-  }));
-}).filter((g) => g.lines.length > 0);
+const live = lines.filter((l) => l.liveOnly);
+const groups = [
+  ...SERVICES.flatMap((service) =>
+    bySymbol(lines.filter((l) => l.service === service && !l.liveOnly)).map(({symbol, lines}) => ({
+      kind: SYMBOL_KINDS[symbol] ?? SERVICE_INFO[service].lineKind,
+      lines,
+    }))
+  ),
+  ...(live.length > 0 ? [{kind: LIVE_ONLY_LABEL, lines: live}] : []),
+];
 const plain = groups.length === 1 && groups[0].kind === SERVICE_INFO[usual].lineKind;
 
 const long = !named && lines.length > FOLDED;
@@ -63,13 +63,13 @@ const buses = units.slice(0, wide ? undefined : 1).map((livery, i) => {
     <div class='groups'>
       {groups.map((g) => (
         <div class='group'>
-          {!plain && <h4>{g.kind}</h4>}
+          {!plain && g.kind && <h4>{g.kind}</h4>}
           <ul class={named ? 'names' : 'badges'}>
             {g.lines.map((l) => (
               <li>
                 <a
                   href={l.href}
-                  title={named ? undefined : l.name}
+                  title={named ? undefined : l.name || undefined}
                   data-line={l.line}
                   data-units={buses.length > 1 ? liveriesOf(slug, l.line).join(' ') : undefined}>
                   <LineBadge line={l.line} company={l.company} />

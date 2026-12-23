@@ -1,0 +1,18 @@
+.lead {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  min-width: 3.25rem;
+}
+
+.names {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: var(--text-base);
+}
+
+.sub {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}

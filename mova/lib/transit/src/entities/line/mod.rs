@@ -44,8 +44,29 @@ pub struct Route {
   pub region: String,
   /// Department with most of its stops
   pub area: Option<String>,
+  pub areas: Vec<String>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub company: Option<String>,
   #[sqlx(json)]
   pub service: Service,
+  pub live_only: bool,
+}
+
+impl Route {
+  const MAX_FOUND: usize = 20;
+
+  pub async fn search(state: &crate::Transit, q: &str) -> crate::Result<Vec<Self>> {
+    let q = q.to_lowercase();
+    let mut found: Vec<Self> = Self::load_list(state).await?.into_iter().filter(|r| r.is_named(&q)).collect();
+    found.sort_by_key(|r| r.route_short_name.to_lowercase() != q);
+    found.truncate(Self::MAX_FOUND);
+    Ok(found)
+  }
+
+  fn is_named(&self, q: &str) -> bool {
+    let named = |name: &str| name.to_lowercase().contains(q);
+    named(&self.route_short_name) || self.route_long_name.as_deref().is_some_and(named)
+  }
 }
 
 ///# GET <MOVA>/variant/{provider}/{id}

@@ -1,48 +1,30 @@
 ---
-import Base from '~/layouts/Base.astro';
+import Index from '~/layouts/Index.astro';
 import type {Region} from '~/lib/domain/regions';
 import Search from '~/lib/landing/Search';
-import {crumbs} from '~/lib/ui/crumbs';
-import Crumbs from '~/lib/ui/Crumbs.astro';
-import Footer from '~/lib/ui/Footer.astro';
-import Header from '~/lib/ui/Header.astro';
 import {href} from '~/lib/ui/href';
 import {regionPaths} from '../../_paths';
 
 export const getStaticPaths = regionPaths;
 
 const {region} = Astro.props as {region: Region};
-const trail = crumbs(region, {name: 'Paradas', href: href.stops(region.path)});
 ---
 
-<Base
-  title={`Paradas de ómnibus de ${region.name}`}
-  description={`Buscá una parada de ómnibus de ${region.name} por su número o por la calle: líneas que pasan, horarios y próximas llegadas.`}
-  crumbs={trail}>
-  <Header back={{name: region.name, href: href.region(region.path)}} map={href.map({region: region.slug})} />
-  <main>
-    <Crumbs crumbs={trail} />
-    <h1>Paradas de {region.name}</h1>
-    <p class='note'>
-      Buscá por el número que figura en el cartel de la parada o por el nombre de la calle. Cada parada tiene su página
-      con las líneas que pasan, sus horarios y las próximas llegadas.
-    </p>
-    <Search client:load region={region.id} />
-  </main>
-  <Footer />
-</Base>
+<Index
+  region={region}
+  name='Paradas'
+  path={href.stops(region.path)}
+  description={`Buscá una parada de ómnibus de ${region.name} por su número o por la calle: líneas que pasan, horarios y próximas llegadas.`}>
+  <Search client:load region={region.id} />
+  <p class='note'>
+    Buscá por el número que figura en el cartel de la parada o por el nombre de la calle. Cada parada tiene su página
+    con las líneas que pasan, sus horarios y las próximas llegadas.
+  </p>
+</Index>
 
 <style>
-  main {
-    max-width: var(--content-max);
-    margin: 0 auto;
-    padding: var(--space-6) var(--gutter);
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-4);
-  }
-
   .note {
+    max-width: 44rem;
     color: var(--text-secondary);
   }
 </style>

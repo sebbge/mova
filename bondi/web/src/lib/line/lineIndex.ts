@@ -1,4 +1,5 @@
 import type {Service} from '~/lib/api/types';
+import {isAway} from '~/lib/domain/regions';
 import {folded, searchWords} from '~/lib/format';
 
 export interface LineEntry {
@@ -10,7 +11,9 @@ export interface LineEntry {
   symbol?: string;
   company?: string;
   area?: string; // ISO 3166-2
+  areas: string[];
   courses: number;
+  liveOnly?: boolean;
 }
 
 const LINE_INDEX = '/lineas.json';
@@ -64,13 +67,18 @@ function rank({number, main, text}: Indexed, q: string, words: readonly string[]
   return matches(text, words) ? WEAK : undefined;
 }
 
-export async function findLines(query: string, region?: string): Promise<{strong: LineEntry[]; weak: LineEntry[]}> {
+export interface LinesFound {
+  strong: LineEntry[];
+  weak: LineEntry[];
+}
+
+export async function findLines(query: string, region?: string): Promise<LinesFound> {
   const q = folded(query.trim());
   const words = searchWords(query);
   const found = (await load())
     .flatMap((indexed) => {
       const r = rank(indexed, q, words);
-      const away = region !== undefined && indexed.entry.area !== region ? 1 : 0;
+      const away = Number(isAway(indexed.entry.areas, region));
       return r === undefined ? [] : [{entry: indexed.entry, rank: r, away}];
     })
     .sort((a, b) => a.away - b.away || a.rank - b.rank || lineOrder(a.entry.line, b.entry.line));

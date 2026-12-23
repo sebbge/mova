@@ -8,7 +8,10 @@ export interface BusRoute {
   agency_id?: string;
   region: string;
   area?: string;
+  areas: string[];
+  company?: string;
   service: Service;
+  live_only: boolean;
 }
 
 export interface RouteStop {

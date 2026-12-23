@@ -30,6 +30,7 @@ import {fitCountry, sheetOffset, sheetPadding, STOPS_MAX_KM2, stopsZoom, viewpor
 const FOCUS_MS = 500;
 const FOLLOW_MS = 600;
 const GUIDE_MS = 600;
+const FRAME_MAX_ZOOM = 14;
 const FAR_ZOOM = 13; // under it buses shrink
 const BUS_GROWTH = 0.45; // growth by z17, 28px -> ~40
 const ON_TRIP = 0.5;
@@ -42,6 +43,7 @@ export default function MapCanvas(props: {
   routeLine?: string | null; // compact pins
   buses: Bus[];
   busEtas?: ReadonlyMap<string, number | undefined>; // min
+  unrouted?: Bus[] | null;
   selectedStopId: string | null;
   selectedSiblings: readonly string[];
   selectedStop?: {stop_id: string; lat: number; lng: number} | null; // camera before its region loads
@@ -88,7 +90,7 @@ export default function MapCanvas(props: {
     isSelected: (id) => isSelected(selection(), id),
   });
   const [hovered, setHovered] = createSignal<StopHover | null>(null);
-  const shaped = new Promise<void>((resolve) => createEffect(() => props.shape && resolve()));
+  const shaped = new Promise<void>((resolve) => createEffect(() => (props.shape || props.unrouted) && resolve()));
 
   onMount(() => {
     void stops.load([DEFAULT_REGION]);
@@ -396,6 +398,20 @@ export default function MapCanvas(props: {
     if (bus) m.easeTo({center: [bus.location.lng, bus.location.lat], offset: sheetOffset(m), duration: FOLLOW_MS});
   });
 
+  let fittedLine: string | null = null;
+  createEffect(() => {
+    const m = map();
+    const line = props.routeLine ?? null;
+    if (!line) fittedLine = null;
+    if (!m || !props.unrouted?.length || line === fittedLine) return;
+    fittedLine = line;
+    if (props.selectedBusId) return;
+    frame(
+      m,
+      props.unrouted.map(({location}) => [location.lng, location.lat])
+    );
+  });
+
   const selectedBus = createMemo(() => props.buses.find((b) => b.id === props.selectedBusId));
 
   let landing = untrack(() => props.selectedBusId);
@@ -435,10 +451,13 @@ export default function MapCanvas(props: {
   function frameRoute() {
     const m = map();
     const path = routePath();
-    if (!m || !path) return;
+    if (m && path) frame(m, path);
+  }
+
+  function frame(m: MapLibreMap, points: [number, number][]) {
     const bounds = new LngLatBounds();
-    for (const point of path) bounds.extend(point);
-    m.fitBounds(bounds, {padding: sheetPadding(m), duration: GUIDE_MS});
+    for (const point of points) bounds.extend(point);
+    m.fitBounds(bounds, {padding: sheetPadding(m), duration: GUIDE_MS, maxZoom: FRAME_MAX_ZOOM});
   }
 
   return (

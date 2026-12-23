@@ -95,8 +95,11 @@ export function attributionOf(provider: string): Attribution | undefined {
 }
 
 export function linesLabel(service: Service): string {
-  return service === 'neutral' ? 'Líneas' : SERVICE_INFO[service].label;
+  const kind = SERVICE_INFO[service].lineKind;
+  return kind ? kind[0].toUpperCase() + kind.slice(1) : 'Líneas';
 }
+
+export const LIVE_ONLY_LABEL = 'Solo posiciones en vivo';
 
 export function mainService(services: readonly Service[]): Service {
   return services[0] ?? 'neutral';

@@ -1,142 +1,30 @@
 ---
-import Base from '~/layouts/Base.astro';
-import {linesLabel, SERVICES} from '~/lib/domain/providers';
+import Index from '~/layouts/Index.astro';
 import type {Region} from '~/lib/domain/regions';
-import LineBadge from '~/lib/line/LineBadge';
-import {searchText} from '~/lib/line/lineIndex';
-import {crumbs} from '~/lib/ui/crumbs';
-import Crumbs from '~/lib/ui/Crumbs.astro';
-import Filter from '~/lib/ui/Filter.astro';
-import Footer from '~/lib/ui/Footer.astro';
-import Header from '~/lib/ui/Header.astro';
+import {lineBoxes} from '~/lib/line/lineBoxes';
+import LineFilters from '~/lib/line/LineFilters.astro';
+import ServiceLines from '~/lib/line/ServiceLines.astro';
 import {href} from '~/lib/ui/href';
-import {lineIndexPaths, regionLines} from '../../_paths';
+import {regionLines} from '../../_lines';
+import {lineIndexPaths} from '../../_paths';
 
 export const getStaticPaths = lineIndexPaths;
 
 const {region} = Astro.props as {region: Region};
 const lines = await regionLines(region);
-const groups = SERVICES.map((service) => ({
-  label: linesLabel(service),
-  lines: lines.filter((l) => l.service === service),
-})).filter((g) => g.lines.length > 0);
-const trail = crumbs(region, {name: 'Líneas', href: href.lines(region.path)});
+const boxes = lineBoxes(lines);
+const detail = lines.every((l) => l.liveOnly)
+  ? 'con sus ómnibus en vivo'
+  : 'con su recorrido, sus paradas y la empresa que las opera';
 ---
 
-<Base
-  title={`Líneas de ómnibus de ${region.name}`}
-  description={`Las ${lines.length} líneas de ómnibus de ${region.name}, con su recorrido, sus paradas y la empresa que las opera.`}
-  crumbs={trail}>
-  <Header back={{name: region.name, href: href.region(region.path)}} map={href.map({region: region.slug})} />
-  <main>
-    <Crumbs crumbs={trail} />
-    <h1>Líneas de {region.name}</h1>
-    <div class='find'>
-      <Filter placeholder='Filtrá por número, destino o empresa' aria-label='Filtrar líneas' data-filter />
-    </div>
-    {groups.map((g) => (
-      <section data-group>
-        {groups.length > 1 && <h2>{g.label}</h2>}
-        <ul class='rows lines'>
-          {g.lines.map((l) => (
-            <li data-text={searchText(l)}>
-              <a href={l.href}>
-                <LineBadge line={l.line} company={l.company} />
-                <span class='names'>
-                  {l.name || `Línea ${l.line}`}
-                  {l.company && <span class='sub'>{l.company}</span>}
-                </span>
-              </a>
-            </li>
-          ))}
-        </ul>
-      </section>
-    ))}
-    <p class='note' data-empty hidden>
-      Ninguna línea coincide.
-    </p>
-  </main>
-  <Footer />
-</Base>
-
-<script>
-  import {searchWords} from '~/lib/format';
-  import {matches} from '~/lib/line/lineIndex';
-
-  const input = document.querySelector<HTMLInputElement>('[data-filter]');
-  const groups = [...document.querySelectorAll<HTMLElement>('[data-group]')];
-  const empty = document.querySelector<HTMLElement>('[data-empty]');
-  input?.addEventListener('input', () => {
-    const words = searchWords(input.value);
-    for (const group of groups) {
-      let shown = 0;
-      for (const row of group.querySelectorAll<HTMLElement>('[data-text]')) {
-        row.hidden = !matches(row.dataset.text ?? '', words);
-        if (!row.hidden) shown++;
-      }
-      group.hidden = shown === 0;
-    }
-    if (empty) empty.hidden = groups.some((g) => !g.hidden);
-  });
-</script>
-
-<style>
-  main {
-    max-width: var(--content-max);
-    margin: 0 auto;
-    padding: var(--space-6) var(--gutter);
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-4);
-  }
-
-  .find {
-    position: sticky;
-    top: var(--header-height);
-    z-index: 5;
-    display: flex;
-    flex-direction: column;
-    margin: calc(var(--space-2) * -1) 0;
-    padding: var(--space-2) 0;
-    background: var(--scaffold);
-  }
-
-  section:not([hidden]) {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-  }
-
-  .lines a {
-    display: grid;
-    grid-template-columns: 4.25rem minmax(0, 1fr);
-    align-items: center;
-    justify-items: start;
-    gap: var(--space-3);
-    padding: var(--space-3) var(--space-4);
-  }
-
-  @media (hover: hover) {
-    .lines a:hover {
-      text-decoration: none;
-      background: var(--brand-wash);
-    }
-  }
-
-  .lines a:active {
-    text-decoration: none;
-    background: var(--brand-wash);
-  }
-
-  .names {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-  }
-
-  .sub,
-  .note {
-    color: var(--text-secondary);
-    font-size: var(--text-sm);
-  }
-</style>
+<Index
+  region={region}
+  name='Líneas'
+  path={href.lines(region.path)}
+  description={`${lines.length === 1 ? 'La línea' : `Las ${lines.length} líneas`} de ómnibus de ${region.name}, ${detail}.`}>
+  <LineFilters boxes={boxes} />
+  {boxes.map((box) => (
+    <ServiceLines box={box} open={boxes.length === 1} />
+  ))}
+</Index>

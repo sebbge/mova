@@ -1,12 +1,8 @@
-import {createEffect, createSignal, createUniqueId, For, Index, onCleanup, onMount, Show, type JSX} from 'solid-js';
+import {createEffect, createSignal, createUniqueId, Index, onCleanup, onMount, Show, type JSX} from 'solid-js';
 import search from '~/lib/assets/search.svg?raw';
 import {quantity} from '~/lib/format';
 import Icon from '~/lib/ui/icons/Icon';
 import styles from './SearchBox.module.css';
-
-export {styles};
-
-const DEBOUNCE_MS = 250;
 
 export interface Section<T> {
   label?: string;
@@ -17,7 +13,7 @@ export interface Section<T> {
 interface Props<T> {
   label: string;
   placeholder: string;
-  find: (query: string, signal: AbortSignal) => Promise<Section<T>[]>;
+  find: (query: string, signal: AbortSignal) => AsyncIterable<Section<T>[]>;
   href: (item: T) => string;
   children: (item: T) => JSX.Element;
   empty: JSX.Element;
@@ -39,16 +35,12 @@ export default function SearchBox<T>(props: Props<T>) {
   onMount(() => {
     document.addEventListener('pointerdown', outside);
     onCleanup(() => document.removeEventListener('pointerdown', outside));
-    if (props.initial) onInput(props.initial);
+    if (props.initial) void onInput(props.initial);
   });
 
-  let timer: ReturnType<typeof setTimeout> | undefined;
   let inflight: AbortController | undefined;
   let enter = false;
-  onCleanup(() => {
-    clearTimeout(timer);
-    inflight?.abort();
-  });
+  onCleanup(() => inflight?.abort());
 
   const query = () => term().trim();
   const options = () => sections().flatMap((s) => s.items);
@@ -76,12 +68,17 @@ export default function SearchBox<T>(props: Props<T>) {
     if (item) location.assign(props.href(item));
   }
 
-  function onInput(value: string) {
+  function show(found: Section<T>[]) {
+    const marked = options()[active()];
+    setSections(found.filter((s) => s.items.length > 0 || s.failed));
+    setActive(marked ? options().findIndex((item) => props.href(item) === props.href(marked)) : -1);
+  }
+
+  async function onInput(value: string) {
     setTerm(value);
     setOpen(true);
     setActive(-1);
     enter = false;
-    clearTimeout(timer);
     inflight?.abort();
 
     const q = query();
@@ -92,22 +89,19 @@ export default function SearchBox<T>(props: Props<T>) {
     }
 
     setStatus('loading');
-    timer = setTimeout(async () => {
-      const controller = new AbortController();
-      inflight = controller;
-      try {
-        const found = await props.find(q, controller.signal);
-        if (controller.signal.aborted) return;
-        setSections(found.filter((s) => s.items.length > 0 || s.failed));
-        setActive(-1);
-        setStatus('idle');
-        if (enter) go(0);
-      } catch {
-        if (controller.signal.aborted) return;
-        setSections([]);
-        setStatus('error');
+    const {signal} = (inflight = new AbortController());
+    try {
+      for await (const found of props.find(q, signal)) {
+        if (signal.aborted) return;
+        show(found);
       }
-    }, DEBOUNCE_MS);
+      setStatus('idle');
+      if (enter) go(0);
+    } catch {
+      if (signal.aborted) return;
+      setSections([]);
+      setStatus('error');
+    }
   }
 
   function onKeyDown(e: KeyboardEvent) {
@@ -147,7 +141,7 @@ export default function SearchBox<T>(props: Props<T>) {
           aria-activedescendant={active() >= 0 ? optionId(active()) : undefined}
           enterkeyhint='go'
           value={term()}
-          onInput={(e) => onInput(e.currentTarget.value)}
+          onInput={(e) => void onInput(e.currentTarget.value)}
           onKeyDown={onKeyDown}
           onFocus={() => setOpen(true)}
           placeholder={props.placeholder}
@@ -172,21 +166,21 @@ export default function SearchBox<T>(props: Props<T>) {
           </div>
         </Show>
         <div id={id} role='listbox' aria-label={props.label} hidden={panel() !== 'results'}>
-          <For each={sections()}>
+          <Index each={sections()}>
             {(section, k) => (
-              <div role='group' class={styles.group} aria-labelledby={section.label ? `${id}-g${k()}` : undefined}>
-                <Show when={section.label}>
-                  <p id={`${id}-g${k()}`} class={styles.label} role='presentation'>
-                    {section.label}
+              <div role='group' class={styles.group} aria-labelledby={section().label ? `${id}-g${k}` : undefined}>
+                <Show when={section().label}>
+                  <p id={`${id}-g${k}`} class={styles.label} role='presentation'>
+                    {section().label}
                   </p>
                 </Show>
-                <Show when={section.failed}>
+                <Show when={section().failed}>
                   <p class={styles.note}>No pudimos buscar ahora.</p>
                 </Show>
                 <div class='rows'>
-                  <Index each={section.items}>
+                  <Index each={section().items}>
                     {(item, i) => {
-                      const n = () => offset(k()) + i;
+                      const n = () => offset(k) + i;
                       return (
                         <a
                           id={optionId(n())}
@@ -203,7 +197,7 @@ export default function SearchBox<T>(props: Props<T>) {
                 </div>
               </div>
             )}
-          </For>
+          </Index>
         </div>
       </div>
     </div>

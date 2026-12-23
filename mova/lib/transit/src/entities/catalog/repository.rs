@@ -1,4 +1,5 @@
 use super::Catalog;
+use crate::entities::line::Route;
 use crate::entities::stop::Stop;
 use crate::sdk::provider::Service;
 use crate::sdk::region::Region;
@@ -10,6 +11,7 @@ use std::collections::{HashMap, HashSet};
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub(super) struct Census {
+  listed: u32,
   lines: HashMap<String, (u32, Vec<Service>)>,
   stops: HashMap<String, (u32, Vec<Service>)>,
   issued: HashMap<String, u32>,
@@ -18,6 +20,10 @@ pub(super) struct Census {
 }
 
 impl Census {
+  pub fn listed_lines(&self) -> u32 {
+    self.listed
+  }
+
   pub fn lines(&self, region: Region) -> u32 {
     self.lines.get(region.id()).map_or(0, |(n, _)| *n)
   }
@@ -49,34 +55,27 @@ impl Census {
 
 //- sql
 impl Census {
-  const SERVED: &str = "EXISTS (SELECT 1 FROM variants v WHERE v.region = r.region AND v.provider = r.provider AND v.route_id = r.route_id)";
-
-  async fn get(db: &crate::Db) -> crate::Result<Self> {
-    type Row = (String, i64, Json<Vec<Service>>);
-    let tally = |rows: Vec<Row>| rows.into_iter().map(|(area, n, services)| (area, (n as u32, services.0))).collect();
-
-    let q = format!(
-      r#"
-    SELECT COALESCE(r.area, r.region), count(DISTINCT r.route_short_name), to_jsonb(array_agg(DISTINCT r.service))
-    FROM routes r
-    WHERE {served}
-    GROUP BY 1
-    "#,
-      served = Self::SERVED
-    );
-    let lines = tally(sqlx::query_as(sqlx::AssertSqlSafe(q)).fetch_all(db).await?);
-
-    let q = format!(
-      r#"
-    SELECT r.region, count(DISTINCT r.route_short_name)
-    FROM routes r
-    WHERE {served}
-    GROUP BY 1
-    "#,
-      served = Self::SERVED
-    );
-    let rows: Vec<(String, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(q)).fetch_all(db).await?;
-    let issued = rows.into_iter().map(|(region, n)| (region, n as u32)).collect();
+  async fn get(db: &crate::Db, routes: &[Route]) -> crate::Result<Self> {
+    let mut lines: HashMap<&str, (HashSet<&str>, HashSet<Service>)> = HashMap::new();
+    let mut issued: HashMap<&str, HashSet<&str>> = HashMap::new();
+    let mut listed = HashSet::new();
+    for route in routes {
+      let line = route.route_short_name.as_str();
+      listed.insert((route.area.as_ref().unwrap_or(&route.region), line));
+      if !route.live_only {
+        issued.entry(&route.region).or_default().insert(line);
+      }
+      if route.area.is_none() {
+        continue;
+      }
+      for area in &route.areas {
+        let (names, services) = lines.entry(area).or_default();
+        names.insert(line);
+        if !route.live_only {
+          services.insert(route.service);
+        }
+      }
+    }
 
     let q = format!(
       r#"
@@ -88,7 +87,8 @@ impl Census {
     "#,
       listed = Stop::LISTED
     );
-    let stops = tally(sqlx::query_as(sqlx::AssertSqlSafe(q)).fetch_all(db).await?);
+    let rows: Vec<(String, i64, Json<Vec<Service>>)> = sqlx::query_as(sqlx::AssertSqlSafe(q)).fetch_all(db).await?;
+    let stops = rows.into_iter().map(|(area, n, services)| (area, (n as u32, services.0))).collect();
 
     let q = "SELECT DISTINCT provider FROM variants";
     let with_lines = sqlx::query_scalar(q).fetch_all(db).await?.into_iter().collect();
@@ -96,7 +96,17 @@ impl Census {
     let q = "SELECT provider, synced_at FROM gtfs_metadata";
     let synced = sqlx::query_as(q).fetch_all(db).await?.into_iter().collect();
 
-    Ok(Self { lines, stops, issued, with_lines, synced })
+    Ok(Self {
+      listed: listed.len() as u32,
+      lines: lines
+        .into_iter()
+        .map(|(area, (names, services))| (area.to_owned(), (names.len() as u32, services.into_iter().collect())))
+        .collect(),
+      issued: issued.into_iter().map(|(region, names)| (region.to_owned(), names.len() as u32)).collect(),
+      stops,
+      with_lines,
+      synced,
+    })
   }
 }
 
@@ -108,13 +118,15 @@ impl Census {
 
   pub async fn load(state: &crate::Transit) -> crate::Result<Self> {
     let cache = &state.cache;
-    cache.get_or_load(&Self::key(), cache.until_sync(), Self::get(&state.db)).await
+    let count = async { Self::get(&state.db, &Route::load_list(state).await?).await };
+    cache.get_or_load(&Self::key(), cache.until_sync(), count).await
   }
 }
 
 impl Catalog {
   pub(crate) async fn warm(db: &crate::Db, cache: &crate::Cache) -> crate::Result<()> {
-    let census = Census::get(db).await?;
+    let routes = Route::warm_list(db, cache).await?;
+    let census = Census::get(db, &routes).await?;
     cache.set(&Census::key(), &census, cache.until_sync()).await;
     Ok(())
   }

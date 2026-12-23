@@ -1,0 +1,20 @@
+.icon {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: var(--radius-full);
+  background: var(--press);
+  color: var(--text-secondary);
+}
+
+.pins {
+  display: inline-flex;
+  gap: 2px;
+  vertical-align: -0.2em;
+
+  > span {
+    display: flex;
+    color: oklch(from var(--service) min(l, var(--service-fill-lightness-max)) c h);
+  }
+}

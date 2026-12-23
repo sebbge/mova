@@ -66,6 +66,7 @@ export default function Explore() {
           routeLine={hidden() ? null : (selection.fleet.selected?.line ?? selection.lineId)}
           buses={tripBuses()?.map((l) => selection.fleet.latest(l.bus)) ?? selection.fleet.all}
           busEtas={tripEtas()}
+          unrouted={selection.unrouted}
           selectedStopId={hidden() ? null : selection.mapStopId}
           selectedSiblings={hidden() || selection.previewStop ? [] : selection.stops.refs}
           selectedStop={hidden() ? null : selection.stops.stop}
@@ -162,6 +163,7 @@ export default function Explore() {
                   origin={selection.line.origin}
                   company={selection.lineCompany}
                   loading={selection.settlingLine}
+                  liveOnly={selection.liveOnly}
                   selected={{id: selection.stopId, siblings: selection.stops.refs}}
                   times={selection.line.times}
                   buses={selection.line.buses}

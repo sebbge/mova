@@ -13,7 +13,7 @@ pub async fn list(State(state): State<crate::State>) -> crate::Res<Vec<Route>> {
 ///# GET <MOVA>/routes/search?q=<term>
 pub async fn search(State(state): State<crate::State>, Query(query): Query<SearchQuery>) -> crate::Res<Vec<Route>> {
   let term = query.term()?;
-  let routes = Route::load_search(&state.transit, term).await?;
+  let routes = Route::search(&state.transit, term).await?;
   tracing::info!(term, "GET 200 /routes/search");
   Ok(Json(routes))
 }

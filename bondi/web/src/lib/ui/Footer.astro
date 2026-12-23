@@ -1,10 +1,10 @@
 ---
 import {api} from '~/lib/api/client';
-import {REGIONS} from '~/lib/domain/regions';
+import {localAreas, REGIONS} from '~/lib/domain/regions';
 import {href} from './href';
 import Wordmark from './Wordmark.astro';
 
-const served = new Set((await api.routes()).map((r) => r.area));
+const served = new Set((await api.routes()).flatMap(localAreas));
 const groups = [
   {title: 'Líneas por departamento', regions: REGIONS.filter((r) => served.has(r.id))},
   {title: 'Otros departamentos', regions: REGIONS.filter((r) => !served.has(r.id))},

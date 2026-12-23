@@ -1,13 +1,13 @@
 ---
 import Base from '~/layouts/Base.astro';
 import {api} from '~/lib/api/client';
-import chevronRight from '~/lib/assets/chevron-right.svg?raw';
 import {fleetAreas, SERVICE_INFO} from '~/lib/domain/providers';
 import {COUNTRY_SLUG, type Region} from '~/lib/domain/regions';
 import {count, fullStopName} from '~/lib/format';
 import Banner from '~/lib/landing/Banner.astro';
 import {coverageNote, department} from '~/lib/landing/coverage';
 import DepartmentPiece from '~/lib/landing/DepartmentPiece.astro';
+import IndexLinks from '~/lib/landing/IndexLinks.astro';
 import LiveCount from '~/lib/landing/LiveCount';
 import Search from '~/lib/landing/Search';
 import CompanyCard from '~/lib/line/CompanyCard.astro';
@@ -16,29 +16,27 @@ import Crumbs from '~/lib/ui/Crumbs.astro';
 import Footer from '~/lib/ui/Footer.astro';
 import Header from '~/lib/ui/Header.astro';
 import {href} from '~/lib/ui/href';
-import Icon from '~/lib/ui/icons/Icon';
 import MapLink from '~/lib/ui/MapLink.astro';
 import {companySlug} from '~/lib/ui/palette';
-import Panel from '~/lib/ui/Panel.astro';
-import panel from '~/lib/ui/Panel.module.css';
-import {regionLines, regionPaths} from '../_paths';
+import {regionLines} from '../_lines';
+import {regionPaths} from '../_paths';
 
 export const getStaticPaths = regionPaths;
 
 const MAX_NAMED = 24; // lines
 const MAX_NARROW = 30; // lines
-const MAX_STACKED = 6; // stops
 
 const {region} = Astro.props as {region: Region};
 
 const d = department(region.id);
 const note = coverageNote(d);
 const lines = await regionLines(region);
-const services = Map.groupBy(lines, (l) => l.service);
+const published = lines.filter((l) => !l.liveOnly);
+const services = Map.groupBy(published, (l) => l.service);
 const [usual = 'neutral'] = [...services].sort((a, b) => b[1].length - a[1].length).map(([service]) => service);
-const kind = services.size === 1 ? SERVICE_INFO[usual].lineKind : undefined;
+const kind = services.size === 1 && published.length === lines.length ? SERVICE_INFO[usual].lineKind : undefined;
 const offer =
-  d.lines > 0
+  published.length > 0
     ? 'Horarios, recorridos y llegadas en tiempo real de los ómnibus'
     : [d.liveOnly && 'Ómnibus en vivo', 'Paradas interdepartamentales'].filter(Boolean).join('. ');
 const facts = [
@@ -77,7 +75,7 @@ const trail = crumbs(region);
             {region.name}
           </h1>
           <p class='facts'>
-            {d.lines === 0 && <span>{d.liveOnly ? 'Solo tiempo real' : 'Datos limitados'}</span>}
+            {d.liveOnly ? <span>Solo tiempo real</span> : d.lines === 0 && <span>Datos limitados</span>}
             {facts.map((f) => (
               <span>
                 <b>{count(f.value)}</b> {f.label}
@@ -99,13 +97,10 @@ const trail = crumbs(region);
 
     <div class='body'>
       {lines.length > 0 && (
-        <section aria-labelledby='lines-title'>
+        <section aria-labelledby='companies-title'>
           <div class='head'>
-            <h2 id='lines-title'>Líneas por empresa</h2>
-            <a href={href.lines(region.path)}>
-              Índice de líneas
-              <Icon svg={chevronRight} size={18} />
-            </a>
+            <h2 id='companies-title'>Compañías</h2>
+            <IndexLinks lines region={region} />
           </div>
           <div class='cards'>
             {cards.map(({span, pair, ...card}) => (
@@ -115,28 +110,21 @@ const trail = crumbs(region);
         </section>
       )}
 
-      <section aria-labelledby='stops-title'>
-        <h2 id='stops-title'>Paradas</h2>
-        <div class:list={['stops', {many: national.length > MAX_STACKED}]}>
-          <Panel title='Todas las paradas' heading='h3'>
-            <a class='go' href={href.stops(region.path)}>
-              Buscar una parada por número o calle
-              <Icon svg={chevronRight} size={18} />
-            </a>
-          </Panel>
-          {national.length > 0 && (
-            <Panel title='Interdepartamentales' heading='h3'>
-              <ul class:list={[panel.list, 'national']}>
-                {national.map((s) => (
-                  <li>
-                    <a href={href.stop(region.path, s.id)}>{fullStopName(s.name, s.station)}</a>
-                  </li>
-                ))}
-              </ul>
-            </Panel>
-          )}
-        </div>
-      </section>
+      {national.length > 0 && (
+        <section aria-labelledby='national-title'>
+          <div class='head'>
+            <h2 id='national-title'>Paradas interdepartamentales</h2>
+            {lines.length === 0 && <IndexLinks region={region} />}
+          </div>
+          <ul class='national'>
+            {national.map((s) => (
+              <li>
+                <a href={href.stop(region.path, s.id)}>{fullStopName(s.name, s.station)}</a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   </main>
   <Footer />
@@ -278,16 +266,6 @@ const trail = crumbs(region);
     align-items: baseline;
     justify-content: space-between;
     gap: var(--space-1) var(--space-6);
-
-    a {
-      display: inline-flex;
-      align-items: center;
-      gap: var(--space-1);
-      min-height: var(--tap);
-      color: var(--brand-ink);
-      font-size: var(--text-sm);
-      font-weight: 600;
-    }
   }
 
   h2 {
@@ -296,8 +274,7 @@ const trail = crumbs(region);
     letter-spacing: -0.02em;
   }
 
-  .cards,
-  .stops {
+  .cards {
     display: grid;
     gap: var(--space-4);
   }
@@ -318,49 +295,39 @@ const trail = crumbs(region);
     }
   }
 
-  .go,
-  .national a {
-    display: flex;
-    align-items: center;
-    min-height: var(--tap);
-    padding: var(--space-2) var(--gutter);
+  .national {
+    columns: 16rem 4;
+    column-gap: 0;
+    overflow: hidden;
+    margin: 0;
+    padding: var(--space-2);
+    border: 1px solid var(--divider);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+    list-style: none;
 
-    @media (hover: hover) {
-      &:hover {
+    li {
+      break-inside: avoid;
+    }
+
+    a {
+      display: flex;
+      align-items: center;
+      min-height: var(--tap);
+      padding: var(--space-2);
+      border-radius: var(--radius);
+
+      @media (hover: hover) {
+        &:hover {
+          text-decoration: none;
+          background: var(--hover);
+        }
+      }
+
+      &:active {
         text-decoration: none;
-        background: var(--hover);
+        background: var(--press);
       }
-    }
-
-    &:active {
-      text-decoration: none;
-      background: var(--press);
-    }
-  }
-
-  .go {
-    justify-content: space-between;
-    gap: var(--space-3);
-    font-weight: 600;
-  }
-
-  @media (min-width: 600px) {
-    .many .national {
-      display: block;
-      columns: 16rem 4;
-      column-gap: 0;
-
-      li {
-        border: 0;
-        break-inside: avoid;
-      }
-    }
-  }
-
-  @media (min-width: 900px) {
-    .stops:not(.many) {
-      grid-template-columns: 1fr 1fr;
-      align-items: start;
     }
   }
 </style>

@@ -84,7 +84,7 @@ impl Catalog {
       Region::ALL.into_iter().filter(|r| !r.is_national()).map(|r| Self::region(r, &census, &handles)).collect();
 
     let mut country = Area::new(Region::Uy, &census);
-    country.lines += regions.iter().map(|r| r.area.lines).sum::<u32>();
+    country.lines = census.listed_lines();
     country.stops = regions.iter().map(|r| r.area.stops).sum();
 
     Ok(Self {
@@ -110,7 +110,7 @@ impl Catalog {
       (false, false) => Coverage::Inter,
     };
 
-    let live_only = all_buses && area.lines == 0;
+    let live_only = all_buses && own.is_empty();
     RegionEntry { area, fleet, all_buses, coverage, live_only }
   }
 }
