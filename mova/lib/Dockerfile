@@ -1,4 +1,3 @@
-# musl: static binary, OpenSSL included (busmatick TLS servers rustls can't negotiate)
 FROM rust:1-alpine AS chef
 RUN apk add --no-cache gcc musl-dev openssl-dev openssl-libs-static pkgconf \
   && cargo install cargo-chef --locked

@@ -15,6 +15,13 @@ movaservices.hexakor.com {
 		file_server
 	}
 
+	handle /robots.txt {
+		respond <<TXT
+			User-agent: *
+			Disallow: /
+			TXT
+	}
+
 	handle {
 		reverse_proxy mova:3000
 	}
