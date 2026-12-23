@@ -1,7 +1,9 @@
-.map {
+.map:global(.maplibregl-map) {
   position: absolute;
   inset: 0;
+}
 
+.map {
   :global(.maplibregl-ctrl-group) {
     overflow: hidden;
     border-radius: var(--radius-md);

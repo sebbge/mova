@@ -23,6 +23,7 @@ const CITY = 'Ciudad';
 
 const PLACES: Partial<Record<string, string>> = {
   'uy-co': 'Colonia del Sacramento',
+  'uy-fd': 'Chamizo',
   'uy-ma': 'Costa, Maldonado/Punta del Este y San Carlos',
   'uy-pa': CITY,
   'uy-ro': CITY,
