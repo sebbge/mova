@@ -20,6 +20,11 @@ def polygon(rings):
     return shapely.Polygon([project(p) for p in rings[0]]).buffer(0)
 
 
+def local_stops(area):
+    served = [s for s in get(f"/stops?area={area}") if s["services"] != ["inter"] and not s.get("lineless")]
+    return shapely.MultiPoint([project((s["lng"], s["lat"])) for s in served])
+
+
 def main():
     catalog = get("/catalog")
     national = {p["id"] for p in catalog["providers"] if p["authority"] == catalog["country"]["id"]}
@@ -38,7 +43,11 @@ def main():
         if code in WHOLE or not (region["lines"] or region["live_only"]):
             continue
         ground = served.intersection(shapely.union_all([polygon([ring]) for ring in outlines[code]]))
-        parts = [p.exterior.simplify(DETAIL).coords[:-1] for p in shapely.get_parts(ground) if p.area > MIN_AREA]
+        pieces = [p for p in shapely.get_parts(ground) if p.area > MIN_AREA]
+        if not region["live_only"]:
+            stops = local_stops(code)
+            pieces = [p for p in pieces if p.intersects(stops)]
+        parts = [p.exterior.simplify(DETAIL).coords[:-1] for p in pieces]
         entries.append(f"  '{code}': '{''.join('M' + 'L'.join(map(point, p)) + 'Z' for p in parts)}',")
         print(f"{code}: {len(parts)} parts, {len(entries[-1])} B")
     OUT.write_text(
