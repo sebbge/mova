@@ -1,0 +1,187 @@
+---
+import type {HTMLAttributes} from 'astro/types';
+import type {RouteStop} from '~/lib/api/types';
+import bus from '~/lib/assets/bus.svg?raw';
+import {isNumberedRef} from '~/lib/domain/providers';
+import {regionById, type Region} from '~/lib/domain/regions';
+import {fullStopName, rawId} from '~/lib/format';
+import {href} from '~/lib/ui/href';
+import Icon from '~/lib/ui/icons/Icon';
+import panel from '~/lib/ui/Panel.module.css';
+
+type Props = Omit<HTMLAttributes<'ol'>, 'class'> & {stops: RouteStop[]; region: Region};
+
+const {stops, region, ...attrs} = Astro.props;
+---
+
+<ol class={`stop-rail ${panel.list}`} {...attrs}>
+  {stops.map((stop) => (
+    <li data-anchor={href.stopAnchor(stop.cluster)} data-stop={stop.stop_id}>
+      <a href={href.stop((regionById(stop.area) ?? region).path, stop.cluster)} target='_blank'>
+        <span class='id'>{isNumberedRef(stop.stop_id) ? rawId(stop.stop_id) : <Icon svg={bus} size={16} />}</span>
+        <span class='name'>{fullStopName(stop.stop_name, stop.station)}</span>
+      </a>
+    </li>
+  ))}
+</ol>
+
+<style is:global>
+  .stop-rail {
+    --track: 1.5rem;
+    --band: 4px;
+    --lead: calc(var(--space-4) + var(--track) + var(--space-3));
+    --id: 3.5rem;
+    --name-x: calc(var(--lead) + var(--id) + var(--space-3));
+    position: relative;
+    max-height: 17rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .stop-rail[hidden] {
+    display: none;
+  }
+
+  .stop-rail > li > a {
+    position: relative;
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4) var(--space-3) var(--lead);
+  }
+
+  .stop-rail > li > a::before {
+    content: '';
+    position: absolute;
+    top: -1px;
+    bottom: -1px;
+    left: calc(var(--space-4) + (var(--track) - var(--band)) / 2);
+    width: var(--band);
+    background: var(--route);
+  }
+
+  .stop-rail > li:first-child > a::before {
+    top: 50%;
+  }
+
+  .stop-rail > li:last-child > a::before {
+    bottom: 50%;
+  }
+
+  .stop-rail > li > a::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: calc(var(--space-4) + var(--track) / 2);
+    box-sizing: border-box;
+    width: 0.75rem;
+    height: 0.75rem;
+    translate: -50% -50%;
+    border: 3px solid var(--route);
+    border-radius: var(--radius-full);
+    background: var(--map-outline);
+  }
+
+  .stop-rail > li:is(:first-child, :last-child) > a::after {
+    width: 1.375rem;
+    height: 1.375rem;
+    border-width: 2px;
+    border-radius: calc(var(--radius-sm) * 0.75);
+    color: var(--route);
+    font-size: var(--text-xs);
+    font-weight: 700;
+    line-height: calc(1.375rem - 4px);
+    text-align: center;
+  }
+
+  .stop-rail > li:first-child > a::after {
+    content: 'O';
+  }
+
+  .stop-rail > li:last-child > a::after {
+    content: 'D';
+  }
+
+  .stop-rail > li[aria-current='location'] {
+    display: flex;
+    flex-shrink: 0;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+    padding: var(--space-3) var(--space-4) var(--space-3) 0;
+    overflow: hidden;
+    background: color-mix(in srgb, var(--route) 14%, var(--surface));
+
+    > :not(a) {
+      padding-left: var(--name-x);
+    }
+  }
+
+  .stop-rail > li[aria-current='location'] > a {
+    flex: 1 1 auto;
+    max-width: 100%;
+    margin-right: calc(-1 * var(--name-x));
+    padding-block: 0;
+    padding-right: 0;
+    font-weight: 600;
+
+    &::before {
+      top: -100vh;
+      bottom: -100vh;
+    }
+
+    .name {
+      text-decoration: underline;
+      text-underline-offset: 0.15em;
+    }
+
+    &::after {
+      width: 1rem;
+      height: 1rem;
+      border-color: var(--map-outline);
+      background: var(--route);
+      color: var(--map-outline);
+    }
+  }
+
+  .stop-rail > li:first-child[aria-current='location'] > a::before {
+    top: 50%;
+  }
+
+  .stop-rail > li:last-child[aria-current='location'] > a::before {
+    bottom: 50%;
+  }
+
+  .stop-rail > li:is(:first-child, :last-child)[aria-current='location'] > a::after {
+    width: 1.5rem;
+    height: 1.5rem;
+    line-height: calc(1.5rem - 4px);
+  }
+
+  .stop-rail > li > a {
+    transition: background-color 120ms var(--ease-out);
+  }
+
+  @media (hover: hover) {
+    .stop-rail > li:not([aria-current='location']) > a:hover {
+      text-decoration: none;
+      background: var(--hover);
+    }
+  }
+
+  .stop-rail > li:not([aria-current='location']) > a:active {
+    text-decoration: none;
+    background: var(--press);
+  }
+
+  .stop-rail .id {
+    min-width: var(--id);
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .stop-rail .name {
+    font-size: var(--text-base);
+  }
+</style>

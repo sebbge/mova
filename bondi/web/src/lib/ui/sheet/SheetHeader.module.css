@@ -1,0 +1,104 @@
+.frame {
+  position: relative;
+  margin: 0 calc(var(--gutter) * -1);
+}
+
+.grabber {
+  position: absolute;
+  z-index: 1;
+  top: var(--space-2);
+  left: 50%;
+  width: 2.25rem;
+  height: 4px;
+  border-radius: var(--radius-full);
+  background: var(--sheet-header-fg, var(--text-primary));
+  opacity: 0.35;
+  translate: -50% 0;
+  pointer-events: none;
+}
+
+@media (min-width: 768px) {
+  .grabber {
+    display: none;
+  }
+}
+
+.frame > .back {
+  left: var(--space-4);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: var(--sheet-header-gap, var(--space-3));
+  padding: var(--sheet-header-top, var(--space-5)) var(--sheet-header-end, var(--space-4)) var(--space-4) var(--space-4);
+  background: var(--sheet-header-bg, transparent);
+  color: var(--sheet-header-fg, var(--text-primary));
+}
+
+.drag {
+  padding-right: calc(var(--space-4) + 2rem + var(--space-3));
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+
+  &:active {
+    cursor: grabbing;
+  }
+}
+
+.withBack {
+  padding-left: calc(var(--space-4) + 2rem + var(--space-3));
+}
+
+@media (min-width: 768px) {
+  .drag {
+    cursor: default;
+  }
+}
+
+.meta {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-height: 2rem;
+  min-width: 0;
+  padding-left: var(--space-1);
+}
+
+.kicker {
+  color: var(--sheet-header-muted, var(--text-secondary));
+  font-size: var(--text-sm);
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-label);
+  font-variant-numeric: tabular-nums;
+
+  &:global(.shimmer) {
+    width: 7ch;
+    height: var(--text-sm);
+    margin-block: calc((1lh - var(--text-sm)) / 2);
+  }
+}
+
+.title {
+  font-size: var(--text-lg);
+
+  &:global(.shimmer) {
+    width: 65%;
+    height: var(--text-lg);
+    margin-block: calc((1lh - var(--text-lg)) / 2);
+  }
+}
+
+.subtitle {
+  font-size: var(--text-sm);
+  line-height: 1.25;
+  color: var(--sheet-header-muted, var(--text-secondary));
+
+  &:global(.shimmer) {
+    width: 45%;
+    height: var(--text-sm);
+    margin-block: calc((1lh - var(--text-sm)) / 2);
+  }
+}

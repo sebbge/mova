@@ -1,0 +1,77 @@
+:root {
+  --service-chroma: 0.8;
+  --service-urban-base: oklch(0.4094 0.0982 263.05);
+  --service-suburban-base: oklch(0.5259 0.083 169.79);
+  --service-inter-base: oklch(0.6075 0.1315 57.11);
+  --service-neutral-base: oklch(0.508 0.0489 261.49);
+
+  --service-header-saturation: 0.85;
+  --service-header-lightness: 38%;
+  --service-outline-saturation: 0.85;
+  --service-outline-lightness: 50%;
+  /* map pins */
+  --service-pin-lightness-min: 0.55;
+  /* clamped to read on the surface */
+  --service-ink-lightness-min: 0;
+  --service-ink-lightness-max: 0.52;
+  --service-fill-lightness-max: 0.56;
+
+  /* over tinted surfaces */
+  --service-header-on: oklch(1 0 0);
+  --service-header-on-muted: oklch(0.87 0.026 268.82);
+  --service-header-button: oklch(0 0 0 / 0.16);
+  --service-header-button-hover: oklch(0 0 0 / 0.28);
+  --skeleton-on-header: oklch(1 0 0 / 0.18);
+  --skeleton-on-header-sheen: oklch(1 0 0 / 0.34);
+}
+
+:root[data-theme='dark'] {
+  --service-header-saturation: 0.75;
+  --service-header-lightness: 19%;
+  --service-pin-lightness-min: 0;
+  --service-ink-lightness-min: 0.74;
+  --service-ink-lightness-max: 1;
+
+  --service-header-on-muted: oklch(0.87 0.02 263);
+  --service-header-button: oklch(0 0 0 / 0.25);
+  --service-header-button-hover: oklch(0 0 0 / 0.45);
+}
+
+/* computed */
+:root {
+  --service-urban: oklch(from var(--service-urban-base) l calc(c * var(--service-chroma)) h);
+  --service-suburban: oklch(from var(--service-suburban-base) l calc(c * var(--service-chroma)) h);
+  --service-inter: oklch(from var(--service-inter-base) l calc(c * var(--service-chroma)) h);
+  --service-neutral: oklch(from var(--service-neutral-base) l calc(c * var(--service-chroma)) h);
+
+  --service-urban-header: hsl(
+    from var(--service-urban) h calc(s * var(--service-header-saturation)) var(--service-header-lightness)
+  );
+  --service-suburban-header: hsl(
+    from var(--service-suburban) h calc(s * var(--service-header-saturation)) var(--service-header-lightness)
+  );
+  --service-inter-header: hsl(
+    from var(--service-inter) h calc(s * var(--service-header-saturation)) var(--service-header-lightness)
+  );
+  --service-neutral-header: hsl(
+    from var(--service-neutral) h calc(s * var(--service-header-saturation)) var(--service-header-lightness)
+  );
+
+  --service-urban-outline: hsl(
+    from var(--service-urban) h calc(s * var(--service-outline-saturation)) var(--service-outline-lightness)
+  );
+  --service-suburban-outline: hsl(
+    from var(--service-suburban) h calc(s * var(--service-outline-saturation)) var(--service-outline-lightness)
+  );
+  --service-inter-outline: hsl(
+    from var(--service-inter) h calc(s * var(--service-outline-saturation)) var(--service-outline-lightness)
+  );
+  --service-neutral-outline: hsl(
+    from var(--service-neutral) h calc(s * var(--service-outline-saturation)) var(--service-outline-lightness)
+  );
+
+  --service-urban-pin: oklch(from var(--service-urban) max(l, var(--service-pin-lightness-min)) c h);
+  --service-suburban-pin: oklch(from var(--service-suburban) max(l, var(--service-pin-lightness-min)) c h);
+  --service-inter-pin: oklch(from var(--service-inter) max(l, var(--service-pin-lightness-min)) c h);
+  --service-neutral-pin: oklch(from var(--service-neutral) max(l, var(--service-pin-lightness-min)) c h);
+}

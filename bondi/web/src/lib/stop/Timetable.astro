@@ -1,0 +1,92 @@
+---
+import type {LineTimetable} from '~/lib/api/types';
+import {dayLabel, dayOf, frequency, groupDays, hourly, span, trips} from '~/lib/domain/timetable';
+import Hours from './Hours.astro';
+
+const {timetable, hours} = Astro.props as {timetable: LineTimetable; hours?: boolean};
+
+const rows = groupDays((day) => {
+  const d = dayOf(timetable, day);
+  return (
+    d &&
+    JSON.stringify([span(d), trips(timetable, d), frequency(d), hours && trips(timetable, d) ? hourly(d.times) : []])
+  );
+}).map(({days, key}) => {
+  const [when, count, often, counts] = key ? (JSON.parse(key) as [string, string, string, number[]]) : [];
+  return {
+    label: dayLabel(days),
+    days: days.map((d) => d.id),
+    when,
+    count,
+    often,
+    counts: counts?.length ? counts : undefined,
+  };
+});
+const max = Math.max(1, ...rows.flatMap((r) => r.counts ?? []));
+const axis = rows.findLastIndex((r) => r.counts);
+---
+
+<dl class:list={{charted: hours}}>
+  {rows.map(({label, days, when, count, often, counts}, i) => (
+    <div>
+      <dt>{label}</dt>
+      {when ? (
+        <dd>
+          <span class='when'>
+            {when} {count && <span class='count'>{count}</span>}
+          </span>
+          {often && <span class='often'>{often}</span>}
+        </dd>
+      ) : (
+        <dd class='often'>Sin servicio</dd>
+      )}
+      {counts && <Hours counts={counts} max={max} days={days} axis={i === axis} />}
+    </div>
+  ))}
+</dl>
+
+<style>
+  dl {
+    margin: 0;
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+  }
+
+  div {
+    display: grid;
+    grid-template-columns: 7rem 1fr;
+    gap: var(--space-2);
+    padding-block: var(--space-2);
+
+    & + div {
+      border-top: 1px solid var(--divider);
+    }
+  }
+
+  .charted div {
+    padding-block: var(--space-3);
+
+    & + div {
+      border-top: 0;
+    }
+  }
+
+  dt,
+  .when {
+    font-weight: 600;
+  }
+
+  dd {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .count,
+  .often {
+    font-weight: 400;
+    color: var(--text-secondary);
+  }
+</style>

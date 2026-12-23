@@ -1,0 +1,33 @@
+---
+import styles from './Panel.module.css';
+
+const {panel} = Astro.props as {panel?: boolean};
+---
+
+<button type='button' class={panel ? styles.more : 'more'} data-more hidden>
+  <slot />
+</button>
+
+<style>
+  .more {
+    align-self: center;
+    min-height: var(--tap);
+    padding: 0 var(--space-4);
+    border: 1px solid var(--control-border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    cursor: pointer;
+
+    @media (hover: hover) {
+      &:hover {
+        border-color: var(--brand);
+      }
+    }
+
+    &:active {
+      border-color: var(--brand);
+    }
+  }
+</style>

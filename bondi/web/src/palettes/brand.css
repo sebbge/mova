@@ -1,0 +1,44 @@
+:root {
+  --brand-base: oklch(0.6202 0.1136 220.89); /* Bondi Blue (#0095B6) */
+  --brand-chroma: 1;
+  --brand-deep-lightness: 1;
+  --brand-ink-lightness: 0.45;
+  --brand-edge-mix: 40%;
+  --brand-wash-mix: 8%;
+  --brand-wash-press-mix: 14%;
+  --brand-ring-mix: 20%;
+  --brand-contrast: oklch(1 0 0);
+
+  --trip-chroma: 0.8;
+  --bus-base: oklch(0.5134 0.1603 255.67);
+  --trip-origin-base: oklch(0.6083 0.209 27.03);
+  --trip-destination-base: oklch(0.62 0.16 156);
+  --trip-deep-lightness: 0.52;
+
+  --walk: oklch(0.5624 0 0);
+  --map-outline: oklch(1 0 0);
+}
+
+:root[data-theme='dark'] {
+  --brand-deep-lightness: 0.52;
+  --brand-ink-lightness: 1;
+  --walk: oklch(0.7 0 0);
+}
+
+/* computed */
+:root {
+  --brand: oklch(from var(--brand-base) l calc(c * var(--brand-chroma)) h);
+  --brand-deep: oklch(from var(--brand) min(l, var(--brand-deep-lightness)) c h);
+  --brand-deep-press: oklch(from var(--brand-deep) calc(l - 0.05) c h);
+  --brand-ink: oklch(from var(--brand) min(l, var(--brand-ink-lightness)) c h);
+  --brand-edge: color-mix(in srgb, var(--brand-ink) var(--brand-edge-mix), var(--divider));
+  --brand-wash: color-mix(in srgb, var(--brand) var(--brand-wash-mix), var(--sheet));
+  --brand-wash-press: color-mix(in srgb, var(--brand) var(--brand-wash-press-mix), var(--sheet));
+  --focus-ring: color-mix(in srgb, var(--brand) var(--brand-ring-mix), transparent);
+
+  --bus: oklch(from var(--bus-base) l calc(c * var(--trip-chroma)) h);
+  --trip-origin: oklch(from var(--trip-origin-base) l calc(c * var(--trip-chroma)) h);
+  --trip-destination: oklch(from var(--trip-destination-base) l calc(c * var(--trip-chroma)) h);
+  --trip-origin-deep: oklch(from var(--trip-origin) min(l, var(--trip-deep-lightness)) c h);
+  --trip-destination-deep: oklch(from var(--trip-destination) min(l, var(--trip-deep-lightness)) c h);
+}

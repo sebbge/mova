@@ -1,0 +1,47 @@
+---
+import chevronLeft from '~/lib/assets/chevron-left.svg?raw';
+import mapIcon from '~/lib/assets/map.svg?raw';
+import type {Crumb} from './crumbs';
+import styles from './Header.module.css';
+import {href} from './href';
+import Icon from './icons/Icon';
+import ThemeToggle from './ThemeToggle';
+import Wordmark from './Wordmark.astro';
+
+interface Props {
+  back?: Crumb;
+  map?: string;
+  over?: boolean;
+}
+
+const {back, map = href.map(), over} = Astro.props;
+---
+
+<header class={styles.header} data-over={over ? '' : undefined}>
+  <div class={styles.inner}>
+    {back && (
+      <a class={styles.back} href={back.href} aria-label={`Ir a ${back.name}`} title={back.name}>
+        <Icon svg={chevronLeft} size={22} />
+      </a>
+    )}
+    <a class={styles.home} href='/' aria-label='bondi, inicio'>
+      <Wordmark />
+    </a>
+    <ThemeToggle client:load class={styles.theme} />
+    <a class={styles.map} href={map} aria-label='Ver mapa'>
+      <Icon svg={mapIcon} size={18} />
+      <span class={styles.label}>Ver mapa</span>
+    </a>
+  </div>
+</header>
+
+<script>
+  const START = 8; // px
+
+  const header = document.querySelector('header[data-over]');
+  if (header) {
+    const sync = () => header.toggleAttribute('data-solid', scrollY > START);
+    sync();
+    addEventListener('scroll', sync, {passive: true});
+  }
+</script>

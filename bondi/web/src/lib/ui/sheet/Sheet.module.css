@@ -1,0 +1,76 @@
+.sheet {
+  position: absolute;
+  z-index: 5;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--sheet);
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  box-shadow: var(--shadow-sheet);
+  transition: height 0.22s var(--ease-drawer);
+  overflow: hidden;
+}
+
+.dragging {
+  transition: none;
+}
+
+.nav {
+  position: absolute;
+  z-index: 1;
+  top: var(--space-5);
+  display: grid;
+  padding: 0;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: var(--sheet-nav, var(--hover));
+  color: var(--sheet-nav-fg, var(--text-secondary));
+  cursor: pointer;
+  transition: background-color 120ms var(--ease-out);
+
+  /* tap target */
+  &::after {
+    content: '';
+    position: absolute;
+    inset: calc((2rem - var(--tap)) / 2);
+  }
+
+  @media (hover: hover) {
+    &:hover {
+      background: var(--sheet-nav-press, var(--press));
+    }
+  }
+
+  &:active {
+    background: var(--sheet-nav-press, var(--press));
+  }
+}
+
+.close {
+  right: var(--space-4);
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0 var(--gutter) env(safe-area-inset-bottom);
+}
+
+@media (min-width: 768px) {
+  .sheet {
+    left: var(--space-4);
+    right: auto;
+    bottom: var(--space-4);
+    width: 380px;
+    max-height: calc(100dvh - 8rem);
+    border-radius: var(--radius-md);
+  }
+}

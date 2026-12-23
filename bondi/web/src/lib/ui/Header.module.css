@@ -1,0 +1,128 @@
+.header {
+  view-transition-name: header;
+  background: var(--brand-deep);
+  color: var(--brand-contrast);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  transition: background-color 250ms var(--ease-out);
+
+  &[data-over]:not([data-solid]) {
+    @media (scripting: enabled) {
+      background: transparent;
+    }
+  }
+
+  :global(:root[data-reveal]) & {
+    view-transition-name: none;
+  }
+
+  & :focus-visible {
+    outline-color: var(--brand-contrast);
+    outline-offset: -2px;
+  }
+}
+
+.inner {
+  max-width: var(--landing-max);
+  margin: 0 auto;
+  padding: var(--space-2) max(var(--gutter), env(safe-area-inset-right)) var(--space-2)
+    max(var(--gutter), env(safe-area-inset-left));
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.back {
+  display: inline-grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  margin-left: calc(var(--space-3) * -1);
+  border-radius: var(--radius);
+
+  @media (hover: hover) {
+    &:hover {
+      background: color-mix(in srgb, var(--brand-contrast) 16%, transparent);
+    }
+  }
+
+  &:active {
+    background: color-mix(in srgb, var(--brand-contrast) 16%, transparent);
+  }
+}
+
+.home {
+  --wordmark-ink: var(--brand-contrast);
+  --wordmark-tile: var(--brand-contrast);
+  --wordmark-mark: var(--brand-deep);
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  border-radius: var(--radius);
+
+  &:hover {
+    text-decoration: none;
+  }
+}
+
+.theme {
+  margin-left: auto;
+}
+
+.map {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-width: var(--tap);
+  min-height: var(--tap);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius);
+  background: var(--brand-contrast);
+  color: var(--brand-deep);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  transition: scale 160ms var(--ease-out);
+
+  @media (hover: hover) {
+    &:hover {
+      text-decoration: none;
+      background: color-mix(in srgb, var(--brand-contrast) 88%, var(--brand-deep));
+    }
+  }
+
+  &:active {
+    scale: 0.97;
+  }
+
+  &:focus-visible {
+    outline-offset: 2px;
+  }
+}
+
+.label {
+  display: none;
+}
+
+@media (max-width: 359px) {
+  .inner .theme {
+    display: none;
+  }
+
+  .map {
+    margin-left: auto;
+  }
+}
+
+@media (min-width: 640px) {
+  .map {
+    padding: 0 var(--space-4);
+  }
+
+  .label {
+    display: inline;
+  }
+}

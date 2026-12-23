@@ -1,0 +1,333 @@
+---
+import Base from '~/layouts/Base.astro';
+import {api} from '~/lib/api/client';
+import {fleetAreas, SERVICE_INFO} from '~/lib/domain/providers';
+import {COUNTRY_SLUG, type Region} from '~/lib/domain/regions';
+import {count, fullStopName} from '~/lib/format';
+import Banner from '~/lib/landing/Banner.astro';
+import {coverageNote, department} from '~/lib/landing/coverage';
+import DepartmentPiece from '~/lib/landing/DepartmentPiece.astro';
+import IndexLinks from '~/lib/landing/IndexLinks.astro';
+import LiveCount from '~/lib/landing/LiveCount';
+import Search from '~/lib/landing/Search';
+import CompanyCard from '~/lib/line/CompanyCard.astro';
+import {crumbs} from '~/lib/ui/crumbs';
+import Crumbs from '~/lib/ui/Crumbs.astro';
+import Footer from '~/lib/ui/Footer.astro';
+import Header from '~/lib/ui/Header.astro';
+import {href} from '~/lib/ui/href';
+import MapLink from '~/lib/ui/MapLink.astro';
+import {companySlug} from '~/lib/ui/palette';
+import {regionLines} from '../_lines';
+import {regionPaths} from '../_paths';
+
+export const getStaticPaths = regionPaths;
+
+const MAX_NAMED = 24; // lines
+const MAX_NARROW = 30; // lines
+
+const {region} = Astro.props as {region: Region};
+
+const d = department(region.id);
+const note = coverageNote(d);
+const lines = await regionLines(region);
+const published = lines.filter((l) => !l.liveOnly);
+const services = Map.groupBy(published, (l) => l.service);
+const [usual = 'neutral'] = [...services].sort((a, b) => b[1].length - a[1].length).map(([service]) => service);
+const kind = services.size === 1 && published.length === lines.length ? SERVICE_INFO[usual].lineKind : undefined;
+const offer =
+  published.length > 0
+    ? 'Horarios, recorridos y llegadas en tiempo real de los ómnibus'
+    : [d.liveOnly && 'Ómnibus en vivo', 'Paradas interdepartamentales'].filter(Boolean).join('. ');
+const facts = [
+  {value: d.lines, label: d.lines === 1 ? 'línea' : ['líneas', kind].filter(Boolean).join(' ')},
+  {value: d.stops, label: d.stopsLabel},
+].filter((f) => f.value > 0);
+
+const named = lines.length <= MAX_NAMED;
+const companies = [...Map.groupBy(lines, ({company}) => companySlug(company) ?? company?.toUpperCase() ?? '')]
+  .map(([slug, own]) => ({slug, name: own[0].company ?? 'Otras', lines: own}))
+  .sort((a, b) => Number(!a.slug) - Number(!b.slug) || b.lines.length - a.lines.length);
+
+const wide = named ? companies.length : Number(companies[0].lines.length > MAX_NARROW);
+const rest = companies.length - wide;
+const rows = Math.ceil(rest / 4);
+const spans = Array.from({length: rows}, (_, i) => Math.ceil((rest - i) / rows)).flatMap((n) => Array(n).fill(12 / n));
+const cards = companies.map((company, i) => {
+  const odd = i === companies.length - 1 && rest % 2 === 1;
+  return {...company, wide: i < wide, span: spans[i - wide] ?? 12, pair: i < wide || odd ? 12 : 6};
+});
+
+const national = (await api.stops(region.id)).filter((s) => !s.lineless && s.id.startsWith(`${COUNTRY_SLUG}-`));
+const trail = crumbs(region);
+---
+
+<Base title={`Transporte público en ${region.name}`} description={`${offer} de ${region.name}.`} crumbs={trail}>
+  <Header over map={href.map({region: region.slug})} />
+  <main>
+    <div class='top'>
+      <Banner region={region} />
+      <div class='hero'>
+        <Crumbs crumbs={trail} />
+        <div class='intro'>
+          <h1>
+            <small>Transporte público en</small>
+            {region.name}
+          </h1>
+          <p class='facts'>
+            {d.liveOnly ? <span>Solo tiempo real</span> : d.lines === 0 && <span>Datos limitados</span>}
+            {facts.map((f) => (
+              <span>
+                <b>{count(f.value)}</b> {f.label}
+              </span>
+            ))}
+            <LiveCount client:idle areas={fleetAreas(region.id)} />
+          </p>
+          <Search client:idle region={region.id} />
+          <div class='go-map'>
+            {note && <p>{note}</p>}
+            <MapLink light href={href.map({region: region.slug})}>
+              Ver {region.name} en el mapa
+            </MapLink>
+          </div>
+        </div>
+        <DepartmentPiece region={region} />
+      </div>
+    </div>
+
+    <div class='body'>
+      {lines.length > 0 && (
+        <section aria-labelledby='companies-title'>
+          <div class='head'>
+            <h2 id='companies-title'>Compañías</h2>
+            <IndexLinks lines region={region} />
+          </div>
+          <div class='cards'>
+            {cards.map(({span, pair, ...card}) => (
+              <CompanyCard {...card} usual={usual} named={named} style={`--span: ${span}; --pair: ${pair}`} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {national.length > 0 && (
+        <section aria-labelledby='national-title'>
+          <div class='head'>
+            <h2 id='national-title'>Paradas interdepartamentales</h2>
+            {lines.length === 0 && <IndexLinks region={region} />}
+          </div>
+          <ul class='national'>
+            {national.map((s) => (
+              <li>
+                <a href={href.stop(region.path, s.id)}>{fullStopName(s.name, s.station)}</a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
+  </main>
+  <Footer />
+</Base>
+
+<style>
+  .top {
+    --overhang: 4rem;
+    display: grid;
+    grid-template: auto auto 1fr / minmax(0, 1fr);
+
+    & > :global(.banner) {
+      grid-area: 1 / 1 / 3 / 2;
+      margin-top: calc(var(--header-height) * -1);
+    }
+
+    @media (min-width: 1024px) {
+      --overhang: 6rem;
+      padding-bottom: var(--overhang);
+    }
+  }
+
+  .hero {
+    position: relative;
+    grid-area: 1 / 1 / 4 / 2;
+    display: grid;
+    grid-template-rows: subgrid;
+    width: 100%;
+    max-width: var(--landing-max);
+    margin: 0 auto;
+    padding: var(--space-6) var(--gutter) 0;
+
+    & > :global(nav) {
+      --text-primary: var(--brand-contrast);
+      --text-secondary: var(--brand-contrast);
+      color: var(--brand-contrast);
+    }
+
+    & > :global(.piece) {
+      margin-top: calc(var(--overhang) * -1);
+    }
+
+    :global(nav a:focus-visible) {
+      outline-color: var(--brand-contrast);
+    }
+
+    @media (min-width: 1024px) {
+      grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+      column-gap: calc(var(--space-8) * 1.5);
+
+      & > :global(nav) {
+        grid-column: 1 / -1;
+      }
+
+      & > :global(.piece) {
+        grid-area: 2 / 2;
+        align-self: end;
+        margin-block: 0 calc(var(--overhang) * -1);
+      }
+    }
+  }
+
+  .intro {
+    --focus-ring: color-mix(in srgb, var(--brand-contrast) 45%, transparent);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    min-width: 0;
+    padding: var(--space-5) 0 calc(var(--overhang) + var(--space-6));
+
+    @media (min-width: 1024px) {
+      grid-area: 2 / 1;
+      align-self: center;
+      gap: var(--space-5);
+      padding: var(--space-8) 0 calc(var(--space-8) * 1.5);
+    }
+  }
+
+  .go-map {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-3);
+    color: var(--brand-contrast);
+    font-size: var(--text-sm);
+    text-wrap: balance;
+  }
+
+  .body {
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--space-8) * 1.5);
+    max-width: var(--landing-max);
+    margin: 0 auto;
+    padding: calc(var(--space-8) * 1.5) var(--gutter) var(--space-6);
+  }
+
+  h1 {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    font-size: clamp(var(--text-4xl), 5vw + 1rem, var(--text-5xl));
+    font-weight: 750;
+    letter-spacing: -0.03em;
+    line-height: 1.05;
+    color: var(--brand-contrast);
+
+    small {
+      font-size: var(--text-lg);
+      font-weight: 500;
+      letter-spacing: 0;
+      line-height: 1.3;
+    }
+  }
+
+  .facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-5);
+    --skeleton: var(--skeleton-on-header);
+    --skeleton-sheen: var(--skeleton-on-header-sheen);
+    color: var(--brand-contrast);
+    font-variant-numeric: tabular-nums;
+
+    :global(b) {
+      font-weight: 700;
+    }
+  }
+
+  .body > section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+
+  .head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-1) var(--space-6);
+  }
+
+  h2 {
+    font-size: var(--text-2xl);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+
+  .cards {
+    display: grid;
+    gap: var(--space-4);
+  }
+
+  @media (min-width: 700px) {
+    .cards {
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+
+      & > :global(*) {
+        grid-column: span var(--pair);
+      }
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .cards > :global(*) {
+      grid-column: span var(--span);
+    }
+  }
+
+  .national {
+    columns: 16rem 4;
+    column-gap: 0;
+    overflow: hidden;
+    margin: 0;
+    padding: var(--space-2);
+    border: 1px solid var(--divider);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+    list-style: none;
+
+    li {
+      break-inside: avoid;
+    }
+
+    a {
+      display: flex;
+      align-items: center;
+      min-height: var(--tap);
+      padding: var(--space-2);
+      border-radius: var(--radius);
+
+      @media (hover: hover) {
+        &:hover {
+          text-decoration: none;
+          background: var(--hover);
+        }
+      }
+
+      &:active {
+        text-decoration: none;
+        background: var(--press);
+      }
+    }
+  }
+</style>

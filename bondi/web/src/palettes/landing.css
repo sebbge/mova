@@ -1,0 +1,72 @@
+:root {
+  --device-radius: 46px;
+  --device-bezel: 9px;
+  --device-frame: oklch(0.2238 0.0077 285.76);
+  --device-island: oklch(0.1 0 0);
+  --device-shadow: 0 40px 64px -32px oklch(0.2238 0.0077 285.76 / 0.4), 0 12px 24px -16px oklch(0 0 0 / 0.2);
+
+  /* landing map */
+  --coverage-limited: oklch(0.9 0 0);
+  --coverage-local-edge-shift: -0.18;
+  --coverage-route-lightness: 0.78;
+  --coverage-stop-lightness: 0.66;
+  --coverage-hover-shift: -0.09;
+
+  /* hub banner */
+  --banner-light: 1.35;
+  --banner-shade-alpha: 0.55;
+
+  /* department piece */
+  --piece-line-min: 0;
+
+  /* live buses */
+  --live-dot: oklch(0.213 0.0085 264.38);
+  --live-ring: oklch(1 0 0);
+  --live-glow: transparent;
+  --live-ping: oklch(0.5264 0.0999 225.14 / 0.75);
+
+  --bus-tyre: oklch(0.1998 0.0086 264.36);
+  --bus-ground: oklch(0 0 0 / 0.16);
+  --bus-lights: 0;
+}
+
+:root[data-theme='dark'] {
+  --device-frame: oklch(0.34 0 0);
+  --device-shadow: 0 40px 72px -24px oklch(0 0 0 / 0.7), 0 12px 24px -12px oklch(0 0 0 / 0.5);
+
+  --coverage-limited: oklch(0.34 0 0);
+  --coverage-local-edge-shift: 0.18;
+  --coverage-route-lightness: 0.5;
+  --coverage-stop-lightness: 0.7;
+  --coverage-hover-shift: 0.09;
+
+  --banner-light: 1.15;
+
+  --piece-line-min: 0.6;
+
+  --live-dot: oklch(1 0 0);
+  --live-ring: oklch(1 0 0 / 0.25);
+  --live-glow: oklch(1 0 0 / 0.55);
+  --live-ping: oklch(1 0 0 / 0.7);
+
+  --bus-tyre: oklch(0.1395 0.0048 262.8);
+  --bus-ground: oklch(0 0 0 / 0.5);
+  --bus-lights: 1;
+}
+
+/* computed */
+:root {
+  --coverage-local: var(--brand-deep);
+  --coverage-local-edge: oklch(from var(--coverage-local) calc(l + var(--coverage-local-edge-shift)) c h);
+  --coverage-route: oklch(from var(--brand) var(--coverage-route-lightness) calc(c * 0.7) h);
+  --coverage-stop: oklch(from var(--brand) var(--coverage-stop-lightness) c h);
+  --coverage-edge: var(--surface);
+
+  --banner-shade: oklch(from var(--brand) 0.28 calc(c * 0.5) h / var(--banner-shade-alpha));
+
+  --piece-land: var(--scaffold);
+  --piece-edge: var(--brand-deep);
+
+  --bar-surface: color-mix(in srgb, var(--surface) 95%, transparent);
+  --cities-track: color-mix(in srgb, var(--scaffold), var(--text-primary) 5%);
+}

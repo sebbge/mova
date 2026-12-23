@@ -1,0 +1,53 @@
+---
+import type {RouteStop} from '~/lib/api/types';
+import type {Service} from '~/lib/domain/providers';
+import {regionById, type Region} from '~/lib/domain/regions';
+import {fullStopName} from '~/lib/format';
+import {href} from '~/lib/ui/href';
+import StopIcon from '~/lib/ui/icons/StopIcon';
+import {serviceVar} from '~/lib/ui/palette';
+
+interface Props {
+  stop: RouteStop;
+  region: Region;
+  service: Service;
+  name?: string;
+}
+
+const {stop, region, service, name = fullStopName(stop.stop_name, stop.station)} = Astro.props;
+const cut = name.includes(' ') ? name.indexOf(' ') : name.length;
+---
+
+<a href={href.stop((regionById(stop.area) ?? region).path, stop.cluster)} target='_blank'>
+  <span class='lead'>
+    <span class='tile' style={`--service: ${serviceVar(service)}`}>
+      <StopIcon size={11} />
+    </span>
+    {name.slice(0, cut)}
+  </span>
+  {name.slice(cut)}
+</a>
+
+<style>
+  a {
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+  }
+
+  .lead {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.25em;
+    text-decoration: inherit;
+  }
+
+  .tile {
+    display: grid;
+    place-items: center;
+    align-self: center;
+    width: 1lh;
+    height: 1lh;
+    border-radius: 25%;
+    background: oklch(from var(--service) min(l, var(--service-fill-lightness-max)) c h);
+  }
+</style>

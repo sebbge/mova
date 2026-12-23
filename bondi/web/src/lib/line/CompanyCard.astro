@@ -1,0 +1,343 @@
+---
+import BusDrawing from '~/lib/bus/drawing/BusDrawing';
+import {liveriesOf} from '~/lib/bus/drawing/liveries';
+import {LIVE_ONLY_LABEL, SERVICE_INFO, SERVICES, type Service} from '~/lib/domain/providers';
+import {bySymbol, SYMBOL_KINDS} from '~/lib/domain/symbols';
+import {quantity} from '~/lib/format';
+import MoreButton from '~/lib/ui/MoreButton.astro';
+import LineBadge from './LineBadge';
+import type {LineEntry} from './lineIndex';
+
+interface Props {
+  name: string;
+  slug: string;
+  lines: LineEntry[];
+  usual: Service;
+  named?: boolean;
+  wide?: boolean;
+  style?: string;
+}
+
+const FOLDED = 20;
+
+const {name, slug, lines, usual, named, wide, style} = Astro.props;
+const live = lines.filter((l) => l.liveOnly);
+const groups = [
+  ...SERVICES.flatMap((service) =>
+    bySymbol(lines.filter((l) => l.service === service && !l.liveOnly)).map(({symbol, lines}) => ({
+      kind: SYMBOL_KINDS[symbol] ?? SERVICE_INFO[service].lineKind,
+      lines,
+    }))
+  ),
+  ...(live.length > 0 ? [{kind: LIVE_ONLY_LABEL, lines: live}] : []),
+];
+const plain = groups.length === 1 && groups[0].kind === SERVICE_INFO[usual].lineKind;
+
+const long = !named && lines.length > FOLDED;
+
+const ordered = groups.flatMap((g) => g.lines.map((l) => l.line));
+const units = [...new Set(ordered.flatMap((line) => liveriesOf(slug, line)))];
+const buses = units.slice(0, wide ? undefined : 1).map((livery, i) => {
+  const own = ordered.filter((line) => liveriesOf(slug, line).includes(livery));
+  return {livery, sign: own[i] ?? own[0]};
+});
+---
+
+<article class:list={['card', {named, wide}]} style={style} data-company>
+  <div class='street'>
+    <div class='who'>
+      <h3>{name}</h3>
+      <p>{quantity(lines.length, 'línea', 'líneas')}</p>
+    </div>
+    {buses.length > 0 && (
+      <div class='buses'>
+        {buses.map(({livery, sign}, i) => (
+          <div class='bus' style={`--wait: ${i * 140}ms`} data-livery={livery}>
+            <BusDrawing livery={livery} sign={sign} />
+          </div>
+        ))}
+      </div>
+    )}
+  </div>
+  <div class='body' data-fold={long || undefined}>
+    <div class='groups'>
+      {groups.map((g) => (
+        <div class='group'>
+          {!plain && g.kind && <h4>{g.kind}</h4>}
+          <ul class={named ? 'names' : 'badges'}>
+            {g.lines.map((l) => (
+              <li>
+                <a
+                  href={l.href}
+                  title={named ? undefined : l.name || undefined}
+                  data-line={l.line}
+                  data-units={buses.length > 1 ? liveriesOf(slug, l.line).join(' ') : undefined}>
+                  <LineBadge line={l.line} company={l.company} />
+                  {named && <span class='name'>{l.name || `Línea ${l.line}`}</span>}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+    {long && <MoreButton>Ver las {quantity(lines.length, 'línea', 'líneas')}</MoreButton>}
+  </div>
+</article>
+
+<script>
+  import {signSize} from '~/lib/bus/drawing/models';
+  import {foldFrom} from '~/lib/ui/fold';
+
+  const arrivals = new IntersectionObserver(
+    (entries) => {
+      for (const {target, isIntersecting} of entries) {
+        if (!isIntersecting) continue;
+        arrivals.unobserve(target);
+        (target as SVGElement).dataset.bus = 'arriving';
+      }
+    },
+    {threshold: 0.6}
+  );
+
+  for (const card of document.querySelectorAll<HTMLElement>('[data-company]')) {
+    const buses = [...card.querySelectorAll<HTMLElement>('[data-livery]')].map((unit) => {
+      const sign = unit.querySelector('[data-sign]')!;
+      return {
+        livery: unit.dataset.livery!,
+        sign,
+        own: sign.textContent,
+        drawing: unit.querySelector<SVGElement>('[data-bus]')!,
+      };
+    });
+    for (const {drawing} of buses) {
+      if (drawing.getBoundingClientRect().top <= innerHeight) continue;
+      drawing.dataset.bus = 'waiting';
+      arrivals.observe(drawing);
+    }
+
+    const show = (line?: HTMLElement | null) => {
+      const {line: name = '', units} = line?.dataset ?? {};
+      for (const {livery, sign, own} of buses) {
+        const text = name && (!units || units.split(' ').includes(livery)) ? name : own;
+        if (sign.textContent === text) continue;
+        sign.textContent = text;
+        sign.setAttribute('font-size', String(signSize(text)));
+      }
+    };
+    card.addEventListener('pointerover', ({target}) => show((target as Element).closest<HTMLElement>('[data-line]')));
+    card.addEventListener('pointerleave', () => show());
+
+    const more = card.querySelector<HTMLButtonElement>('[data-more]');
+    const label = more?.textContent;
+    more?.addEventListener('click', () =>
+      foldFrom(more, () => {
+        const folded = more.parentElement!.toggleAttribute('data-fold');
+        more.textContent = folded ? label! : 'Ocultar';
+        return folded;
+      })
+    );
+  }
+</script>
+
+<style>
+  .card {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid var(--divider);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+
+    @media (hover: hover) {
+      &:hover {
+        --doors: 0.2;
+      }
+    }
+  }
+
+  .street {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: var(--space-3);
+    min-height: 4.5rem;
+    padding: var(--space-3) var(--space-3) 0 var(--gutter);
+    border-bottom: 1px solid var(--divider);
+    background: var(--hover);
+  }
+
+  .who {
+    align-self: center;
+    min-width: 0;
+    padding-bottom: var(--space-3);
+
+    p {
+      color: var(--text-secondary);
+      font-size: var(--text-sm);
+      font-variant-numeric: tabular-nums;
+    }
+  }
+
+  h3 {
+    font-size: var(--text-lg);
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  .buses {
+    display: flex;
+    flex-direction: row-reverse;
+    align-items: flex-end;
+    gap: var(--space-4);
+    min-width: 0;
+    margin-bottom: -4px;
+  }
+
+  .bus {
+    flex-shrink: 1;
+    width: 168px;
+    min-width: 0;
+
+    @media (max-width: 899px) {
+      &:not(:first-child) {
+        display: none;
+      }
+    }
+  }
+
+  .wide {
+    .street:has(.bus) {
+      min-height: 5.25rem;
+    }
+
+    .bus {
+      width: 230px;
+    }
+  }
+
+  .body {
+    padding: var(--space-2) var(--gutter) var(--space-3);
+  }
+
+  .groups {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-8);
+  }
+
+  .group {
+    min-width: 0;
+  }
+
+  h4 {
+    margin-top: var(--space-2);
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+
+    &::first-letter {
+      text-transform: uppercase;
+    }
+  }
+
+  ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-2);
+
+    a {
+      display: inline-flex;
+      align-items: center;
+      min-height: var(--tap);
+      text-decoration: none;
+
+      &:active {
+        opacity: 0.7;
+      }
+    }
+  }
+
+  @media (max-width: 699px) and (scripting: enabled) {
+    [data-fold] .groups {
+      max-height: calc(var(--tap) * 3);
+      overflow: hidden;
+      mask-image: linear-gradient(to bottom, #000 calc(100% - var(--tap)), transparent);
+    }
+
+    .body :global([data-more]) {
+      display: block;
+      margin: var(--space-2) auto 0;
+    }
+  }
+
+  .named {
+    .body {
+      padding: 0;
+    }
+
+    .groups {
+      gap: 0;
+    }
+
+    .group {
+      flex-basis: 100%;
+    }
+
+    h4 {
+      margin: 0;
+      padding: var(--space-3) var(--gutter) var(--space-1);
+    }
+  }
+
+  .names {
+    display: grid;
+
+    a {
+      display: grid;
+      grid-template-columns: 3.75rem minmax(0, 1fr);
+      align-items: center;
+      gap: var(--space-3);
+      height: 100%;
+      min-height: var(--tap);
+      padding: var(--space-2) var(--gutter);
+
+      @media (hover: hover) {
+        &:hover {
+          text-decoration: none;
+          background: var(--hover);
+        }
+      }
+
+      &:active {
+        text-decoration: none;
+        background: var(--press);
+      }
+    }
+
+    li:not(:first-child) {
+      border-top: 1px solid var(--divider-soft);
+    }
+
+    @media (min-width: 900px) {
+      grid-template-columns: 1fr 1fr;
+
+      li:nth-child(2) {
+        border-top: 0;
+      }
+
+      li:nth-child(odd):not(:last-child) {
+        border-right: 1px solid var(--divider-soft);
+      }
+    }
+  }
+
+  .name {
+    color: var(--text-secondary);
+  }
+</style>

@@ -1,0 +1,17 @@
+.credit {
+  margin: 0;
+  padding: var(--space-2) var(--gutter);
+  border-top: 1px solid var(--divider);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+
+  a {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+  }
+}
+
+.flush {
+  padding-inline: 0;
+}

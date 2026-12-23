@@ -1,0 +1,53 @@
+---
+import type {Crumb} from './crumbs';
+
+interface Props {
+  crumbs: Crumb[];
+}
+
+const {crumbs} = Astro.props;
+---
+
+<nav aria-label='Ubicación'>
+  <ol>
+    {crumbs.map((c, i) => (
+      <li>{i < crumbs.length - 1 ? <a href={c.href}>{c.name}</a> : <span aria-current='page'>{c.name}</span>}</li>
+    ))}
+  </ol>
+</nav>
+
+<style>
+  ol {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+  }
+
+  li + li::before {
+    content: '›';
+    margin-right: var(--space-2);
+  }
+
+  a {
+    display: inline-block;
+    margin-block: -0.75rem;
+    padding-block: 0.75rem;
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+
+    &:active {
+      color: var(--text-primary);
+    }
+  }
+
+  [aria-current] {
+    color: var(--text-primary);
+    font-weight: 600;
+  }
+</style>

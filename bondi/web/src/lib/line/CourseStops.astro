@@ -1,0 +1,219 @@
+---
+import type {Variant} from '~/lib/api/types';
+import type {Region} from '~/lib/domain/regions';
+import map from '~/lib/assets/map.svg?raw';
+import zoomIn from '~/lib/assets/zoom-in.svg?raw';
+import zoomOut from '~/lib/assets/zoom-out.svg?raw';
+import {quantity} from '~/lib/format';
+import {DENSE_STOPS} from '~/lib/line/courseStops';
+import StopRail from '~/lib/line/StopRail.astro';
+import {polyline} from '~/lib/map/polyline';
+import {href} from '~/lib/ui/href';
+import Icon from '~/lib/ui/icons/Icon';
+import Panel from '~/lib/ui/Panel.astro';
+
+interface Props {
+  line: string;
+  region: Region;
+  company?: string;
+  variants: {course: number; direction: number; variant: Variant}[];
+}
+
+const {line, region, company, variants} = Astro.props;
+const stops = variants[0]?.variant.stops.length ?? 0;
+---
+
+<Panel title='Paradas del recorrido' data-course-stops data-line={line} data-company={company}>
+  <span slot='strip' class='count' data-count>
+    {quantity(stops, 'parada', 'paradas')}
+  </span>
+  <div class='frame' data-frame></div>
+  <div class='scrub'>
+    <input
+      type='range'
+      min='0'
+      max={Math.max(stops - 1, 0)}
+      step='1'
+      value='0'
+      aria-label='Parada del recorrido'
+      style={`--gaps: ${Math.max(stops - 1, 1)}`}
+      data-dense={stops > DENSE_STOPS || undefined}
+      data-scrub
+    />
+    <button type='button' class='zoom' aria-label='Acercar a la parada' aria-pressed='false' data-zoom disabled>
+      <Icon svg={zoomIn} size={20} />
+      <Icon svg={zoomOut} size={20} />
+    </button>
+  </div>
+  {variants.map(({course, direction, variant: v}, i) => (
+    <StopRail
+      stops={v.stops}
+      region={region}
+      data-variant={v.variant_id}
+      data-course={course}
+      data-direction={direction}
+      data-map={href.map({linea: line, v: v.variant_id})}
+      data-shape={v.shape ? polyline.encode(polyline.simplify(v.shape.coordinates as [number, number][])) : undefined}
+      data-stops={polyline.encode(v.stops.map((s) => [s.lng, s.lat]))}
+      hidden={i > 0}
+    />
+  ))}
+  <template data-actions>
+    <span class='actions'>
+      <a target='_blank'>
+        <Icon svg={map} size={16} />
+        Abrir en el mapa
+      </a>
+    </span>
+  </template>
+</Panel>
+
+<style>
+  .count {
+    flex: 1;
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .frame {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 10;
+    max-height: 20rem;
+    border-bottom: 1px solid var(--divider-soft);
+    background: var(--hover);
+  }
+
+  .scrub {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: 0 var(--gutter);
+    border-bottom: 1px solid var(--divider-soft);
+
+    input {
+      --thumb: 1.25rem;
+      --tick: var(--surface);
+      --track: 4px;
+      --rail:
+        repeating-linear-gradient(90deg, var(--tick) 0 2px, transparent 2px calc((100% - 2px) / var(--gaps)))
+          calc(var(--thumb) / 2 - 1px) 0 / calc(100% - var(--thumb) + 2px) 100% no-repeat,
+        linear-gradient(var(--route), var(--route)) 0 0 /
+          calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--progress, 0)) 100% no-repeat,
+        color-mix(in oklch, var(--route) 35%, transparent);
+      flex: 1;
+      min-width: 0;
+      min-height: var(--tap);
+      margin: 0;
+      background: none;
+      appearance: none;
+      cursor: pointer;
+
+      &[data-dense] {
+        --tick: transparent;
+      }
+
+      &::-webkit-slider-runnable-track {
+        height: var(--track);
+        border-radius: var(--radius-full);
+        background: var(--rail);
+      }
+
+      &::-moz-range-track {
+        height: var(--track);
+        border-radius: var(--radius-full);
+        background: var(--rail);
+      }
+
+      &::-webkit-slider-thumb {
+        box-sizing: border-box;
+        width: var(--thumb);
+        height: var(--thumb);
+        margin-top: calc((var(--track) - var(--thumb)) / 2);
+        border: 3px solid var(--map-outline);
+        border-radius: var(--radius-full);
+        background: var(--route);
+        box-shadow: var(--shadow-pin);
+        appearance: none;
+      }
+
+      &::-moz-range-thumb {
+        box-sizing: border-box;
+        width: var(--thumb);
+        height: var(--thumb);
+        border: 3px solid var(--map-outline);
+        border-radius: var(--radius-full);
+        background: var(--route);
+        box-shadow: var(--shadow-pin);
+      }
+    }
+  }
+
+  .zoom {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: var(--tap);
+    height: var(--tap);
+    margin-right: calc(-1 * var(--space-2));
+    border: 0;
+    border-radius: var(--radius);
+    background: none;
+    color: var(--text-primary);
+    cursor: pointer;
+    transition: background-color 120ms var(--ease-out);
+
+    @media (hover: hover) {
+      &:hover:not(:disabled) {
+        background: var(--hover);
+      }
+    }
+
+    &:active:not(:disabled) {
+      background: var(--press);
+    }
+
+    &:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+
+    &[aria-pressed='false'] > :global(svg:last-child),
+    &[aria-pressed='true'] > :global(svg:first-child) {
+      display: none;
+    }
+  }
+
+  .actions {
+    flex: none;
+    pointer-events: none;
+
+    a {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-2);
+      min-height: 2.25rem;
+      padding: 0 var(--space-3);
+      border-radius: var(--radius);
+      background: var(--route);
+      color: var(--service-header-on);
+      font-size: var(--text-sm);
+      font-weight: 600;
+      white-space: nowrap;
+      transition: scale 160ms var(--ease-out);
+
+      @media (hover: hover) {
+        &:hover {
+          text-decoration: none;
+          background: oklch(from var(--route) calc(l * 0.9) c h);
+        }
+      }
+
+      &:active {
+        scale: 0.97;
+        text-decoration: none;
+      }
+    }
+  }
+</style>

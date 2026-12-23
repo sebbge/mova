@@ -1,0 +1,44 @@
+---
+import chevronRight from '~/lib/assets/chevron-right.svg?raw';
+import type {Region} from '~/lib/domain/regions';
+import {href} from '~/lib/ui/href';
+import Icon from '~/lib/ui/icons/Icon';
+
+interface Props {
+  region: Region;
+  lines?: boolean;
+}
+
+const {region, lines} = Astro.props;
+const links = [
+  ...(lines ? [{name: 'Índice de líneas', to: href.lines(region.path)}] : []),
+  {name: 'Índice de paradas', to: href.stops(region.path)},
+];
+---
+
+<nav class='indexes' aria-label='Índices'>
+  {links.map(({name, to}) => (
+    <a href={to}>
+      {name}
+      <Icon svg={chevronRight} size={18} />
+    </a>
+  ))}
+</nav>
+
+<style>
+  .indexes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-5);
+  }
+
+  a {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-height: var(--tap);
+    color: var(--brand-ink);
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+</style>

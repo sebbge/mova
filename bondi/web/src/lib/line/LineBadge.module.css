@@ -1,0 +1,51 @@
+.badge {
+  flex-shrink: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.md {
+  min-width: 3.25rem;
+  padding: 0 var(--space-2);
+  font-size: var(--text-lg);
+}
+
+.sm {
+  min-width: 2.5rem;
+  padding: 2px var(--space-1);
+  font-size: var(--text-lg);
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--pill);
+  color: var(--service-header-on);
+  -webkit-text-stroke: 0.06em
+    oklch(
+      from var(--pill) min(var(--company-pill-outline-lightness-max), calc(l - var(--company-pill-outline-depth))) c h
+    );
+  paint-order: stroke fill;
+  border-radius: var(--radius-sm);
+
+  &.sm {
+    padding-block: 3px;
+    text-box: trim-both cap alphabetic;
+  }
+}
+
+.plain {
+  justify-content: flex-start;
+  color: inherit;
+
+  &.md {
+    min-width: 0;
+    padding-left: 0;
+    font-size: var(--text-2xl);
+    text-box: trim-both cap alphabetic;
+  }
+}

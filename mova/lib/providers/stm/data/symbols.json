@@ -1,0 +1,80 @@
+[
+  {
+    "symbol": "L",
+    "short": "Local",
+    "long": "Líneas de recorrido corto que conectan barrios o zonas específicas con terminales, avenidas principales o centros educativos.",
+    "active": true
+  },
+  {
+    "symbol": "SD",
+    "short": "Semidirecto",
+    "long": "Variante de una línea que se detiene en menos paradas en parte del recorrido.",
+    "active": true
+  },
+  {
+    "symbol": "BT",
+    "short": "Bus Turístico",
+    "long": "Recorridos turísticos con pocas paradas en las que se puede subir y bajar libremente.",
+    "active": true
+  },
+  {
+    "symbol": "D",
+    "short": "Diferencial",
+    "long": "Servicios directos o semidirectos, con menos paradas y tarifa diferencial.",
+    "active": true
+  },
+  {
+    "symbol": "G",
+    "short": "Corredor Garzón",
+    "long": "Líneas vinculadas al Corredor Garzón y la Terminal Colón.",
+    "active": true
+  },
+  {
+    "symbol": "E",
+    "short": "Eléctrica",
+    "long": "Identificación creada en 2020 para líneas operadas exclusivamente con unidades eléctricas.",
+    "active": true
+  },
+  {
+    "symbol": "CE",
+    "short": "Céntrica",
+    "long": "Líneas cortas del área céntrica.",
+    "active": true
+  },
+  {
+    "symbol": "DM",
+    "short": "Diferencial Metropolitano",
+    "long": "Servicio diferencial entre Punta Carretas y Zonamérica.",
+    "active": true
+  },
+  {
+    "symbol": "DE",
+    "short": "Diferencial Eléctrica",
+    "long": "Usado por la DE1 entre 2020 y 2025, que luego volvió a llamarse D1.",
+    "active": false
+  },
+  {
+    "symbol": "M",
+    "short": "Céntrica (histórica)",
+    "long": "Usado por la antigua línea M1, entre Ciudad Vieja y Cordón.",
+    "active": false
+  },
+  {
+    "symbol": "C",
+    "short": "\"Costa\"",
+    "long": "Líneas que conectan balnearios con Montevideo. Suelen pasar por la Ruta Líber Seregni (Interbalnearia) o Av. Giannattasio, atravesando Ciudad de la Costa.",
+    "active": true
+  },
+  {
+    "symbol": "R",
+    "short": "",
+    "long": "",
+    "active": false
+  },
+  {
+    "symbol": "A",
+    "short": "Seccional",
+    "long": "El número refiere a una seccional policial.",
+    "active": false
+  }
+]

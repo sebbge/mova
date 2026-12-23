@@ -1,0 +1,86 @@
+/* map/style.ts roles */
+:root {
+  --basemap-earth: oklch(0.955 0.003 286);
+  --basemap-area: oklch(0.94 0.004 286);
+  --basemap-buildings: oklch(0.915 0.005 286);
+  --basemap-road: oklch(1 0 0);
+  --basemap-road-major: oklch(1 0 0);
+  --basemap-road-minor: oklch(0.985 0.002 286);
+  --basemap-road-casing: oklch(0.89 0.006 286);
+  --basemap-tunnel: oklch(0.93 0.004 286);
+  --basemap-tunnel-casing: oklch(0.9 0.005 286);
+  --basemap-rail: oklch(0.76 0.01 286);
+  --basemap-boundary: oklch(0.74 0.01 286);
+  --basemap-label: oklch(0.42 0.008 286);
+  --basemap-label-soft: oklch(0.58 0.008 286);
+  --basemap-label-faint: oklch(0.7 0.008 286);
+  --basemap-label-halo: oklch(1 0 0);
+
+  --basemap-chroma: 0.8;
+  --basemap-water-base: oklch(0.86 0.045 225);
+  --basemap-water-label-base: oklch(0.55 0.07 235);
+  --basemap-green-base: oklch(0.92 0.035 160);
+  --basemap-green-deep-base: oklch(0.89 0.05 160);
+  --basemap-sand-base: oklch(0.93 0.035 85);
+
+  --basemap-poi-lightness: 0.5;
+  --basemap-poi-chroma: 0.6;
+}
+
+:root[data-theme='dark'] {
+  --basemap-earth: oklch(0.2 0 0);
+  --basemap-area: oklch(0.215 0 0);
+  --basemap-buildings: oklch(0.17 0 0);
+  --basemap-road: oklch(0.3 0 0);
+  --basemap-road-major: oklch(0.35 0 0);
+  --basemap-road-minor: oklch(0.27 0 0);
+  --basemap-road-casing: oklch(0.2 0 0);
+  --basemap-tunnel: oklch(0.25 0 0);
+  --basemap-tunnel-casing: oklch(0.16 0 0);
+  --basemap-rail: oklch(0.36 0 0);
+  --basemap-boundary: oklch(0.48 0 0);
+  --basemap-label: oklch(0.78 0 0);
+  --basemap-label-soft: oklch(0.58 0 0);
+  --basemap-label-faint: oklch(0.45 0 0);
+  --basemap-label-halo: oklch(0.2 0 0);
+
+  --basemap-water-base: oklch(0.27 0.03 235);
+  --basemap-water-label-base: oklch(0.6 0.04 235);
+  --basemap-green-base: oklch(0.24 0.025 160);
+  --basemap-green-deep-base: oklch(0.26 0.035 160);
+  --basemap-sand-base: oklch(0.25 0.015 85);
+
+  --basemap-poi-lightness: 0.75;
+}
+
+/* computed */
+:root {
+  --basemap-water: oklch(from var(--basemap-water-base) l calc(c * var(--basemap-chroma)) h);
+  --basemap-water-label: oklch(from var(--basemap-water-label-base) l calc(c * var(--basemap-chroma)) h);
+  --basemap-green: oklch(from var(--basemap-green-base) l calc(c * var(--basemap-chroma)) h);
+  --basemap-green-deep: oklch(from var(--basemap-green-deep-base) l calc(c * var(--basemap-chroma)) h);
+  --basemap-sand: oklch(from var(--basemap-sand-base) l calc(c * var(--basemap-chroma)) h);
+
+  --basemap-poi-green: oklch(
+    from var(--meta-green-base) var(--basemap-poi-lightness) calc(c * var(--basemap-poi-chroma)) h
+  );
+  --basemap-poi-blue: oklch(
+    from var(--meta-blue-base) var(--basemap-poi-lightness) calc(c * var(--basemap-poi-chroma)) h
+  );
+  --basemap-poi-lapis: oklch(
+    from var(--meta-indigo-base) var(--basemap-poi-lightness) calc(c * var(--basemap-poi-chroma)) h
+  );
+  --basemap-poi-pink: oklch(
+    from var(--meta-violet-base) var(--basemap-poi-lightness) calc(c * var(--basemap-poi-chroma)) h
+  );
+  --basemap-poi-red: oklch(
+    from var(--meta-red-base) var(--basemap-poi-lightness) calc(c * var(--basemap-poi-chroma)) h
+  );
+  --basemap-poi-tangerine: oklch(
+    from var(--meta-orange-base) var(--basemap-poi-lightness) calc(c * var(--basemap-poi-chroma)) h
+  );
+  --basemap-poi-turquoise: oklch(
+    from var(--brand-base) var(--basemap-poi-lightness) calc(c * var(--basemap-poi-chroma)) h
+  );
+  --basemap-poi-slategray: var(--basemap-label-soft);
+}

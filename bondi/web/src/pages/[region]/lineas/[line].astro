@@ -1,0 +1,462 @@
+---
+import Base from '~/layouts/Base.astro';
+import {api, whenMissing} from '~/lib/api/client';
+import type {RouteStop} from '~/lib/api/types';
+import {liveriesOf} from '~/lib/bus/drawing/liveries';
+import Units from '~/lib/bus/drawing/Units.astro';
+import {courseName, courseSides, DIRECTIONS, sideTimetable} from '~/lib/domain/courses';
+import {lineSymbol} from '~/lib/domain/symbols';
+import {departureSentence, fullyListed, packTimes, peakNote} from '~/lib/domain/timetable';
+import type {Region} from '~/lib/domain/regions';
+import CourseStops from '~/lib/line/CourseStops.astro';
+import LineBadge from '~/lib/line/LineBadge';
+import LineList from '~/lib/line/LineList.astro';
+import StopLink from '~/lib/line/StopLink.astro';
+import {crumbs} from '~/lib/ui/crumbs';
+import Crumbs from '~/lib/ui/Crumbs.astro';
+import Dropdown from '~/lib/ui/Dropdown.astro';
+import Footer from '~/lib/ui/Footer.astro';
+import Header from '~/lib/ui/Header.astro';
+import {mainService, providerOf} from '~/lib/domain/providers';
+import {fullStopName, quantity} from '~/lib/format';
+import {href} from '~/lib/ui/href';
+import Panel from '~/lib/ui/Panel.astro';
+import panel from '~/lib/ui/Panel.module.css';
+import {companyPillVar, companySlug} from '~/lib/ui/palette';
+import SourceCredit from '~/lib/ui/SourceCredit';
+import Sticky from '~/lib/ui/Sticky.astro';
+import FullTimetable from '~/lib/stop/FullTimetable';
+import Timetable from '~/lib/stop/Timetable.astro';
+import {lineHomes, regionLines} from '../../_lines';
+import {linePaths} from '../../_paths';
+import {stopServices} from '../../_stops';
+
+export const getStaticPaths = linePaths;
+
+const {region, line, to} = Astro.props as {region: Region; line: string; to?: string};
+if (to) return Astro.redirect(to, 301);
+
+const homes = await lineHomes();
+const routes = (await api.routes()).filter(
+  (r) => r.route_short_name === line && homes.get(`${providerOf(r.route_id)}:${line}`) === region.id
+);
+const longName = routes[0]?.route_long_name ?? '';
+
+const here = new Set(routes.map((r) => r.route_id));
+const providers = [...new Set(routes.map((r) => providerOf(r.route_id)))];
+const courses = await Promise.all(providers.map((p) => api.lineCourses(p, line, null).catch(whenMissing([]))));
+const lineCourses = courses
+  .flat()
+  .map((course) => ({course, sides: courseSides(course).filter((s) => here.has(s.route_id))}))
+  .filter((c) => c.sides.length > 0);
+const sides = lineCourses.flatMap((c) => c.sides);
+async function serviceOf(stop: RouteStop) {
+  return mainService((await stopServices(stop.area ?? region.id)).get(stop.cluster) ?? []);
+}
+const variants = (
+  await Promise.all(
+    lineCourses.flatMap(({sides}, course) =>
+      sides.map(async (side) => {
+        const main = await api.variant(side.variant).catch(whenMissing(null));
+        if (!main) return [];
+        const direction = side.direction_id === 1 ? 1 : 0;
+        const ends = [main.stops[0], main.stops[main.stops.length - 1]] as const;
+        const [from, to] = await Promise.all(ends.map(serviceOf));
+        return [{course, direction, side, main, from, to}];
+      })
+    )
+  )
+).flat();
+const counted = lineCourses.some(({course}) => courseSides(course).some((s) => s.trips > 0));
+const options = lineCourses
+  .map(({course}, i) => {
+    const trips = courseSides(course).reduce((sum, s) => sum + s.trips, 0);
+    const note = !counted
+      ? undefined
+      : trips === 0
+        ? 'No corre en días hábiles'
+        : `${quantity(trips, 'viaje', 'viajes')} por día hábil`;
+    return {i, name: courseName(course), note};
+  })
+  .filter((o) => variants.some((v) => v.course === o.i));
+const name = options[0]?.name || longName;
+const first = variants[0];
+const twoWays = new Set(variants.map((v) => v.direction)).size > 1;
+const timetables = variants.map(({side}) => sideTimetable(line, side));
+
+const company = sides.find((s) => s.company)?.company;
+const liveries = liveriesOf(companySlug(company), line);
+const symbol = providers.map((p) => lineSymbol(p, line)).find(Boolean);
+const siblings = company
+  ? (await regionLines(region)).filter((l) => l.company === company && l.line !== line && !l.liveOnly)
+  : [];
+const trail = crumbs(
+  region,
+  {name: 'Líneas', href: href.lines(region.path)},
+  {name: `Línea ${line}`, href: href.line(region.path, line)}
+);
+
+const timed = timetables.some(Boolean);
+const summary = variants
+  .map(({main}, i) => {
+    const timetable = timetables[i];
+    return (
+      timetable && departureSentence(line, timetable, fullStopName(main.stops[0].stop_name, main.stops[0].station))
+    );
+  })
+  .find(Boolean);
+---
+
+<Base
+  title={`Línea ${line}${company ? ` de ${company}` : ''} en ${region.name}`}
+  description={`Recorrido, paradas${timed ? ' y horarios' : ''} de la línea ${line} de ${region.name}${name ? `: ${name}` : ''}.${summary ? ` ${summary}` : ''}`}
+  crumbs={trail}>
+  <Header
+    back={{name: `Líneas de ${region.name}`, href: href.lines(region.path)}}
+    map={href.lineMap(providers[0], line)}
+  />
+
+  <main style={`--route: ${companyPillVar(company)}`}>
+    <Crumbs crumbs={trail} />
+    <div class:list={['title', {road: liveries.length > 0}]}>
+      <div class='about'>
+        <div class='head'>
+          <LineBadge line={line} company={company} />
+          <h1>{name || `Línea ${line}`}</h1>
+        </div>
+        {company && <p class='lead'>Línea de {company}.</p>}
+        {symbol && (
+          <p class='symbol'>
+            <LineBadge line={symbol.symbol} company={company} size='sm' />: <strong>{symbol.short}.</strong>{' '}
+            {symbol.long}
+          </p>
+        )}
+      </div>
+      {company && liveries.length > 0 && <Units company={company} liveries={liveries} line={line} />}
+    </div>
+
+    <div class='columns'>
+      {variants.length === 0 ? (
+        <p class='note'>No encontramos recorridos para la línea {line}.</p>
+      ) : (
+        <>
+          <Panel title='Recorrido'>
+            {options.length > 1 ? (
+              <Dropdown
+                slot='strip'
+                id='courses'
+                label='Recorrido'
+                value={String(first.course)}
+                options={options.map((o) => ({value: String(o.i), name: o.name, note: o.note}))}
+              />
+            ) : (
+              <span slot='strip' class='course'>
+                {options[0]?.name}
+              </span>
+            )}
+            {twoWays && (
+              <div class='directions' role='group' aria-label='Sentido'>
+                {DIRECTIONS.map((label, d) => (
+                  <button
+                    type='button'
+                    data-direction={d}
+                    aria-pressed={d === first.direction ? 'true' : 'false'}
+                    disabled={!variants.some((v) => v.course === first.course && v.direction === d)}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+            {!timed && <p class={panel.note}>Los horarios de esta línea no están disponibles.</p>}
+            {variants.map(({main: v, from, to}, i) => {
+              const timetable = timetables[i];
+              return timetable ? (
+                <div class='departures' data-variant={v.variant_id} hidden={i > 0}>
+                  <h3>
+                    Salidas desde <StopLink stop={v.stops[0]} region={region} service={from} />
+                    {timetable.destination && (
+                      <>
+                        {' '}
+                        hacia{' '}
+                        <StopLink
+                          stop={v.stops[v.stops.length - 1]}
+                          region={region}
+                          service={to}
+                          name={timetable.destination}
+                        />
+                      </>
+                    )}
+                  </h3>
+                  <Timetable timetable={timetable} hours />
+                  {peakNote([timetable]) && <p class='note'>{peakNote([timetable])}</p>}
+                  {!fullyListed(timetable) && (
+                    <FullTimetable
+                      client:visible
+                      line={line}
+                      provider={timetable.provider}
+                      company={company}
+                      destination={timetable.destination}
+                      stop={v.stops[0].stop_name}
+                      station={v.stops[0].station}
+                      times={packTimes(timetable)}
+                    />
+                  )}
+                </div>
+              ) : (
+                timed && (
+                  <p class={panel.note} data-variant={v.variant_id} hidden={i > 0}>
+                    No hay salidas registradas.
+                  </p>
+                )
+              );
+            })}
+          </Panel>
+
+          <div class='route'>
+            <Sticky>
+              <CourseStops
+                line={line}
+                region={region}
+                company={company}
+                variants={variants.map(({course, direction, main}) => ({course, direction, variant: main}))}
+              />
+            </Sticky>
+          </div>
+        </>
+      )}
+
+      {siblings.length > 0 && (
+        <LineList
+          title={`Otras líneas de ${company}`}
+          lines={siblings.map((l) => ({line: l.line, company: l.company, href: l.href, names: l.name ? [l.name] : []}))}
+        />
+      )}
+    </div>
+
+    <SourceCredit provider={variants[0] ? providerOf(variants[0].main.variant_id) : undefined} flush />
+  </main>
+  <Footer />
+</Base>
+
+<script>
+  import {CourseStops} from '~/lib/line/courseStops';
+  import {Dropdown} from '~/lib/ui/dropdown';
+  import {fade} from '~/lib/ui/motion';
+
+  const FADE_MS = 150;
+
+  const views = [...document.querySelectorAll<HTMLElement>('[data-variant]')];
+  const variants = [...document.querySelectorAll<HTMLElement>('[data-variant][data-course]')];
+  const dropdown = document.querySelector<HTMLElement>('[data-dropdown]');
+  const courses = dropdown && new Dropdown(dropdown);
+  const card = document.querySelector<HTMLElement>('[data-course-stops]');
+  const stops = card && new CourseStops(card);
+  const directions = [...document.querySelectorAll<HTMLButtonElement>('button[data-direction]')];
+  let current: HTMLElement | undefined;
+
+  function show(variant: HTMLElement | undefined, stop?: HTMLElement) {
+    if (!variant) return;
+    current = variant;
+    const {course, direction} = variant.dataset;
+    for (const view of views) view.hidden = view.dataset.variant !== variant.dataset.variant;
+    if (courses && course) courses.value = course;
+    for (const d of directions) {
+      d.disabled = !variants.some((v) => v.dataset.course === course && v.dataset.direction === d.dataset.direction);
+      d.setAttribute('aria-pressed', String(d.dataset.direction === direction));
+    }
+    if (variant.dataset.map) document.querySelector('[data-map-link]')?.setAttribute('href', variant.dataset.map);
+    stops?.show(variant, stop);
+  }
+
+  function choose(variant: HTMLElement | undefined) {
+    if (!variant) return;
+    show(variant);
+    for (const view of views) if (!view.hidden) fade(view, FADE_MS);
+    const url = new URL(location.href);
+    url.searchParams.set('v', variant.dataset.variant ?? '');
+    history.replaceState(null, '', url);
+  }
+
+  const wanted = variants.find((v) => v.dataset.variant === new URLSearchParams(location.search).get('v'));
+  const anchor = decodeURIComponent(location.hash.slice(1));
+  const rows = anchor
+    ? [...document.querySelectorAll<HTMLElement>(`.stop-rail > [data-anchor="${CSS.escape(anchor)}"]`)]
+    : [];
+  const serving = variants.filter((v) => rows.some((row) => v.contains(row)));
+  const initial = (wanted && serving.includes(wanted) ? wanted : serving[0]) ?? wanted ?? variants[0];
+  const anchored = rows.find((row) => initial?.contains(row));
+  show(initial, anchored);
+  if (anchored) card?.scrollIntoView();
+
+  if (courses) {
+    courses.onPick = (course) => {
+      const same = variants.filter((v) => v.dataset.course === course);
+      choose(same.find((v) => v.dataset.direction === current?.dataset.direction) ?? same[0]);
+    };
+  }
+  for (const d of directions) {
+    d.addEventListener('click', () =>
+      choose(
+        variants.find(
+          (v) => v.dataset.course === current?.dataset.course && v.dataset.direction === d.dataset.direction
+        )
+      )
+    );
+  }
+</script>
+
+<style>
+  main {
+    max-width: var(--content-max);
+    margin: 0 auto;
+    padding: var(--space-6) var(--gutter);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-6);
+
+    @media (min-width: 1024px) {
+      max-width: var(--landing-max);
+    }
+  }
+
+  .columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-6);
+
+    @media (min-width: 1024px) {
+      &:has(> .route) {
+        grid-template: auto 1fr / minmax(0, 5fr) minmax(0, 6fr);
+      }
+
+      > .route {
+        grid-area: 1 / 2 / span 2;
+      }
+    }
+  }
+
+  .title {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+
+    &.road {
+      border-bottom: 1px solid var(--divider);
+    }
+
+    @media (min-width: 700px) {
+      flex-direction: row;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: var(--space-6);
+    }
+  }
+
+  .about {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-width: 0;
+
+    @media (min-width: 700px) {
+      &:not(:last-child) {
+        padding-bottom: var(--space-4);
+      }
+    }
+  }
+
+  .symbol {
+    max-width: 44rem;
+    color: var(--text-secondary);
+
+    strong {
+      color: var(--text-primary);
+    }
+
+    > :global(span) {
+      min-width: 1.75rem;
+      padding-inline: 0.375rem;
+      font-size: var(--text-base);
+    }
+  }
+
+  .head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  h1 {
+    min-width: 0;
+  }
+
+  .lead,
+  .note {
+    color: var(--text-secondary);
+  }
+
+  .course {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: end;
+    color: var(--text-primary);
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+
+  .directions {
+    display: flex;
+    border-bottom: 1px solid var(--divider-soft);
+    background: var(--hover);
+  }
+
+  .directions button {
+    flex: 1;
+    min-height: 2.5rem;
+    margin-bottom: -1px;
+    padding: 0 var(--space-3);
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: none;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: var(--text-sm);
+    font-weight: 600;
+    cursor: pointer;
+    transition:
+      color 120ms var(--ease-out),
+      border-color 120ms var(--ease-out);
+
+    @media (hover: hover) {
+      &:hover:not(:disabled) {
+        color: var(--text-primary);
+      }
+    }
+
+    &[aria-pressed='true'] {
+      border-bottom-color: var(--brand);
+      color: var(--text-primary);
+    }
+
+    &:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+  }
+
+  .departures:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-3) var(--gutter) var(--gutter);
+  }
+
+  .departures h3 {
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+</style>

@@ -1,0 +1,58 @@
+---
+import type {HTMLAttributes} from 'astro/types';
+import map from '~/lib/assets/map.svg?raw';
+import Icon from '~/lib/ui/icons/Icon';
+
+type Props = Omit<HTMLAttributes<'a'>, 'class'> & {href: string; light?: boolean};
+
+const {light, ...attrs} = Astro.props;
+---
+
+<a class:list={['map-link', {light}]} {...attrs}>
+  <Icon svg={map} size={18} />
+  <slot />
+</a>
+
+<style>
+  .map-link {
+    display: inline-flex;
+    align-self: flex-start;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: var(--tap);
+    padding: 0 var(--space-4);
+    border-radius: var(--radius-md);
+    background: var(--brand-deep);
+    color: var(--brand-contrast);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    transition: scale 160ms var(--ease-out);
+
+    @media (hover: hover) {
+      &:hover {
+        text-decoration: none;
+        background: var(--brand-deep-press);
+      }
+    }
+
+    &:active {
+      scale: 0.97;
+      text-decoration: none;
+    }
+  }
+
+  .light {
+    background: var(--brand-contrast);
+    color: var(--brand-deep);
+
+    @media (hover: hover) {
+      &:hover {
+        background: color-mix(in srgb, var(--brand-contrast) 88%, var(--brand-deep));
+      }
+    }
+
+    &:focus-visible {
+      outline-color: var(--brand-contrast);
+    }
+  }
+</style>

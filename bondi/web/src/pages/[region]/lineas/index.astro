@@ -1,0 +1,30 @@
+---
+import Index from '~/layouts/Index.astro';
+import type {Region} from '~/lib/domain/regions';
+import {lineBoxes} from '~/lib/line/lineBoxes';
+import LineFilters from '~/lib/line/LineFilters.astro';
+import ServiceLines from '~/lib/line/ServiceLines.astro';
+import {href} from '~/lib/ui/href';
+import {regionLines} from '../../_lines';
+import {lineIndexPaths} from '../../_paths';
+
+export const getStaticPaths = lineIndexPaths;
+
+const {region} = Astro.props as {region: Region};
+const lines = await regionLines(region);
+const boxes = lineBoxes(lines);
+const detail = lines.every((l) => l.liveOnly)
+  ? 'con sus ómnibus en vivo'
+  : 'con su recorrido, sus paradas y la empresa que las opera';
+---
+
+<Index
+  region={region}
+  name='Líneas'
+  path={href.lines(region.path)}
+  description={`${lines.length === 1 ? 'La línea' : `Las ${lines.length} líneas`} de ómnibus de ${region.name}, ${detail}.`}>
+  <LineFilters boxes={boxes} />
+  {boxes.map((box) => (
+    <ServiceLines box={box} open={boxes.length === 1} />
+  ))}
+</Index>

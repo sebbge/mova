@@ -1,0 +1,61 @@
+---
+import Base from '~/layouts/Base.astro';
+import NotFound from '~/lib/landing/NotFound';
+import CutRoute from '~/lib/ui/CutRoute.astro';
+import Footer from '~/lib/ui/Footer.astro';
+import Header from '~/lib/ui/Header.astro';
+import {href} from '~/lib/ui/href';
+import MapLink from '~/lib/ui/MapLink.astro';
+---
+
+<Base title='No encontrado' noindex>
+  <Header />
+
+  <main>
+    <CutRoute />
+    <h1>No encontramos esta página</h1>
+    <p>Puede que la parada o la línea haya cambiado de número, o que el enlace esté mal escrito.</p>
+
+    <NotFound client:only='solid-js' />
+
+    <nav aria-label='Seguir desde acá'>
+      <a class='link' href='/'>
+        Ir al inicio
+      </a>
+      <MapLink href={href.map()}>Ver el mapa</MapLink>
+    </nav>
+  </main>
+  <Footer />
+</Base>
+
+<style>
+  main {
+    max-width: var(--content-max);
+    margin: 0 auto;
+    padding: var(--space-8) var(--gutter);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+
+  main :global(p) {
+    color: var(--text-secondary);
+  }
+
+  nav {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    margin-top: var(--space-4);
+  }
+
+  .link {
+    display: inline-flex;
+    align-self: flex-start;
+    align-items: center;
+    min-height: var(--tap);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+</style>

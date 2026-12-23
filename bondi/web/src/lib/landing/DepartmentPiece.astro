@@ -1,0 +1,98 @@
+---
+import {fleetAreas} from '~/lib/domain/providers';
+import type {Region} from '~/lib/domain/regions';
+import {href} from '~/lib/ui/href';
+import LiveDots from './LiveDots';
+import {PIECES} from './pieces';
+
+interface Props {
+  region: Region;
+}
+
+const {region} = Astro.props;
+const {size, bounds, land, weight, lines, pins, rings} = PIECES[region.id];
+const companies = Object.entries(lines);
+const [width, height] = size;
+---
+
+<a class='piece' href={href.map({region: region.slug})} tabindex='-1' style={`--ratio: ${width / height}`}>
+  <svg
+    viewBox={`0 0 ${width} ${height}`}
+    role='img'
+    aria-label={companies.length ? `Mapa de las líneas de ${region.name}` : `Mapa de ${region.name}`}
+    style={`--weight: ${weight}`}>
+    <defs>
+      {companies.map(([slug, d]) => (
+        <path id={`piece-${slug}`} d={d} />
+      ))}
+    </defs>
+    <path class='land' d={land} />
+    {companies.map(([slug]) => (
+      <g class='lines' style={`--line: var(--company-${slug})`}>
+        <use class='gap' href={`#piece-${slug}`} />
+        <use href={`#piece-${slug}`} />
+      </g>
+    ))}
+    <g class:list={['pins', {alone: !companies.length}]}>
+      {pins.map(([cx, cy]) => (
+        <circle cx={cx} cy={cy} />
+      ))}
+    </g>
+  </svg>
+  <LiveDots client:idle areas={fleetAreas(region.id)} bounds={bounds} rings={rings} />
+</a>
+
+<style>
+  .piece {
+    position: relative;
+    display: block;
+    justify-self: center;
+    width: min(100%, 32rem * var(--ratio));
+  }
+
+  svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .land {
+    fill: var(--piece-land);
+    stroke: var(--piece-edge);
+    stroke-width: 2.5px;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+  }
+
+  .lines {
+    fill: none;
+    stroke: oklch(from var(--line) max(l, var(--piece-line-min)) c h);
+    stroke-width: var(--weight);
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .gap {
+    stroke: var(--piece-land);
+    stroke-width: calc(var(--weight) + 4);
+  }
+
+  .pins {
+    fill: var(--piece-land);
+    stroke: var(--text-primary);
+    stroke-width: 6;
+
+    circle {
+      r: 13px;
+    }
+  }
+
+  .alone {
+    stroke: var(--brand);
+    stroke-width: 12;
+
+    circle {
+      r: 18px;
+    }
+  }
+</style>

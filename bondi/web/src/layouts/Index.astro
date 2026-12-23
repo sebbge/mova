@@ -1,0 +1,42 @@
+---
+import type {Region} from '~/lib/domain/regions';
+import {crumbs} from '~/lib/ui/crumbs';
+import Crumbs from '~/lib/ui/Crumbs.astro';
+import Footer from '~/lib/ui/Footer.astro';
+import Header from '~/lib/ui/Header.astro';
+import {href} from '~/lib/ui/href';
+import Base from './Base.astro';
+
+interface Props {
+  region: Region;
+  name: string;
+  path: string;
+  description: string;
+}
+
+const {region, name, path, description} = Astro.props;
+const trail = crumbs(region, {name, href: path});
+---
+
+<Base title={`${name} de ómnibus de ${region.name}`} description={description} crumbs={trail}>
+  <Header back={{name: region.name, href: href.region(region.path)}} map={href.map({region: region.slug})} />
+  <main>
+    <Crumbs crumbs={trail} />
+    <h1>
+      {name} de {region.name}
+    </h1>
+    <slot />
+  </main>
+  <Footer />
+</Base>
+
+<style>
+  main {
+    max-width: var(--landing-max);
+    margin: 0 auto;
+    padding: var(--space-6) var(--gutter) calc(var(--space-8) * 1.5);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+</style>
